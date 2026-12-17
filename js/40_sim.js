@@ -10,7 +10,7 @@ function makeCar(carId, paint) {
   return {
     spec, model: carModel(carId, paint || 0), x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0, z: 0, vz: 0,
     steer: 0, thr: 0, brk: 0, hb: false, fi: 0, slip: 0, speed: 0, vf: 0, vl: 0, surf: 1, on: true, water: 0, edge: 0,
-    air: false, roll: 0, pitch: 0, squash: 0, rpm: 0, gear: 1, shiftT: 0, sink: 0, hitT: 0, bump: 0, d: 0,
+    air: false, roll: 0, pitch: 0, squash: 0, rpm: 0, gear: 1, shiftT: 0, sink: 0, hitT: 0, bump: 0, d: 0, bite: 0, slide: 0,
   };
 }
 function placeCar(W, car, fi) {
@@ -56,11 +56,11 @@ function stepCar(run, car, inp, dt, fx) {
     }
     if (car.brk > 0) {
       // the brakes bite over a fifth of a second, then slow the car at a rate the surface allows
-      car.bite = Math.min(1, (car.bite || 0) + dt * 5);
+      car.bite = Math.min(1, car.bite + dt * 5);
       if (vf > 6) vf = Math.max(0, vf - 135 * Math.min(1, lat + 0.2) * car.brk * car.bite * dt);
       else if (run.state === 'run' || run.state === 'free') vf = Math.max(-80, vf - 130 * trac * car.brk * dt);
     }
-    if (!(car.brk > 0)) car.bite = 0;
+    if (car.brk <= 0) car.bite = 0;
     if (car.hb) vf -= sign(vf) * Math.min(Math.abs(vf), 110 * lat * dt);
     vf -= vf * (0.01 + (drag > 0.5 ? drag * 1.6 : drag * 0.15)) * dt; // road surfaces cost a little top speed; off road and water cost a lot
     if (car.thr === 0 && car.brk === 0) vf -= sign(vf) * Math.min(Math.abs(vf), 14 * dt);
@@ -70,12 +70,12 @@ function stepCar(run, car, inp, dt, fx) {
     if (car.hb) latMax *= 0.3;
     // once the tyres let go they hold less than they did just before: a slide carries on until the car slows or straightens
     const stiff = (1.8 + 9 * lat * lat) * gripAtSpeed(Math.abs(vf), loose);
-    car.slide = clamp((car.slide || 0) + (Math.abs(vl) * stiff > latMax ? 4 : -2.5) * dt, 0, 1);
+    car.slide = clamp(car.slide + (Math.abs(vl) * stiff > latMax ? 4 : -2.5) * dt, 0, 1);
     latMax *= 1 - (0.14 + 0.14 * loose) * car.slide;
     // power on with the wheel turned pushes the car wide on loose ground
     latMax *= 1 - 0.14 * loose * car.thr * clamp(Math.abs(car.steer) * 2, 0, 1);
     // braking with the wheel turned unloads the tail: it steps out and the car skids round, more the harder you turn
-    const trail = car.brk > 0 && !car.hb ? car.brk * (car.bite || 0) * clamp(Math.abs(car.steer) * 1.4, 0, 1) * clamp((Math.abs(vf) - 50) / 70, 0, 1) : 0;
+    const trail = car.brk > 0 && !car.hb ? car.brk * car.bite * clamp(Math.abs(car.steer) * 1.4, 0, 1) * clamp((Math.abs(vf) - 50) / 70, 0, 1) : 0;
     latMax *= 1 - 0.5 * trail;
     if (sp.drive === 'rwd') latMax *= 1 - 0.22 * car.thr * clamp(Math.abs(car.steer) * 2, 0, 1);
     // the tyres need a slip angle to turn the car: the body points into the corner and the car drifts a little, more on loose ground
@@ -199,8 +199,8 @@ function collideCar(run, car, fx) {
 function makeRun(W, carId, paint, mode) {
   const run = {
     W, car: makeCar(carId, paint), t: 0, state: mode === 'free' ? 'free' : 'count', count: 3.6, mode: mode || 'race',
-    split: 0, splitT: [], penalty: 0, hits: 0, resets: 0, wrongT: 0, tick: 0, rec: [], finishT: 0, doneT: 0, topSpeed: 0, airT: 0, driftT: 0,
-    wet: W.stage.weather === 'rain', msg: null,
+    split: 0, splitT: [], penalty: 0, hits: 0, resets: 0, wrongT: 0, tick: 0, rec: [], finishT: 0, doneT: 0, topSpeed: 0, airT: 0,
+    wet: W.stage.weather === 'rain',
   };
   placeCar(W, run.car, W.track.startI - 9);
   return run;
@@ -208,7 +208,6 @@ function makeRun(W, carId, paint, mode) {
 function resetCar(run, penalty) {
   const tr = run.W.track, car = run.car;
   let fi = clamp(car.fi - 3, tr.startI - 9, tr.finishI + 60);
-  // do not put the car in a ford or on a crest
   placeCar(run.W, car, fi);
   run.resets++;
   if (penalty && run.state === 'run') run.penalty += penalty;
@@ -232,7 +231,6 @@ function stepRun(run, inp, fx) {
   if (run.state === 'run') {
     if (car.speed > run.topSpeed) run.topSpeed = car.speed;
     if (car.air) run.airT += dt;
-    if (car.slip > 45 && car.speed > 60) run.driftT += dt;
     // splits
     if (run.split < tr.splits.length && car.fi >= tr.splits[run.split]) {
       run.splitT.push(run.t + run.penalty); run.split++;
@@ -291,7 +289,7 @@ function botDrive(run, skill, out) {
     if (vc < 1e8) for (let q = 0; q < 3; q++) vc = Math.sqrt(g0 * gripAtSpeed(vc, lo));
     if (k > 0.0006) { const yq = 3.35 * sp.steer * 0.8 / k; vc = Math.min(vc, 215 * (Math.sqrt(1 + 4 * yq / 430) - 1)); } // the steering lock runs out before the grip does in tight corners
     { const ka = tr.k[clamp(i - 7, 0, tr.n - 1)], kb = tr.k[clamp(i + 7, 0, tr.n - 1)]; if (ka * kb < 0 && Math.min(Math.abs(ka), Math.abs(kb)) > 1 / 260) vc *= 0.87; } // a flick from one side to the other needs room for the car to swing
-    for (const m of tr.marks) if ((m.t === 'ford') && Math.abs(i - m.i) < 6) vc = Math.min(vc, 150);
+    for (const m of tr.marks) if (m.t === 'ford' && Math.abs(i - m.i) < 6) vc = Math.min(vc, 150);
     const d = Math.max(0, j * STEP - v * lag);
     const va = Math.sqrt(vc * vc + 2 * B * Math.min(1, lat + 0.2) * 0.82 * Math.max(0, d - v * 0.12));
     if (va < allow) allow = va;

@@ -401,7 +401,7 @@ def('cottage_snow', { N: 96, col: [13, 9], night: true }, (n) => vHouse({ w: 24,
 def('cottage_blue', { N: 96, col: [10, 8], night: true }, (n) => vHouse({ w: 18, d: 14, wallH: 8, roof: 'gable', wall: 0x4a6a8a, trim: 0xf2efe6, band: 1, roofC: 0x3a3a42, door: 0xf2efe6, chimney: 1, seed: 12, snow: 0.92 }, n));
 def('snowman', { N: 16, col: 3, knock: true }, () => { const v = new Vox(8, 8, 13); v.ell(4, 4, 3, 3.6, 3.6, 3.2, 0xf4f8fc); v.ell(4, 4, 7.5, 2.7, 2.7, 2.4, 0xf4f8fc); v.ell(4, 4, 10.8, 1.9, 1.9, 1.8, 0xf4f8fc); v.set(4, 6, 11, 0xf08a2c); v.set(3, 5, 11, 0x1b1b20); v.set(5, 5, 11, 0x1b1b20); v.box(2, 2, 12, 6, 6, 13, 0x1b1b20); v.box(3, 3, 12, 5, 5, 13, 0x2a2a30); v.set(4, 6, 8, 0x1b1b20); v.set(4, 6, 6, 0x1b1b20); return v; });
 def('reindeer', { N: 32, col: 3.5 }, () => vQuad({ L: 8, W: 4, leg: 4, h: 8, neck: 3, lean: 0.5, body: 0x8a7460, legC: 0x5a4a3c, headL: 3, extra: (v, x0, y0, hx, hz) => { for (const y of [y0 - 1, y0 + 3]) { v.set(hx, y, hz + 2, 0xd9c8a8); v.set(hx, y, hz + 3, 0xd9c8a8); v.set(hx - 1, y, hz + 4, 0xd9c8a8); v.set(hx + 1, y, hz + 4, 0xd9c8a8); } v.box(x0, y0, 5, x0 + 1, y0 + 3, 8, 0xf0ede4); } }));
-def('icehut', { N: 48, col: [5, 5] }, () => { const v = vHouse({ w: 9, d: 9, wallH: 7, roof: 'gable', wall: 0xd98a2c, roofC: 0x3a3a42, door: 0x5a3a26, floors: 0, snow: 0.9 }, false); return v; });
+def('icehut', { N: 48, col: [5, 5] }, () => vHouse({ w: 9, d: 9, wallH: 7, roof: 'gable', wall: 0xd98a2c, roofC: 0x3a3a42, door: 0x5a3a26, floors: 0, snow: 0.9 }, false));
 def('snowpole', { N: 1, col: 1, knock: true, shadow: false }, () => { const v = new Vox(4, 4, 12); v.box(1, 1, 0, 3, 3, 12, (x, y, z) => z > 8 ? 0x1b1b20 : (z > 5 ? 0xf6c62c : 0xf06a1e)); return v; });
 def('woodpile', { N: 48, col: [7, 4] }, () => { const v = new Vox(14, 7, 8); v.box(0, 1, 0, 14, 6, 6, (x, y, z) => hashf(x, z, 4) < 0.35 ? 0xd9b98a : 0x7c5838); v.box(0, 0, 6, 14, 7, 7, 0xf4f8fc); v.box(1, 1, 7, 13, 6, 8, 0xf4f8fc); return v; });
 def('snowdrift', { N: 24, outline: 'soft', shadow: false }, () => { const v = new Vox(16, 12, 5); v.ell(8, 6, 0, 7.5, 5.5, 4, (x, y, z) => hashf(x, y, 3) < 0.2 ? 0xdfeaf6 : 0xf7fbff); return v; });
@@ -416,7 +416,7 @@ def('sheep_a', { N: 32, col: 2.5, knock: true }, () => vQuad({ L: 6, W: 4, leg: 
 def('sheep_b', { N: 32, col: 2.5, knock: true }, () => vQuad({ L: 6, W: 4, leg: 2, h: 6, neck: 0, body: 0xe6e2d6, legC: 0x2a2a30, head: 0x2a2a30, headL: 2, headH: 2 }));
 def('cottage_stone', { N: 96, col: [13, 8], night: true }, (n) => vHouse({ w: 24, d: 14, wallH: 8, roof: 'gable', wall: 0xa39d90, brick: 1, roofC: 0x4a5560, door: 0x8a2a2a, chimney: 1, chimC: 0x8a857a, seed: 13 }, n));
 def('cottage_white', { N: 96, col: [11, 8], night: true }, (n) => vHouse({ w: 20, d: 14, wallH: 8, roof: 'gable', wall: 0xeeeade, roofC: 0x4a5560, door: 0x2f5a8a, chimney: 1, chimC: 0x8a857a, seed: 14 }, n));
-def('chapel', { N: 96, col: [9, 12], night: true }, (n) => { const v = vHouse({ w: 16, d: 22, wallH: 12, roof: 'hip', wall: 0x8f8a80, brick: 1, roofC: 0x4a5560, door: 0x5a3a26, seed: 15, floors: 1 }, n); return v; });
+def('chapel', { N: 96, col: [9, 12], night: true }, (n) => vHouse({ w: 16, d: 22, wallH: 12, roof: 'hip', wall: 0x8f8a80, brick: 1, roofC: 0x4a5560, door: 0x5a3a26, seed: 15, floors: 1 }, n));
 def('phonebox', { N: 32, col: 2.5 }, () => { const v = new Vox(6, 6, 14); v.box(0, 0, 0, 6, 6, 13, (x, y, z) => (z > 2 && z < 11 && ((x > 0 && x < 5) || (y > 0 && y < 5))) ? 0x4a5a6a : 0xc4302b); v.box(1, 1, 13, 5, 5, 14, 0xc4302b); return v; });
 def('castle', { N: 96, col: [13, 13] }, () => {
   const st = speck([[0x7c7a74, 4], [0x8f8d86, 4], [0x6a6862, 2]], 6), v = new Vox(28, 28, 34);
@@ -454,8 +454,7 @@ for (let i = 0; i < 2; i++) def('cedar' + i, { N: 16, col: 2.4, grain: 0.06 }, (
 def('bamboo', { N: 24, col: 3, grain: 0.05 }, () => { const v = new Vox(14, 14, 28), rnd = mulberry32(9); for (let i = 0; i < 9; i++) { const x = 2 + rnd() * 10, y = 2 + rnd() * 10, h = 18 + rnd() * 9, lx = (rnd() - 0.5) * 3, ly = (rnd() - 0.5) * 3; for (let z = 0; z < h; z++) v.set(x + lx * z / h, y + ly * z / h, z, z % 5 === 4 ? 0x5a8a3a : 0x86b84a); v.ell(x + lx, y + ly, h, 2.2, 2.2, 2.2, leaf(0x5a9a3a, 0x7ab648, 0x9ad25a, i)); } return v; });
 def('torii', { N: 96, col: 0 }, () => { const v = new Vox(4, 30, 26), R = 0xd0382c; for (const y of [3, 25]) { v.cyl(2, y + 0.5, 0, 22, 1.3, R); v.cyl(2, y + 0.5, 0, 2, 1.8, 0x2a2a30); } v.box(1, 1, 17, 3, 29, 19, R); v.box(0, 0, 21, 4, 30, 23, R); v.box(0, 0, 23, 4, 30, 24, 0x2a2a30); v.box(1, 14, 19, 3, 16, 21, R); return v; });
 function vJpHouse(o, n) {
-  const v = vHouse({ w: o.w, d: o.d, wallH: o.h, roof: 'hip', pitch: 0.5, wall: o.wall || 0xe6dcc6, timber: 0x4a3a2e, roofC: o.roofC || 0x3d4a58, tiles: 1, door: 0x4a3a2e, glass: 0xf2ead6, seed: o.seed }, n);
-  return v;
+  return vHouse({ w: o.w, d: o.d, wallH: o.h, roof: 'hip', pitch: 0.5, wall: o.wall || 0xe6dcc6, timber: 0x4a3a2e, roofC: o.roofC || 0x3d4a58, tiles: 1, door: 0x4a3a2e, glass: 0xf2ead6, seed: o.seed }, n);
 }
 def('minka', { N: 96, col: [14, 9], night: true }, (n) => vJpHouse({ w: 26, d: 16, h: 8, seed: 21 }, n));
 def('minka_small', { N: 96, col: [10, 8], night: true }, (n) => vJpHouse({ w: 18, d: 14, h: 7, seed: 22, roofC: 0x55606e }, n));

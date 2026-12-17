@@ -171,15 +171,3 @@ function buildNotes(tr) {
   for (let k = 1; k < notes.length; k++) if (notes[k].kind === 'turn' && notes[k - 1].kind === 'turn' && notes[k].i - notes[k - 1].i1 < 14) notes[k].into = true;
   return notes;
 }
-// what the co-driver says
-const NUM_WORD = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
-function noteText(n) {
-  if (n.kind === 'jump') return 'over crest';
-  if (n.kind === 'bridge') return 'bridge';
-  if (n.kind === 'water') return 'caution, water';
-  if (n.kind === 'finish') return 'flat out to the finish';
-  const d = n.dir < 0 ? 'left' : 'right';
-  if (n.hp) return 'hairpin ' + d;
-  if (n.sq) return 'square ' + d;
-  return d + ' ' + NUM_WORD[n.sev] + (n.long ? ', long' : '');
-}

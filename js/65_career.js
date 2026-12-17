@@ -74,8 +74,7 @@ const Save = {
   },
 };
 
-function parOf(stage) { return (typeof PARS !== 'undefined' && PARS[stage.id]) || stage_lenGuess(stage); }
-function stage_lenGuess(stage) { return 60; }
+function parOf(stage) { return PARS[stage.id]; }
 function medalTimes(stage) { const p = parOf(stage); return [p * 1.4, p * 1.2, p * 1.07]; } // bronze, silver, gold
 function medalFor(stage, t) { const m = medalTimes(stage); return t <= m[2] ? 3 : t <= m[1] ? 2 : t <= m[0] ? 1 : 0; }
 function rivalTime(stage, ri) {
@@ -85,12 +84,15 @@ function rivalTime(stage, ri) {
   const home = r.flag === stage.country.id ? -0.025 : 0;
   return p * (r.pace + wob + home);
 }
-function stageBoard(stage, myT) {
-  const rows = RIVALS.map((r, i) => ({ name: r.name, flag: r.flag, t: rivalTime(stage, i) }));
-  if (myT != null) rows.push({ name: 'You', you: true, t: myT });
+function rankRows(rows) {
   rows.sort((a, b) => a.t - b.t);
   rows.forEach((r, i) => { r.pos = i + 1; r.gap = r.t - rows[0].t; });
   return rows;
+}
+function stageBoard(stage, myT) {
+  const rows = RIVALS.map((r, i) => ({ name: r.name, flag: r.flag, t: rivalTime(stage, i) }));
+  if (myT != null) rows.push({ name: 'You', you: true, t: myT });
+  return rankRows(rows);
 }
 // classification over the stages of a rally the player has finished
 function rallyBoard(country) {
@@ -98,8 +100,7 @@ function rallyBoard(country) {
   if (!done.length) return null;
   const rows = RIVALS.map((r, i) => ({ name: r.name, flag: r.flag, t: done.reduce((a, s) => a + rivalTime(s, i), 0) }));
   rows.push({ name: 'You', you: true, t: done.reduce((a, s) => a + best[s.id].t, 0) });
-  rows.sort((a, b) => a.t - b.t);
-  rows.forEach((r, i) => { r.pos = i + 1; r.gap = r.t - rows[0].t; });
+  rankRows(rows);
   return { rows, complete: done.length === country.stages.length, done: done.length, pos: rows.find(r => r.you).pos };
 }
 function rallyPos(country) { const b = rallyBoard(country); return b && b.complete ? b.pos : 0; }

@@ -41,11 +41,6 @@ function fbm(x, y, s, oct) {
 }
 
 // ---------- colour ----------
-function hex(c) { // '#rrggbb' or number -> number
-  if (typeof c === 'number') return c;
-  if (c.length === 4) return parseInt(c[1] + c[1] + c[2] + c[2] + c[3] + c[3], 16);
-  return parseInt(c.slice(1), 16);
-}
 function shadeCol(c, f) {
   let r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
   if (f <= 1) { r *= f; g *= f; b *= f; }
@@ -61,7 +56,7 @@ function cssCol(c, a) {
   return 'rgba(' + ((c >> 16) & 255) + ',' + ((c >> 8) & 255) + ',' + (c & 255) + ',' + a + ')';
 }
 function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-function fmtTime(t, short) {
+function fmtTime(t) {
   if (t == null || !isFinite(t)) return '--:--.--';
   const m = Math.floor(t / 60), s = t - m * 60;
   return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
