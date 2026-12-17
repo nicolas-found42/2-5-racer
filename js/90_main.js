@@ -111,7 +111,6 @@ function frame(now) {
   G.fps += (1 / Math.max(dt, 0.001) - G.fps) * 0.05;
   if (!G.W || !G.run) { if (hasUI) UI.hud(G, dt); return; }
   if (G.state === 'race' || G.state === 'attract') stepGame(dt);
-  else if (G.state === 'paused') { /* frozen frame */ }
   // a slow phone drops the shadow pass by itself
   if (G.state === 'race' && V.quality > 0) { G.slowT = G.fps < 38 ? (G.slowT || 0) + dt : 0; if (G.slowT > 4) { V.quality = 0; G.slowT = 0; } }
   renderFrame(G, dt);
@@ -120,7 +119,7 @@ function frame(now) {
 
 function boot() {
   V.cv = document.getElementById('game');
-  const rs = () => { const r = V.cv.parentElement.getBoundingClientRect(); resizeView(Math.max(200, r.width), Math.max(200, r.height), Math.min(3, window.devicePixelRatio || 1)); if (hasUI) UI.resize(); };
+  const rs = () => { const r = V.cv.parentElement.getBoundingClientRect(); resizeView(Math.max(200, r.width), Math.max(200, r.height), Math.min(3, window.devicePixelRatio || 1)); };
   window.addEventListener('resize', rs); rs();
   if (window.ResizeObserver) new ResizeObserver(rs).observe(V.cv.parentElement);
   if (hasUI) UI.boot();

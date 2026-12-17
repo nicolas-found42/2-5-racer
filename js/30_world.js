@@ -4,7 +4,7 @@
 const CS = 128;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const ALIGNED = { rail: 1, wall: 1, hedge: 1, fence: 1, fence_white: 1, wall_sand: 1, vine: 1, thorn: 1, rail_wood: 1, rail_stone: 1, gate: 1 };
-const OB_CIRCLE = 1, OB_BOX = 2, OB_KNOCK = 4, OB_ANIM = 8, OB_GONE = 16, OB_SOFT = 32;
+const OB_CIRCLE = 1, OB_BOX = 2, OB_KNOCK = 4, OB_ANIM = 8, OB_GONE = 16;
 
 function strSeed(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
 
@@ -43,7 +43,6 @@ function buildWorld(stage) {
 }
 
 // ----- water -----
-// returns 0 dry, 1 shallow (fords, shores), 2 deep. adTrack: distance from the road centre line (1e9 if far)
 function riverAt(W, x, y) { // -> depth into the river (>0 inside), sets W._rv
   let best = -1e9; W._rv = null;
   for (const rv of W.rivers) {
@@ -88,7 +87,7 @@ function surfaceAt(W, x, y, hintFi, out) {
     if (l > 0) { if (W.theme.frozen) surf = SURF.ice; else out.water = l > 0.006 ? 2 : 1; }
   }
   out.shoulder = surf === -1;
-  out.surf = surf === -1 ? (out.on ? surf : tr.surf[q.i]) : surf;
+  out.surf = surf === -1 ? tr.surf[q.i] : surf;
   return out;
 }
 
@@ -112,7 +111,7 @@ function renderChunk(W, cx, cy) {
   let anyRiver = false;
   for (const rv of W.rivers) { if (!rv.index.cellEmpty(x0, y0) || !rv.index.cellEmpty(x0 + S, y0) || !rv.index.cellEmpty(x0, y0 + S) || !rv.index.cellEmpty(x0 + S, y0 + S) || !rv.index.cellEmpty(x0 + S / 2, y0 + S / 2)) anyRiver = true; }
   const q = { i: -1, fi: 0, d: 0, ad: 1e9 };
-  const roadP = th.road, kerbs = !!th.kerbs, frozen = !!th.frozen;
+  const roadP = th.road, roadCol = (key) => (roadP[key] || roadP[Object.keys(roadP)[0]]).c, kerbs = !!th.kerbs, frozen = !!th.frozen;
   const forestThr = th.forest.thr, tuft = th.tuft, tc0 = th.tuftC[0], tc1 = th.tuftC[1];
   const startI = tr.startI, finishI = tr.finishI, splits = tr.splits;
   const jumps = tr.marks.filter(m => m.t === 'jump').map(m => m.i);
@@ -211,7 +210,7 @@ function renderChunk(W, cx, cy) {
       // --- road ---
       if (ti >= 0 && ad < half + 9) {
         const sid = tr.surf[ti], key = SURFS[sid].key, u = q.d, s = q.fi * STEP;
-        const loose = sid === 1 || sid === 2 || sid === 3 || sid === 4 || sid === 6;
+        const loose = sid === SURF.gravel || sid === SURF.dirt || sid === SURF.sand || sid === SURF.snow || sid === SURF.mud;
         const e = loose ? (vnoise(wx / 9, wy / 9, seed + 11) - 0.5) * 6 : 0;
         const edge = ad + e - half;
         const deck = riv > -5 && rvo && rvo.bridge && Math.abs(q.fi - rvo.mark.i) < rvo.span;
@@ -237,7 +236,7 @@ function renderChunk(W, cx, cy) {
             if (((wx * 3 + wy * 5 + (hash2(wx >> 5, wy >> 5, seed) & 31)) % 37) === 0) col = 0xeef7fc;
             if (ad > half - 3) col = 0xf4f8fc;
           } else {
-            const c = (roadP[key] || roadP[Object.keys(roadP)[0]]).c;
+            const c = roadCol(key);
             let ri = 2 + dth * 0.9;
             const rut = Math.abs(au - half * 0.42);
             if (rut < half * 0.13) ri -= 1.0; else if (au < half * 0.15) ri += 0.8;
@@ -270,7 +269,7 @@ function renderChunk(W, cx, cy) {
           } else if (key === 'snow') {
             col = edge < 5 ? (edge > 3.2 ? 0xb9cbe0 : 0xffffff) : col;
           } else if (key !== 'ice') {
-            const c = (roadP[key] || roadP[Object.keys(roadP)[0]]).c;
+            const c = roadCol(key);
             if (edge / 7 < 0.5 + dth * 1.3) col = c[(hp & 3) === 0 ? 1 : 0];
           }
         }
@@ -296,7 +295,7 @@ function stampGround(W, x, y, size, css) {
   ch.ctx.fillStyle = css;
   ch.ctx.fillRect(Math.round(x - ch.x0 - size / 2), Math.round(y - ch.y0 - size / 2), size, size);
 }
-function trimChunks(W, frame, max) {
+function trimChunks(W, max) {
   if (W.chunks.size <= max) return;
   const arr = [...W.chunks.entries()].sort((a, b) => a[1].used - b[1].used);
   for (let i = 0; i < arr.length - max; i++) { arr[i][1].cv.width = 0; W.chunks.delete(arr[i][0]); }
@@ -306,6 +305,7 @@ function trimChunks(W, frame, max) {
 function placeScenery(W) {
   const tr = W.track, th = W.theme, rnd = mulberry32(W.seed * 7 + 13), P = { x: 0, y: 0, a: 0 }, Q = { i: -1, fi: 0, d: 0, ad: 1e9 };
   const occ = new Map();
+  const occKey = (cx, cy) => cx * 100003 + cy;
   const mIdx = (name) => {
     let i = W.modelIdx[name];
     if (i === undefined) { i = W.models.length; W.models.push(getModel(name, W.night)); W.modelIdx[name] = i; }
@@ -314,7 +314,7 @@ function placeScenery(W) {
   const free = (x, y, r) => {
     const gx = Math.floor(x / 32), gy = Math.floor(y / 32);
     for (let yy = gy - 1; yy <= gy + 1; yy++) for (let xx = gx - 1; xx <= gx + 1; xx++) {
-      const l = occ.get(xx * 100003 + yy); if (!l) continue;
+      const l = occ.get(occKey(xx, yy)); if (!l) continue;
       for (let j = 0; j < l.length; j += 3) { const dx = l[j] - x, dy = l[j + 1] - y, rr = l[j + 2] + r; if (dx * dx + dy * dy < rr * rr) return false; }
     }
     return true;
@@ -327,17 +327,17 @@ function placeScenery(W) {
     if (Array.isArray(col)) { fl |= OB_BOX; hx = col[0]; hy = col[1]; r = Math.hypot(hx, hy); }
     else if (col > 0) { fl |= OB_CIRCLE; r = col; }
     const fr = Math.max(r * 0.9, o && o.space || 2.5);
-    if (x !== x || y !== y) return -1;
+    if (Number.isNaN(x) || Number.isNaN(y)) return -1;
     if (hasGorge && !(o && o.force) && riverAt(W, x, y) > -5 && W._rv.gorge) return -1;
     if (!(o && o.force) && !free(x, y, fr)) return -1;
     if (m && m.knock) fl |= OB_KNOCK;
     if (o && o.anim) fl |= OB_ANIM;
-    const k = Math.floor(x / 32) * 100003 + Math.floor(y / 32);
+    const k = occKey(Math.floor(x / 32), Math.floor(y / 32));
     let l = occ.get(k); if (!l) { l = []; occ.set(k, l); }
     l.push(x, y, Array.isArray(col) ? Math.min(hx, hy) + 2 : fr);
     if (Array.isArray(col) && Math.max(hx, hy) > 8) { // long boxes reserve their ends too
       const c = Math.cos(rot), s = Math.sin(rot), ex = hx > hy ? hx * 0.6 : 0, ey = hx > hy ? 0 : hy * 0.6;
-      for (const sg of [-1, 1]) { const qx = x + (ex * c - ey * s) * sg, qy = y + (ex * s + ey * c) * sg, kk = Math.floor(qx / 32) * 100003 + Math.floor(qy / 32); let ll = occ.get(kk); if (!ll) { ll = []; occ.set(kk, ll); } ll.push(qx, qy, Math.min(hx, hy) + 2); }
+      for (const sg of [-1, 1]) { const qx = x + (ex * c - ey * s) * sg, qy = y + (ex * s + ey * c) * sg, kk = occKey(Math.floor(qx / 32), Math.floor(qy / 32)); let ll = occ.get(kk); if (!ll) { ll = []; occ.set(kk, ll); } ll.push(qx, qy, Math.min(hx, hy) + 2); }
     }
     W.ox.push(x); W.oy.push(y); W.orot.push(rot); W.om.push(m ? mIdx(name) : -1); W.ofl.push(fl); W.or.push(r); W.ohx.push(hx); W.ohy.push(hy);
     return W.ox.length - 1;
@@ -383,7 +383,7 @@ function placeScenery(W) {
   for (const z of tr.zones) if (z.t === 'crowd') { crowd(z.i0, z.i1, -1, 2); crowd(z.i0, z.i1, 1, 2); }
   // marks
   for (const m of tr.marks) {
-    if (m.t === 'jump') for (const sd of [-1, 1]) { at(m.i - 16, sd * (hw(m.i) + 6)); add('caution', P.x, P.y, P.a + Math.PI / 2 + (sd > 0 ? 0 : 0), {}); }
+    if (m.t === 'jump') for (const sd of [-1, 1]) { at(m.i - 16, sd * (hw(m.i) + 6)); add('caution', P.x, P.y, P.a + Math.PI / 2, {}); }
     if (m.t === 'bridge' || m.t === 'gorge') {
       const ex = m.t === 'gorge' ? 8 : 0;
       for (let i = m.i - 12 - ex; i <= m.i + 8 + ex; i += 4) for (const sd of [-1, 1]) { at(i + 2, sd * (hw(i) + 1.5)); add(th.rail, P.x, P.y, P.a + (sd > 0 ? Math.PI : 0), { force: 1 }); }

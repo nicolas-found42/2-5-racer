@@ -6,6 +6,7 @@
 // cars are stacked live every frame so they can roll, pitch and jump.
 const SQ = 0.72;
 const OUTLINE = [22, 20, 34];
+const OUTLINE_CSS = 'rgb(' + OUTLINE.join(',') + ')';
 const SH_DX = 0.55, SH_DY = 0.3;
 
 function bakeModel(m, N) {
@@ -69,14 +70,17 @@ function bakeModel(m, N) {
   return m.bake;
 }
 
+function bakeIndex(b, ang) {
+  const i = Math.round(ang / TAU * b.N) % b.N;
+  return i < 0 ? i + b.N : i;
+}
 function drawBaked(ctx, m, sx, sy, ang) {
-  const b = m.bake;
-  let i = Math.round(ang / TAU * b.N) % b.N; if (i < 0) i += b.N;
+  const b = m.bake, i = bakeIndex(b, ang);
   ctx.drawImage(b.atlas, (i % b.cols) * b.cw, ((i / b.cols) | 0) * b.ch, b.cw, b.ch, Math.round(sx) - b.ax, Math.round(sy) - b.ay, b.cw, b.ch);
 }
 function drawBakedShadow(ctx, m, sx, sy, ang) {
   const b = m.bake, s = b.shadow; if (!s) return;
-  let i = Math.round(ang / TAU * b.N) % b.N; if (i < 0) i += b.N;
+  const i = bakeIndex(b, ang);
   ctx.drawImage(s.atlas, (i % s.cols) * s.cw, ((i / s.cols) | 0) * s.ch, s.cw, s.ch, Math.round(sx) - s.ax, Math.round(sy) - s.ay, s.cw, s.ch);
 }
 
@@ -105,7 +109,7 @@ function drawStackLive(ctx, m, sx, sy, ang, o) {
   }
   if (o.outline !== false) {
     _silx.globalCompositeOperation = 'copy'; _silx.drawImage(_scr, 0, 0);
-    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = 'rgb(22,20,34)'; _silx.fillRect(0, 0, 96, 96);
+    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = OUTLINE_CSS; _silx.fillRect(0, 0, 96, 96);
     ctx.drawImage(_sil, X - 1, Y); ctx.drawImage(_sil, X + 1, Y); ctx.drawImage(_sil, X, Y - 1); ctx.drawImage(_sil, X, Y + 1);
   }
   ctx.drawImage(_scr, X, Y);

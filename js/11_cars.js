@@ -81,7 +81,6 @@ function buildCarVox(sp, pt, o) {
       else if (ex && ey) c = B;
       else if (ey && x === mid) c = B;
       else if (x >= xb - 1 && !ey) c = GLF;
-      else if (ex || ey) c = GL;
       else c = GL;
       v.set(x, y, z, c);
     }

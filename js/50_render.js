@@ -12,7 +12,7 @@ function resizeView(cssW, cssH, dpr) {
   let W = Math.ceil(cssW * dpr / k) + 2, H = Math.ceil(cssH * dpr / k) + 2;
   while (W * H > 700000) { k++; W = Math.ceil(cssW * dpr / k) + 2; H = Math.ceil(cssH * dpr / k) + 2; }
   V.k = k; V.W = W; V.H = H; V.portrait = portrait;
-  V.ay = Math.round(H * (portrait ? 0.7 : 0.7));
+  V.ay = Math.round(H * 0.7);
   const cv = V.cv;
   cv.width = W; cv.height = H;
   cv.style.width = (W * k / dpr) + 'px'; cv.style.height = (H * k / dpr) + 'px';
@@ -192,7 +192,7 @@ function drawWeather(ctx, dt, t, car) {
   if (kind === 'rain') {
     ctx.fillStyle = 'rgba(190,210,235,0.55)';
     for (let i = 0; i < wx.n; i++) {
-      wx.x[i] += (-40 * dt + rx) ; wx.y[i] += (520 * wx.s[i]) * dt + ry;
+      wx.x[i] += (-40 * dt + rx); wx.y[i] += (520 * wx.s[i]) * dt + ry;
       const x = ((wx.x[i] % W) + W) % W, y = ((wx.y[i] % H) + H) % H;
       ctx.fillRect(x | 0, y | 0, 1, 5 + (wx.s[i] * 3 | 0));
     }
@@ -226,11 +226,9 @@ function renderFrame(G, dt) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = cssCol(th.ground[1]); ctx.fillRect(0, 0, W, H);
   // --- ground ---
-  const topD = V.ay / SQ, botD = (H - V.ay) / SQ;
-  const rad = Math.hypot(W / 2, Math.max(topD, botD)) + 8;
   // centre of the screen in world space
   const cyS = (H / 2 - V.ay) / SQ;
-  const wcx = cam.x + (-cam.sn) * 0 + (cam.cs * 0 + cam.sn * cyS), wcy = cam.y + (-cam.sn * 0 + cam.cs * cyS);
+  const wcx = cam.x + cam.sn * cyS, wcy = cam.y + cam.cs * cyS;
   const vr = Math.hypot(W / 2, H / 2 / SQ) + 4;
   const c0x = Math.floor((wcx - vr) / CS), c1x = Math.floor((wcx + vr) / CS), c0y = Math.floor((wcy - vr) / CS), c1y = Math.floor((wcy + vr) / CS);
   ctx.setTransform(cam.a, cam.b, cam.c, cam.d, cam.e, cam.f);
@@ -246,7 +244,7 @@ function renderFrame(G, dt) {
     ctx.drawImage(ch.cv, ch.x0, ch.y0);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if ((V.frame & 127) === 0) trimChunks(world, V.frame, 260);
+  if ((V.frame & 127) === 0) trimChunks(world, 260);
   // --- gather sprites ---
   const GC = world.GC;
   const gx0 = Math.max(0, Math.floor((wcx - vr - 40 - world.gx0) / GC)), gx1 = Math.min(world.ggw - 1, Math.floor((wcx + vr + 40 - world.gx0) / GC));

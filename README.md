@@ -90,7 +90,7 @@ The starter car is front-wheel drive. The [Cars](#cars) table lists every car's 
 - The physics runs at a fixed 120 Hz. The picture blends the last two physics steps so motion stays smooth at any screen rate.
 - A robot driver (`botDrive`) sets the par times used for medals and drives the attract-mode race behind the title screen.
 - The attract race uses the Kestrel RS on the next unlocked stage.
-- Resetting the car moves it just behind its current track position and avoids placing it in a ford or on a crest.
+- Resetting the car moves it a short way back along the road from its current track position.
 
 </details>
 
