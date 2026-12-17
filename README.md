@@ -1,8 +1,8 @@
 # 2-5-racer
 
-A 2.5D rally game that runs entirely in the browser from one `index.html`. There is no build step, no dependency and no install.
+A 2.5D rally game that runs entirely in the browser from static files: `index.html`, `css/` and `js/`. There is no build step, no dependency and no install.
 
-Drive 21 procedurally laid-out stages across seven rallies. Earn [medals and credits](#medals-credits-and-the-championship), buy and paint [cars](#cars-and-the-garage), and climb the championship table. Rendering, physics, audio, co-driver voice, art and saves all live in the one file.
+Drive 21 procedurally laid-out stages across seven rallies. Earn [medals and credits](#medals-credits-and-the-championship), buy and paint [cars](#cars-and-the-garage), and climb the championship table. Rendering, physics, audio, co-driver voice, art and saves live in the source files under `js/`.
 
 ## Quick start
 
@@ -29,7 +29,7 @@ The gallery replaces the game view and sets [`window.__ready`](#window__ready) w
 
 <a name="features"></a>
 
-A rally game needs an engine, a build pipeline and a folder of assets. 2-5-racer is one `index.html` you can read end to end: renderer, physics, audio, art, voice and saves are all in the file. The sections below teach the ideas you need in the order they build on each other. Each section starts with the problem, then the concept, then where it shows up in the game. Exact values live in [Reference](#reference).
+A rally game needs an engine, a build pipeline and a folder of assets. 2-5-racer is a folder of plain HTML, CSS and JavaScript you can read end to end: renderer, physics, audio, art, voice and saves each live in their own file under `js/`. The sections below teach the ideas you need in the order they build on each other. Each section starts with the problem, then the concept, then where it shows up in the game. Exact values live in [Reference](#reference).
 
 ### Driving a stage
 
@@ -329,9 +329,9 @@ Set to `true` by the gallery once its canvas is drawn. Undefined in the game vie
 
 ### Technical notes
 
-`index.html` is the whole game: inline styles, one inline script divided into the labelled sections below, and embedded base64 voice and cover assets. There is no build step, no dependency and no install. The only network requests are the Google Fonts stylesheet and the font files it loads; offline, the page uses its system font fallbacks. The page uses no `fetch`, XHR or external scripts. Progress needs `localStorage`; the title screen warns when the browser blocks it.
+`index.html` holds the page markup and loads `css/base.css`, `css/style.css` and one script file per labelled section under `js/`. Voice and cover assets are embedded base64 data in those scripts. There is no build step, no dependency and no install. The only network requests are the Google Fonts stylesheet and the font files it loads; offline, the page uses its system font fallbacks. The page uses no `fetch` or XHR, and loads no third-party scripts. Progress needs `localStorage`; the title screen warns when the browser blocks it.
 
-The whole script is organised into labelled sections:
+The whole script is organised into labelled sections, one file each under `js/`:
 
 | Section | What it does |
 | --- | --- |
@@ -355,4 +355,4 @@ The whole script is organised into labelled sections:
 | `95_cover.js` | share-picture cover art overlay |
 | `99_gallery.js` | `#gallery` model viewer |
 
-The script sections serve the concepts taught in [Learn](#learn): [Driving a stage](#driving-a-stage), [Stages, rallies and surfaces](#stages-rallies-and-surfaces), [How the car handles](#how-the-car-handles), [Pace notes and the co-driver](#pace-notes-and-the-co-driver), [Medals, credits and the championship](#medals-credits-and-the-championship), [Cars and the garage](#cars-and-the-garage), [Ghosts](#ghosts), [Saving progress](#saving-progress), [The world and the renderer](#the-world-and-the-renderer) and [Sound](#sound). Comments in the file name four generator tools that are not in this repository: `tools/gen.js` (stage scripts), `tools/pars.js` (par times), `tools/voice` (co-driver clips) and `tools/thumb` (cover art). The generated output is committed inline.
+The script sections serve the concepts taught in [Learn](#learn): [Driving a stage](#driving-a-stage), [Stages, rallies and surfaces](#stages-rallies-and-surfaces), [How the car handles](#how-the-car-handles), [Pace notes and the co-driver](#pace-notes-and-the-co-driver), [Medals, credits and the championship](#medals-credits-and-the-championship), [Cars and the garage](#cars-and-the-garage), [Ghosts](#ghosts), [Saving progress](#saving-progress), [The world and the renderer](#the-world-and-the-renderer) and [Sound](#sound). Comments in the files name four generator tools that are not in this repository: `tools/gen.js` (stage scripts), `tools/pars.js` (par times), `tools/voice` (co-driver clips) and `tools/thumb` (cover art). The generated output is committed in the source files.

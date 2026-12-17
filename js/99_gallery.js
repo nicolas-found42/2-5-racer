@@ -1,0 +1,33 @@
+'use strict';
+
+// model gallery for checking art: open with #gallery
+function runGallery() {
+  const names = Object.keys(MODEL_DEFS);
+  const q = (location.hash.split(':')[1] || '');
+  const list = names.filter(n => !q || q.split(',').some(p => n.startsWith(p)));
+  const cv = document.getElementById('game');
+  const Z = 3, cell = 76, cols = 12;
+  const items = [];
+  if (!q || q.includes('car')) CARS.forEach((c, ci) => c.paints.forEach((p, pi) => items.push({ car: carModel(c.id, pi), name: c.id + pi })));
+  list.forEach(n => { const m = getModel(n, location.hash.includes('night')); bakeModel(m, m.Nang); items.push({ m, name: n }); });
+  const rows = Math.ceil(items.length / cols);
+  const off = makeCanvas(cols * cell, rows * (cell + 8) * 2);
+  const ctx = off.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#5a9a48'; ctx.fillRect(0, 0, off.width, off.height);
+  ctx.font = '7px monospace'; 
+  items.forEach((it, i) => {
+    for (let pass = 0; pass < 2; pass++) {
+      const x = (i % cols) * cell + cell / 2, y = (Math.floor(i / cols) * 2 + pass) * (cell + 8) + cell - 8;
+      const ang = pass ? 2.2 : 0.5;
+      ctx.globalAlpha = 0.3;
+      if (it.car) drawStackShadowLive(ctx, it.car, x, y, ang); else drawBakedShadow(ctx, it.m, x, y, ang);
+      ctx.globalAlpha = 1;
+      if (it.car) drawStackLive(ctx, it.car, x, y, ang); else drawBaked(ctx, it.m, x, y, ang);
+      ctx.fillStyle = '#000'; if (!pass) ctx.fillText(it.name, x - cell / 2 + 2, y + 14);
+    }
+  });
+  cv.width = off.width * Z; cv.height = off.height * Z;
+  const c2 = cv.getContext('2d'); c2.imageSmoothingEnabled = false; c2.drawImage(off, 0, 0, cv.width, cv.height);
+  window.__ready = true;
+}
+if (location.hash.startsWith('#gallery')) runGallery();
