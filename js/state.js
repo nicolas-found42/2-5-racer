@@ -1,12 +1,12 @@
 'use strict';
 // Shared mutable state across modules. Imported by any module that needs
-// access to the game loop state, view/camera, particles, or weather.
+// access to the game loop state, view/camera, or particles.
 
 export const G = {
-  state: 'boot', W: null, run: null, ghost: null, ghostRec: null,
-  time: 0, attract: false, acc: 0, last: 0, chunkBudget: 2,
-  loadToken: 0, input: { steer: 0, thr: 0, brk: 0, hb: false }, fps: 60,
-  film: false, auto: 0, slowT: 0,
+  state: 'boot', W: null, run: null,
+  time: 0, acc: 0, last: 0,
+  input: { steer: 0, thr: 0, brk: 0, hb: false }, fps: 60,
+  film: false,
 };
 
 export const V = {
@@ -34,15 +34,3 @@ export const P = {
 
 // Debris from knocked props
 export const debris = [];
-
-// Weather particles
-export const wx = {
-  n: 0, kind: '',
-  x: new Float32Array(160), y: new Float32Array(160), s: new Float32Array(160),
-};
-
-// Shared scratch objects for query results (avoids allocations in hot loops)
-export const _tq = { i: -1, fi: 0, d: 0, ad: 1e9 };
-export const _sq = { i: -1, fi: 0, d: 0, ad: 1e9, half: 0, on: false, edge: 0, water: 0, surf: 0, shoulder: false };
-export const _S = { fi: 0, d: 0, ad: 0, i: 0, half: 0, on: false, edge: 0, water: 0, surf: 0, shoulder: false };
-export const _bp = { x: 0, y: 0, a: 0 };

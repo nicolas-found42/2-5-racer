@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Run with playwright-core and Chrome installed.
-// node tests/race-performance.cjs 4 1 1200 fi1 se3 jp3
+// node tests/race-performance.cjs 4 1 1200 1 2 3
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const { asset, silence, url } = require('./browser-fixture.cjs');
@@ -29,19 +29,14 @@ async function prepare({page, session}, id) {
   await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await page.evaluate(async id => {
     const { Save } = await import('./js/career.js');
-    const { UI } = await import('./js/ui.js');
-    const { carModel } = await import('./js/cars.js');
-    const ghost = carModel('mcla_vp_aud_r8_08', 2);
-    await ghost.asset.ready;
+    const { drive } = await import('./js/main.js');
+    const { races } = await import('./js/street.js');
     Save.d.car = 'mcla_vp_mit_eclipse_99';
-    UI.startStage(id);
+    await drive(races.find(r => r.id === id));
     const { G } = __dbg;
-    while (G.state !== 'race') await new Promise(requestAnimationFrame);
-    if (!G.run.car.model.asset.mesh || !ghost.asset.mesh) throw Error('Missing test car');
     G.run.count = 0;
-    G.auto = .9;
-    G.ghost = {model: ghost, x:0, y:0, a:0};
-    __dbg.sim(1, .9);
+    if (![G.run.car, ...G.run.rivals].every(c => c.model.asset.mesh)) throw Error('Missing test car');
+    Save.d.set.auto = 1;
   }, id);
   await session.send('Emulation.setCPUThrottlingRate', { rate: +slowdown });
 }
@@ -52,8 +47,8 @@ function run({page}) {
     const samples = [];
     const startFrame = V.frame;
     let prev, start;
-    // Exercise the real requestAnimationFrame loop. Keep two dense meshes
-    // visible even when a real recorded ghost would have fallen behind.
+    // Exercise the real requestAnimationFrame loop. Keep both rivals
+    // visible even when a real rival would have fallen behind.
     G.film = false;
     for (let i = -120; i <= frames; i++) {
       await new Promise(requestAnimationFrame);
@@ -62,7 +57,10 @@ function run({page}) {
       if (i > 0) samples.push(now-prev);
       prev = now;
       const car = G.run.car;
-      Object.assign(G.ghost, { x:car.x+42, y:car.y-30, a:car.a+.33 });
+      G.run.rivals.forEach((r,j) => {
+        r.finished = true;
+        Object.assign(r, { x:car.x+(j ? 42 : -42), y:car.y-30, a:car.a+.33 });
+      });
       if (G.state !== 'race' || !V.quality || document.hidden) throw Error('Invalid race sample');
     }
     G.film = true;
@@ -82,7 +80,7 @@ function run({page}) {
   try {
     console.log({chrome:browser.version(),slowdown,copies,frames});
     const sessions = await Promise.all(Array.from({length:+copies}, () => setup(browser)));
-    for (const stage of stages.length ? stages : ['fi1','se3','jp3']) {
+    for (const stage of stages.length ? stages : ['1','2','3']) {
       await Promise.all(sessions.map(s => prepare(s, stage)));
       const results = await Promise.all(sessions.map(run));
       console.log(stage, JSON.stringify(results));
