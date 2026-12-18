@@ -1,10 +1,10 @@
-"""Pack the source triangles for live rendering and bake a compact shell.
+"""Pack the original triangles and estimate the factory paint from visible surfaces.
 
 Project from above, both sides and both ends. Depth-test at sub-voxel
 resolution before reducing the samples, so tiny decals survive and the
 floor pan cannot win a roof pixel. No dependency on a graphics driver.
 """
-import base64
+import hashlib
 import gzip
 import json
 import struct
@@ -16,7 +16,7 @@ import numpy as np
 from numba import njit
 from PIL import Image
 
-from fr3d_parser import read_fr3d_car, MAT_LIVERY, MAT_REFLECTOR, MAT_PAINT
+from fr3d_parser import read_fr3d_car, MAT_LIVERY, MAT_REFLECTOR, MAT_PAINT, MAT_GLASS
 
 DENSITY = 36
 SS = 3
@@ -122,7 +122,7 @@ def samples(mesh, points, width, height):
     return y, x, interpolate(pos), np.clip(rgb, 0, 255), panel
 
 
-def pack_mesh(mesh):
+def pack_mesh(mesh, shadow):
     """Indexed vertices in fixed point. Keep actual subpixel edges and UVs."""
     pos, normal, uv, color, kind, coat, wheel, atlas = mesh
     # Even a face hidden at all sampled headings can appear between them
@@ -131,10 +131,10 @@ def pack_mesh(mesh):
     for k, value in MATERIAL_COLORS.items():
         rgb[kind == k] = value
     n = normal / np.maximum(1e-8, np.linalg.norm(normal, axis=2, keepdims=True))
-    diffuse = np.clip(n @ [-.35, -.38, .86], 0, 1)
-    gloss = np.clip(n @ [-.22, -.24, .945], 0, 1) ** 18
-    rgb *= (.73 + .36 * diffuse)[:, :, None]
-    specular = gloss * coat[:, None] * 36
+    # Preserve normals, coat and unlit color for view-dependent shading.
+    # Store opaque triangles first so glazing can blend against the interior.
+    glass = kind == MAT_GLASS
+    order = np.argsort(glass, kind='stable')
     textured = (kind == MAT_LIVERY) | (kind == MAT_REFLECTOR)
     panel = ~wheel & ((kind == MAT_PAINT) | ((kind == MAT_LIVERY) & (coat > .72)))
     cutoff = np.where(color[:,0,3] < .35, 123, np.where(color[:,0,3] < .75, 6, 0))
@@ -143,17 +143,27 @@ def pack_mesh(mesh):
     if np.any((uv[textured] < 0) | (uv[textured] > 1)):
         raise ValueError('Expected normalized FR3D atlas coordinates')
     coords = np.concatenate([pos * 128, np.where(textured[:, None, None], uv, 0) * 65535], axis=2)
-    flags = np.broadcast_to(flags[:, None, None], specular.shape + (1,))
-    attrs = np.concatenate([rgb * .8, specular[:, :, None], flags], axis=2)
+    flags[glass] = 127
+    attrs = np.stack([coat * 255, flags], axis=-1)[:, None, :]
+    attrs = np.concatenate([rgb, np.broadcast_to(attrs, (*rgb.shape[:2], 2)), (n+1)*127.5], axis=2)
     packed = np.concatenate([coords.round().astype('<u2').view(np.uint8), attrs.round().astype(np.uint8)], axis=2)
-    vertices, faces = np.unique(packed.reshape(-1, 15), axis=0, return_inverse=True)
-    index_type = '<u4' if len(vertices) > 65535 else '<u2'
+    # First-use vertex order keeps neighboring indices close. Delta-code
+    # each byte lane separately so repeated material values cost little.
+    vertices, first, faces = np.unique(packed[order].reshape(-1, 18), axis=0, return_index=True, return_inverse=True)
+    permutation = first.argsort()
+    vertices = vertices[permutation]
+    faces = permutation.argsort()[faces.ravel()]
+    delta = np.diff(faces, prepend=0)
+    zigzag = ((delta << 1) ^ (delta >> 63)).astype('<u4')
+    lanes = zigzag.view(np.uint8).reshape(-1, 4).T.tobytes()
+    attributes = np.diff(vertices.T, axis=1, prepend=np.zeros((18, 1), np.uint8)).tobytes()
     # Compact indexed albedo. Unused atlas space compresses to a few bytes.
     image = Image.fromarray(atlas).resize((1024, 1024), Image.Resampling.BOX).quantize(256)
     palette = image.getpalette('RGBA')
-    header = struct.pack('<II', len(vertices), faces.size)
-    raw = header + faces.astype(index_type).tobytes() + vertices.tobytes() + bytes(palette).ljust(1024, b'\0') + image.tobytes()
-    return gzip.compress(raw, compresslevel=6, mtime=0)
+    header = struct.pack('<4sIIII', b'CAR3', len(vertices), faces.size, int((~glass).sum()*3), len(shadow))
+    raw = header + lanes + attributes + bytes(palette).ljust(1024, b'\0') + image.tobytes() + shadow
+    return gzip.compress(raw, compresslevel=9, mtime=0)
+
 
 
 def bake(path, out):
@@ -163,7 +173,6 @@ def bake(path, out):
     pos *= DENSITY
     dims = np.ceil(pos.max(axis=(0, 1))).astype(int)
     pos += (dims - pos.max(axis=(0, 1))) / 2
-    (out / f'{path.stem}.bin').write_bytes(pack_mesh(mesh))
     # Group visible samples by cell, weighting each by projected coverage.
     hits = []
     for horizontal, vertical, depth, sign in [(0, 1, 2, 1), (0, 2, 1, 1), (0, 2, 1, -1),
@@ -188,39 +197,16 @@ def bake(path, out):
     dominant = np.bincount(keys).argmax()
     base = np.median(colors[eligible][keys == dominant], axis=0)
     factory = int.from_bytes(bytes(base.astype(np.uint8)), 'big')
-    brightness = colors.max(axis=1)
-    chroma = colors / np.maximum(brightness[:, None], 1)
-    similar = np.abs(chroma - base / base.max()).max(axis=1) < .3
-    mask &= similar & (brightness > max(23, base.max() * .44))
-
-    # Separate palettes keep a paintable body pixel distinct from matching trim.
-    palette, indices = [], np.zeros(len(unique), np.uint8)
-    for painted, region in enumerate([~mask, mask]):
-        if not region.any():
-            raise ValueError(f'{path}: missing paint or trim')
-        image = Image.fromarray(colors[region].astype(np.uint8)[None]).quantize(128)
-        indices[region] = np.asarray(image)[0] + len(palette)
-        if painted:
-            body = len(palette)
-        palette.extend(int.from_bytes(bytes(c.tolist()), 'big') for c in np.array(image.getpalette()).reshape(-1, 3))
-
+    # Retain exactly the old shadow samples and full-turn preview bounds.
     if max(dims) > 256:
-        raise ValueError(f'{path}: car exceeds byte coordinates')
-    # Walk each slice in x,y order. Store gaps separately from palette
-    # indices for better HTTP compression. 255 escapes a 24-bit gap.
+        raise ValueError(f'{path}: shadow coordinates exceed one byte')
     x, y, z = xyz
-    address = y + dims[1] * (x + dims[0] * z)
-    order = address.argsort()
-    packed = bytearray()
-    for gap in np.diff(address[order], prepend=-1):
-        if gap < 255:
-            packed.append(gap)
-        else:
-            packed.append(255)
-            packed.extend(int(gap).to_bytes(3, 'little'))
-    packed.extend(indices[order].tobytes())
-    return dict(count=len(indices), factory=factory, sx=int(dims[0]), sy=int(dims[1]), sz=int(dims[2]), body=body,
-                palette=palette, data=base64.b64encode(packed).decode())
+    order = (y + dims[1] * (x + dims[0] * z)).argsort()
+    shadow = np.stack([x, y, z]).astype(np.uint8)[:, order].tobytes()
+    binary = pack_mesh(mesh, shadow)
+    (out / f'{path.stem}.bin').write_bytes(binary)
+    return dict(factory=factory, sx=int(dims[0]), sy=int(dims[1]), sz=int(dims[2]),
+                version=hashlib.sha256(binary).hexdigest()[:16])
 
 
 def source_meshes(directory):

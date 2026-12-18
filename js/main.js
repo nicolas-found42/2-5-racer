@@ -8,7 +8,7 @@ import { CARS, CAR_BY_ID, STARTER_CAR, ATTRACT_CAR, carModel } from './cars.js';
 import { PARS } from './pars.js';
 import { getModel, MODEL_DEFS } from './models.js';
 import { bakeModel, drawBaked, drawStackLive, drawStackShadowLive, SQ, SH_DX, SH_DY } from './stack.js';
-import { buildWorld, CS, chunkKey, getChunk, stampGround, trimChunks, surfaceAt, riverAt, lakeAt } from './world.js';
+import { startTerrainWorker, buildWorld, CS, chunkKey, getChunk, stampGround, trimChunks, surfaceAt, riverAt, lakeAt } from './world.js';
 import { makeCar, placeCar, stepCar, collideCar, makeRun, resetCar, stepRun, softenSteer, gripAtSpeed, botDrive, botTime, packGhost, unpackGhost, DT, GRAV, BOTP } from './sim.js';
 import { resizeView, updateCam, camMatrix, renderFrame, carEffects, spawnP, stepParticles, stepDebris, initWeather, drawWeather, dustCol } from './render.js';
 import { Audio2 } from './audio.js';
@@ -67,6 +67,8 @@ export function loadStage(stageId, carId, paint, opts) {
         if (mi < W.models.length) return setTimeout(bakeSome, 0);
         // free the previous world
         if (G.W && G.W !== W) for (const ch of G.W.chunks.values()) ch.cv.width = 0;
+        G.W?.stopTerrain?.();
+        startTerrainWorker(W);
         G.W = W; G.run = makeRun(W, carId, paint, opts.mode);
         G.attract = !!opts.attract;
         P.n = 0; debris.length = 0; G.acc = 0;
@@ -130,8 +132,6 @@ export function frame(now) {
   G.fps += (1 / Math.max(dt, 0.001) - G.fps) * 0.05;
   if (!G.W || !G.run) { if (hasUI) UI.hud(G, dt); return; }
   if (G.state === 'race' || G.state === 'attract') stepGame(dt);
-  // a slow phone drops the shadow pass by itself
-  if (G.state === 'race' && V.quality > 0) { G.slowT = G.fps < 38 ? (G.slowT || 0) + dt : 0; if (G.slowT > 4) { V.quality = 0; G.slowT = 0; } }
   renderFrame(G, dt);
   if (hasUI) UI.hud(G, dt);
 }

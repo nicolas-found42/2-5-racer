@@ -3,6 +3,7 @@
 // Every slice is turned by the same angle, squashed vertically (the camera tilt),
 // then lifted according to its height. Scenery is baked once per angle into an atlas;
 // cars project their mesh live so they can roll, pitch and jump.
+import { roadSprite } from './car_gpu.js';
 import { projectMesh } from './car_mesh.js';
 import { TAU, makeCanvas } from './util.js';
 
@@ -25,7 +26,7 @@ export function bakeModel(m, N) {
   for (let i = 0; i < N; i++) {
     const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
     const ox = (i % cols) * cw + ax, oy = Math.floor(i / cols) * ch + ay;
-    if (m.cells) {
+    if (m.asset) {
       drawStackLive(ctx, m, ox, oy, a, { outline: false });
       continue;
     }
@@ -69,7 +70,7 @@ export function bakeModel(m, N) {
     for (let i = 0; i < N; i++) {
       const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
       const ox = (i % scols) * scw + sax, oy = Math.floor(i / scols) * sch + say;
-      if (m.cells) {
+      if (m.asset) {
         drawStackShadowLive(c2, m, ox, oy, a);
         continue;
       }
@@ -98,16 +99,16 @@ export function drawBakedShadow(ctx, m, sx, sy, ang) {
   ctx.drawImage(s.atlas, (i % s.cols) * s.cw, ((i / s.cols) | 0) * s.ch, s.cw, s.ch, Math.round(sx) - s.ax, Math.round(sy) - s.ay, s.cw, s.ch);
 }
 
-// The compact shell supplies shadows, framing and a missing-asset fallback.
 const UP = Math.sqrt(1 - SQ * SQ);
 // Fit the whole turn, including antennae and the displaced shadow. Cache
 // the extrema once per shell so changing paint cannot shift the preview.
 const bounds = new WeakMap();
 export function carPreview(m, width, height) {
-  const { cells, sx, sy } = m;
+  const { sx, sy } = m;
+  const { cells } = m.asset.mesh;
   if (!bounds.has(cells)) {
     let top = 0, bottom = 0, side = 0;
-    for (let i = 0; i < cells.length; i += 4) {
+    for (let i = 0; i < cells.length; i += 3) {
       const r = Math.hypot(cells[i] - (sx - 1) / 2, cells[i + 1] - (sy - 1) / 2);
       const z = cells[i + 2];
       top = Math.max(top, r * SQ + z * UP);
@@ -122,8 +123,9 @@ export function carPreview(m, width, height) {
 }
 
 let scratch;
-function project(m, ang, shadow, { roll = 0, pitch = 0, spread = 1 }) {
-  const { sx, sy, sz, colors, cells } = m;
+function projectShadow(m, ang) {
+  const { sx, sy, sz } = m;
+  const { cells } = m.asset.mesh;
   const required = 2 * Math.ceil(Math.hypot(sx, sy) / 2 + sz + 3);
   if (!scratch || scratch.size < required) {
     const size = required;
@@ -134,56 +136,50 @@ function project(m, ang, shadow, { roll = 0, pitch = 0, spread = 1 }) {
   const { canvas, ctx, image, pixels, size } = scratch;
   pixels.fill(0);
   const c = Math.cos(ang), s = Math.sin(ang);
-  const zx = shadow ? SH_DX : pitch * c - roll * s;
-  const zy = shadow ? SH_DY : (pitch * s + roll * c) * SQ - UP * spread;
-  for (let i = 0; i < cells.length; i += 4) {
+  for (let i = 0; i < cells.length; i += 3) {
     const x = cells[i] - (sx - 1) / 2, y = cells[i + 1] - (sy - 1) / 2, z = cells[i + 2];
-    const u = (size / 2 + x * c - y * s + z * zx) | 0;
-    const v = (size / 2 + (x * s + y * c) * SQ + z * zy) | 0;
+    const u = (size / 2 + x * c - y * s + z * SH_DX) | 0;
+    const v = (size / 2 + (x * s + y * c) * SQ + z * SH_DY) | 0;
     const j = u + v * size - size - 1;
-    const color = shadow ? 0xff000000 : colors[cells[i + 3]];
-    pixels[j] = pixels[j + 1] = pixels[j + size] = pixels[j + size + 1] = color;
+    pixels[j] = pixels[j + 1] = pixels[j + size] = pixels[j + size + 1] = 0xff000000;
   }
   ctx.putImageData(image, 0, 0);
   return canvas;
 }
 
+let outline;
 export function drawStackLive(ctx, m, sx, sy, ang, options = {}) {
-  const mesh = m.asset.mesh && projectMesh(m, ang, options, SQ);
-  const sprite = mesh ? mesh.canvas : project(m, ang, false, options);
-  const size = mesh ? sprite.width : sprite.width * (options.scale || m.worldScale);
-  const x = Math.round(sx) - size / 2, y = Math.round(sy) - size / 2;
+  if (!m.asset.mesh) return;
+  const gpu = options.road && roadSprite(m, ang, options, SQ);
+  const sprite = gpu || projectMesh(m, ang, options, SQ).canvas;
+  const size = gpu ? 64 : sprite.width;
+  const x = Math.round(sx) - size/2, y = Math.round(sy) - size/2;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
   if (options.outline !== false) {
-    const layer = sprite.getContext('2d');
+    if (!outline || outline.width !== sprite.width) outline = makeCanvas(sprite.width, sprite.height);
+    const layer = outline.getContext('2d');
+    layer.globalCompositeOperation = 'copy';
+    layer.drawImage(sprite, 0, 0);
     layer.globalCompositeOperation = 'source-in';
     layer.fillStyle = OUTLINE_CSS;
     layer.fillRect(0, 0, sprite.width, sprite.height);
-    layer.globalCompositeOperation = 'source-over';
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      ctx.drawImage(sprite, x + dx, y + dy, size, size);
-    }
-    layer.putImageData(mesh ? mesh.image : scratch.image, 0, 0);
+    for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]) ctx.drawImage(outline,x+dx,y+dy,size,size);
   }
-  ctx.drawImage(sprite, x, y, size, size);
+  ctx.drawImage(sprite,x,y,size,size);
   ctx.restore();
-  // Save the unoutlined player before another car reuses the scratch target.
-  // A second projection would cost a full raster pass and could miss jig or pitch.
   const capture = options.capture;
   if (capture) {
-    const width = Math.ceil(size);
-    if (capture.width !== width) capture.width = capture.height = width;
+    if (capture.width !== sprite.width) capture.width = capture.height = sprite.width;
     const copy = capture.getContext('2d');
-    copy.clearRect(0, 0, width, width);
-    copy.drawImage(sprite, 0, 0, size, size);
-    return { x, y };
+    copy.globalCompositeOperation = 'copy';
+    copy.drawImage(sprite,0,0);
+    return {x,y,size};
   }
 }
 
 export function drawStackShadowLive(ctx, m, sx, sy, ang, lift = 0, scale = m.worldScale) {
-  const sprite = project(m, ang, true, {});
+  const sprite = projectShadow(m, ang);
   const size = sprite.width * scale;
   ctx.drawImage(sprite, Math.round(sx + lift * SH_DX) - size / 2, Math.round(sy + lift * SH_DY) - size / 2, size, size);
 }
