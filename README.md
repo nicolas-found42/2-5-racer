@@ -130,7 +130,7 @@ The results screen shows the effect of a run as soon as it ends. Credits go to [
 
 The starter car is free and slow, and the credits from stages need somewhere to go.
 
-There are fourteen cars. Each has a price, a drivetrain (FWD, RWD or AWD), stats shown as bars in the Garage (power, top speed, grip, steering, loose ground) and a set of paint schemes. The [Cars](#cars) table lists every car with its drivetrain, price and character. Each car scales the [handling model](#how-the-car-handles) through its stats.
+There are seventy-seven cars. Each has a price, a drivetrain (FWD, RWD or AWD), stats shown as bars in the Garage (power, top speed, grip, steering, loose ground) and a set of paint schemes. The [Cars](#cars) table lists every car with its drivetrain, price and character. Each car scales the [handling model](#how-the-car-handles) through its stats.
 
 The Garage browses the car list, previews a repaint live, buys a car with credits and selects the car to drive. Paint is remembered per car, and the starter Pikku 1300 is owned from the start. For example, with enough credits for the [Volpe GT](#cars), open the Garage, select it, pick a swatch and choose **Buy**.
 
@@ -204,6 +204,8 @@ Seven rallies, three stages each. Each rally has one home surface; a stage can c
 
 Prices are in credits. Every car has five paint schemes and the same five stats (power, top speed, grip, steering, loose ground). See [Cars and the garage](#cars-and-the-garage). Source: `11_cars.js`.
 
+The game includes 6 original cars and 71 imported cars from the [carmodels](../carmodels) repository (Ford Racing 2, Gran Turismo, Gran Turismo 4, and Midnight Club 3). Open the [art gallery](#open-the-art-gallery) with `#gallery:car` to browse all cars and paints.
+
 | Car | Drive | Price | Character |
 | --- | --- | --- | --- |
 | Pikku 1300 | FWD | 0 (starter) | Front-drive hatch. Light, honest, hard to upset. |
@@ -212,14 +214,15 @@ Prices are in credits. Every car has five paint schemes and the same five stats 
 | Dune Hopper | RWD | 12,000 | Long-travel buggy. Floats over sand and bumps. |
 | Kestrel RS | AWD | 15,000 | All-wheel-drive rally weapon. Grip everywhere. |
 | Sabre S4 | AWD | 26,000 | Mid-engined monster. Enormous power, tiny margin. |
-| Focus WRC | RWD | 8,000 | World Rally Championship winner. All-wheel drive, grip everywhere. |
-| Cobra | RWD | 8,000 | American muscle. Rear-drive, loves to go sideways. |
-| Ford GT | RWD | 8,000 | Mid-engined supercar. Enormous power, tiny margin. |
-| Gran Torino | RWD | 3,000 | Classic American sedan. Heavy, planted, honest. |
-| Alpha A7R | RWD | 8,000 | Japanese sports coupe. Balanced and precise. |
-| Explorer | AWD | 8,000 | SUV. Tall, heavy, unstoppable on loose ground. |
-| F-150 | RWD | 8,000 | Pickup truck. Built for rough terrain. |
-| Crown Victoria | FWD | 8,000 | Full-size sedan. Smooth and stable. |
+
+**Imported cars by source:**
+
+| Source Game | Count | Examples |
+| --- | ---: | --- |
+| Ford Racing 2 | 33 | Ford GT, Mustang, F-150, Taurus, Thunderbird, Explorer |
+| Gran Turismo | 15 | RX-7, Demio, Eunos Roadster, Cosmo |
+| Gran Turismo 4 | 15 | Acura NSX, Alfa Romeo, Audi, BMW, Mercedes |
+| Midnight Club 3 | 8 | Nissan 350Z, Bel Air, Corvette, Charger |
 
 ### Surfaces
 
