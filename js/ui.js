@@ -14,7 +14,13 @@ export const UI = (() => {
   const $ = id => document.getElementById(id);
   const U = {};
   let screen = '', touchMode = false, settingsFrom = 'title', confirmReset = false;
-  let toastT = 0, selected, selling = false, ang = .5;
+  let toastT = 0, selected, selling = false, ang = .5, dealerGame = '', dealerQuery = '';
+  const GAMES = [['', 'All'], ['ford-racing-2', 'FR2'], ['gran-turismo', 'GT1'], ['gran-turismo-4', 'GT4'], ['midnight-club-3-remix', 'MC3'], ['midnight-club-los-angeles', 'MCLA']];
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dealerCars = () => {
+    const q = dealerQuery.trim().toLowerCase();
+    return CARS.filter(c => (!dealerGame || c.source === dealerGame) && (!q || c.name.toLowerCase().includes(q) || c.id.includes(q)));
+  };
   const keys = {}, tb = {};
   const set = () => Save.d.set;
   const autoAccel = () => !!set().auto;
@@ -42,8 +48,20 @@ export const UI = (() => {
   }
 
   function showroom(dealer) {
-    const cars = dealer ? CARS : owned();
-    const car = selected, id = car.id, d = Save.d;
+    const cars = dealer ? dealerCars() : owned();
+    if (cars.length && !cars.includes(selected)) selected = cars[0];
+    const car = cars.length ? selected : null, id = car?.id, d = Save.d;
+    const filters = dealer ? `<div class="dbar">
+      <input id="dealer-search" type="search" value="${esc(dealerQuery)}" placeholder="Search ${CARS.length} cars…" aria-label="Search cars" autocomplete="off" spellcheck="false">
+      <div class="dchips">${GAMES.map(([g, label]) =>
+        `<button class="chip ${dealerGame === g ? 'on' : ''}" data-a="dgame" data-v="${g}" aria-pressed="${dealerGame === g}">${label}</button>`).join('')}</div>
+    </div>` : '';
+    if (!car) {
+      return `<section class="screen">${bar('Dealer', 'leave')}
+        <div class="scroll"><div class="wrap">${filters}
+          <div class="panel dlg"><h2>No cars found</h2><p>No cars match “${esc(dealerQuery)}”.</p>${button('dclear', 'Clear search', 'go')}</div>
+        </div></div></section>`;
+    }
     const paint = d.paint[id] || 0;
     const swatches = car.paints.map((p, i) =>
       `<button class="swatch ${i === paint ? 'on' : ''}" data-a="paint" data-v="${i}"
@@ -52,21 +70,21 @@ export const UI = (() => {
       ? button('buy', d.owned[id] ? 'In garage' : 'Buy · ' + cash(price(car)), 'go', d.owned[id] || d.credits < price(car)) +
         (d.owned[id] ? button('home', 'GPS to garage') : d.credits < price(car) ? `<p>Earn ${cash(price(car) - d.credits)} more to buy this car.</p>` : '')
       : selling
-        ? `<p>Sell ${car.name} for ${cash(resale(car))}?</p>` + button('sell', 'Confirm sale') + button('cancel', 'Keep car', 'go')
+        ? `<p>Sell ${esc(car.name)} for ${cash(resale(car))}?</p>` + button('sell', 'Confirm sale') + button('cancel', 'Keep car', 'go')
         : `<div class="sw">${swatches}</div>` + button('switch', d.car === id ? 'Drive out' : 'Switch & drive', 'go') +
           button('askSell', cars.length > 1 ? 'Sell · ' + cash(resale(car)) : 'Keep one car', '', cars.length < 2);
     return `<section class="screen">${bar(dealer ? 'Dealer' : 'Garage', 'leave')}
-      <div class="scroll"><div class="wrap gar">
+      <div class="scroll"><div class="wrap">${filters}<div class="gar">
         <div class="turn">
           <button class="arr" aria-label="Previous car" data-a="prev" ${cars.length < 2 ? 'disabled' : ''}>‹</button>
           <canvas id="turn" width="432" height="324"></canvas>
           <button class="arr" aria-label="Next car" data-a="next" ${cars.length < 2 ? 'disabled' : ''}>›</button>
         </div>
         <div class="ginfo"><div class="pix">${cars.indexOf(car)+1} / ${cars.length} · ${dealer ? 'Showroom' : d.car === id ? 'Active car' : 'Owned'}</div>
-          <h3>${car.name}</h3><p>${speed(topSpeed(car))} ${set().mph ? 'mph' : 'km/h'} · ${car.drive.toUpperCase()} · ${car.paints[paint].name}</p>
+          <h3>${esc(car.name)}</h3><p>${speed(topSpeed(car))} ${set().mph ? 'mph' : 'km/h'} · ${car.drive.toUpperCase()} · ${car.paints[paint].name}</p>
           <div class="actions">${controls}</div>
         </div>
-      </div></div></section>`;
+      </div></div></div></section>`;
   }
 
   const screens = {
@@ -152,6 +170,18 @@ export const UI = (() => {
       for (const k in tb) tb[k] = 0;
     }
     if (name === 'map') drawMap($('atlas'), G.run);
+    if (name === 'dealer') {
+      const search = $('dealer-search');
+      if (search) search.oninput = e => {
+        const pos = e.target.selectionStart;
+        dealerQuery = e.target.value;
+        const list = dealerCars();
+        if (list.length && !list.includes(selected)) selected = list[0];
+        show('dealer');
+        const next = $('dealer-search');
+        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
     if (name === 'settings') $('vol').oninput = e => {
       set().vol = +e.target.value;
       Audio2.setVol(set().vol);
@@ -170,6 +200,8 @@ export const UI = (() => {
   }
   U.enter = place => {
     G.state = 'paused';
+    dealerGame = '';
+    dealerQuery = '';
     selected = place === shops[0] ? CAR_BY_ID[Save.d.car] : CARS.find(c => !Save.d.owned[c.id]) || CARS[0];
     selling = false;
     show(place.id);
@@ -215,10 +247,25 @@ export const UI = (() => {
       case 'quit': drive(null, G.run.car); break;
       case 'prev':
       case 'next': {
-        const list = screen === 'garage' ? owned() : CARS;
+        const list = screen === 'garage' ? owned() : dealerCars();
+        if (!list.length) break;
         selected = list[(list.indexOf(selected) + list.length + (a === 'prev' ? -1 : 1)) % list.length];
         selling = false;
         show(screen);
+        break;
+      }
+      case 'dgame': {
+        dealerGame = v || '';
+        const list = dealerCars();
+        if (list.length && !list.includes(selected)) selected = list[0];
+        show('dealer');
+        break;
+      }
+      case 'dclear': {
+        dealerGame = '';
+        dealerQuery = '';
+        selected = CARS.find(c => !Save.d.owned[c.id]) || CARS[0];
+        show('dealer');
         break;
       }
       case 'paint': d.paint[selected.id] = +v; Save.store(); show(screen); break;
@@ -274,7 +321,7 @@ export const UI = (() => {
     if (!game.run || game.state === 'loading') return;
     pollPad();
     const d = Save.d;
-    if ($('turn')) {
+    if ($('turn') && selected) {
       ang += dt * .55;
       drawCar($('turn'), selected.id, d.paint[selected.id], ang);
     }
@@ -357,6 +404,11 @@ export const UI = (() => {
   const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'hb', ShiftLeft: 'hb', ShiftRight: 'hb' };
   function bindInput() {
     window.addEventListener('keydown', (e) => {
+      const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+      if (typing) {
+        if (e.code === 'Escape') e.target.blur();
+        return;
+      }
       const k = KEYMAP[e.code];
       const racing = G.state === 'race';
       if (k && racing) { keys[k] = true; e.preventDefault(); }

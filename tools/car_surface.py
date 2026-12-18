@@ -4,9 +4,12 @@ Project from above, both sides and both ends. Depth-test at sub-voxel
 resolution before reducing the samples, so tiny decals survive and the
 floor pan cannot win a roof pixel. No dependency on a graphics driver.
 """
+import concurrent.futures
 import hashlib
 import gzip
 import json
+import os
+import re
 import struct
 from pathlib import Path
 import sys
@@ -189,17 +192,24 @@ def bake(path, out):
     # Textured body meshes can include windows, bumpers and sponsor graphics.
     # Find the dominant upper-body hue, then keep close shades of that paint.
     xyz = np.unravel_index(unique, dims)
-    eligible = mask & (xyz[2] > dims[2] * .35) & (colors.max(axis=1) > 34)
-    bins = (colors[eligible] // 32).astype(int)
+    candidates = [
+        mask & (xyz[2] > dims[2] * .35) & (colors.max(axis=1) > 34),
+        mask & (colors.max(axis=1) > 34),
+        mask,
+        xyz[2] > dims[2] * .35,
+        np.ones(len(unique), dtype=bool),
+    ]
+    eligible = next((c for c in candidates if np.any(c)), candidates[-1])
+    bins = np.clip((colors[eligible] // 32).astype(int), 0, 7)
     keys = np.ravel_multi_index(bins.T, (8, 8, 8))
     if not keys.size:
-        raise ValueError(f'{path}: no upper-body paint samples')
+        raise ValueError(f'{path}: no paint samples')
     dominant = np.bincount(keys).argmax()
     base = np.median(colors[eligible][keys == dominant], axis=0)
     factory = int.from_bytes(bytes(base.astype(np.uint8)), 'big')
     # Retain exactly the old shadow samples and full-turn preview bounds.
     if max(dims) > 256:
-        raise ValueError(f'{path}: shadow coordinates exceed one byte')
+        raise ValueError(f'{path}: shadow coordinates exceed one byte ({dims.tolist()})')
     x, y, z = xyz
     order = (y + dims[1] * (x + dims[0] * z)).argsort()
     shadow = np.stack([x, y, z]).astype(np.uint8)[:, order].tobytes()
@@ -209,9 +219,178 @@ def bake(path, out):
                 version=hashlib.sha256(binary).hexdigest()[:16])
 
 
-def source_meshes(directory):
+GAME_ORDER = [
+    'ford-racing-2',
+    'gran-turismo',
+    'gran-turismo-4',
+    'midnight-club-3-remix',
+    'midnight-club-los-angeles',
+]
+
+# Keep starter car stats and original curated names/prices stable.
+SPEC_OVERRIDES = {
+    'mcla_vp_vw_golf_83': dict(price=2000, power=0.86, top=0.84, grip=1.1, steer=1.08, loose=1.0, drive='fwd'),
+}
+
+
+def _slugify(code):
+    return re.sub(r'[^a-z0-9]+', '_', code.lower()).strip('_')
+
+
+def _clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+def _num(v):
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str):
+        m = re.search(r'-?\d+(?:\.\d+)?', v)
+        if m:
+            return float(m.group(0))
+    return None
+
+
+def _derive_spec(entry, cm_entry, game_stats, game_prices, curated_names):
+    game, slug = entry['id'].split('/', 1)
+    base = dict(game_stats.get(game, {'power': 1.0, 'top': 1.0, 'grip': 1.0, 'steer': 1.0, 'loose': 1.0, 'drive': 'rwd'}))
+    price = game_prices.get(game, 8000)
+
+    if slug in curated_names:
+        name = curated_names[slug]
+        spec = dict(base, price=price)
+    else:
+        name = (entry.get('name') or (cm_entry or {}).get('name') or slug.replace('_', ' ').upper()).strip()
+        cls = (entry.get('class') or '').lower()
+        cm = cm_entry or {}
+        bhp = _num(cm.get('bhp'))
+        kg = _num(cm.get('kg'))
+        top_speed = _num(cm.get('topSpeed'))
+        accel = _num(cm.get('accel'))
+        spd = _num(cm.get('speed'))
+        agil = _num(cm.get('agility'))
+
+        power = base['power']
+        top = base['top']
+        grip = base['grip']
+        steer = base['steer']
+        drive = base['drive']
+
+        if bhp and kg and kg > 0:
+            pw = bhp / (kg / 1000.0)  # bhp per metric ton
+            power = round(_clamp(0.84 + (pw - 110.0) / 700.0, 0.84, 1.24), 2)
+        elif accel is not None:
+            power = round(_clamp(0.86 + accel * 0.34, 0.84, 1.24), 2)
+        elif cls in ('racecar', 'performance', 'concept'):
+            power = round(_clamp(power + 0.08, 0.84, 1.24), 2)
+        elif cls in ('bike', 'chopper', 'copbike'):
+            power = round(_clamp(power + 0.05, 0.84, 1.24), 2)
+        elif cls in ('suv', 'pickup'):
+            power = round(_clamp(power - 0.06, 0.84, 1.24), 2)
+
+        if top_speed:
+            top = round(_clamp(0.84 + (top_speed - 110.0) / 360.0, 0.84, 1.15), 2)
+        elif spd is not None:
+            top = round(_clamp(0.86 + spd * 0.26, 0.84, 1.15), 2)
+        elif cls in ('racecar', 'performance', 'concept'):
+            top = round(_clamp(top + 0.05, 0.84, 1.15), 2)
+        elif cls in ('suv', 'pickup'):
+            top = round(_clamp(top - 0.05, 0.84, 1.15), 2)
+
+        if agil is not None:
+            grip = round(_clamp(0.95 + agil * 0.14, 0.94, 1.10), 2)
+            steer = round(_clamp(0.98 + agil * 0.10, 0.96, 1.10), 2)
+        elif cls in ('bike', 'copbike'):
+            grip = round(_clamp(grip + 0.04, 0.94, 1.10), 2)
+            steer = round(_clamp(steer + 0.06, 0.96, 1.10), 2)
+        elif cls in ('suv', 'pickup'):
+            grip = round(_clamp(grip - 0.03, 0.94, 1.10), 2)
+            steer = round(_clamp(steer - 0.03, 0.96, 1.10), 2)
+
+        lname = name.lower()
+        if any(k in lname for k in ('4wd', 'awd', 'quattro', '4x4', 'sti', 'evo', 'gt-r', 'skyline', 'wrc', 'rally')):
+            drive = 'awd'
+        elif cls == 'hatchback' or any(k in lname for k in ('civic', 'golf', 'mini', 'fit', 'vitz', 'yaris', 'cr-x', 'integra', 'prelude', 'celica', 'focus')):
+            drive = 'fwd'
+
+        perf_mult = 0.65 + (power - 0.84) * 1.1 + (top - 0.84) * 0.9
+        price = int(round((price * _clamp(perf_mult, 0.55, 1.65)) / 500.0) * 500)
+        price = max(2000, min(25000, price))
+        spec = dict(price=price, power=power, top=top, grip=grip, steer=steer, loose=1.0, drive=drive)
+
+    if slug in SPEC_OVERRIDES:
+        spec.update(SPEC_OVERRIDES[slug])
+
+    return {
+        'id': slug,
+        'name': name,
+        'tag': game,
+        'price': spec['price'],
+        'source': game,
+        'code': slug,
+        'power': spec['power'],
+        'top': spec['top'],
+        'grip': spec['grip'],
+        'steer': spec['steer'],
+        'loose': spec['loose'],
+        'drive': spec['drive'],
+    }
+
+
+def _export_worker(args):
+    frankenrace_root, job = args
+    sys.path.insert(0, str(Path(frankenrace_root) / 'tools/carmodels'))
+    import export_cars_3d as exporter
+    exporter.DEALERSHIP_DIR = Path(frankenrace_root).parent / 'carmodels/dealership'
+    exporter.DEALERSHIP_CARS_JSON = exporter.DEALERSHIP_DIR / 'public/dealership/cars.json'
+    Path(job['out']).parent.mkdir(parents=True, exist_ok=True)
+    _, ok, message = exporter.export_one_car(job)
+    return job['id'], job['out'], ok, message
+
+
+def _bake_worker(args):
+    slug, path_str, out_str = args
+    result = bake(Path(path_str), Path(out_str))
+    return slug, result
+
+
+def catalog_entries():
+    """Return ordered list of (full_id, spec) for all playable vehicles."""
+    from import_unified import CURATED_PICKS, DISPLAY_NAMES, GAME_STATS, GAME_PRICES, FRANKENRACE_ROOT
+
+    cat = json.loads((FRANKENRACE_ROOT / 'assets/cars/catalog.json').read_text())['cars']
+    cat_by_id = {c['id']: c for c in cat}
+
+    cm_path = FRANKENRACE_ROOT.parent / 'carmodels/dealership/public/dealership/cars.json'
+    cm_by_id = {}
+    if cm_path.exists():
+        for c in json.loads(cm_path.read_text()):
+            cm_by_id[f"{c['game']}/{_slugify(c['code'])}"] = c
+
+    ordered_ids = []
+    seen = set()
+    for game, ids in CURATED_PICKS.items():
+        for slug in ids:
+            fid = f'{game}/{slug}'
+            if fid in cat_by_id and fid not in seen:
+                ordered_ids.append(fid)
+                seen.add(fid)
+
+    rank = {g: i for i, g in enumerate(GAME_ORDER)}
+    rest = [c for c in cat if c['id'] not in seen]
+    rest.sort(key=lambda c: (rank.get(c['game'], 99), (c.get('name') or '').lower(), c['id']))
+    for c in rest:
+        ordered_ids.append(c['id'])
+
+    return [
+        (fid, _derive_spec(cat_by_id[fid], cm_by_id.get(fid), GAME_STATS, GAME_PRICES, DISPLAY_NAMES))
+        for fid in ordered_ids
+    ]
+
+
+def source_meshes(directory, entries, workers):
     """Re-export stock GLBs wherever the sibling catalog substitutes a donor."""
-    from import_unified import CURATED_PICKS, FRANKENRACE_ROOT, find_fr3d_path
+    from import_unified import FRANKENRACE_ROOT, find_fr3d_path
 
     sys.path.insert(0, str(FRANKENRACE_ROOT / 'tools/carmodels'))
     import export_cars_3d as exporter
@@ -222,35 +401,69 @@ def source_meshes(directory):
     swapped = {m['car_id'] for family in twins['families'] for m in family['members']
                if m.get('visual_donor_id') and m['visual_donor_id'] != m['car_id']
                and m.get('livery_compatible', True)}
-    paths = {f'{game}/{key}': find_fr3d_path(game, key)
-             for game, ids in CURATED_PICKS.items() for key in ids}
-    needed = {key for key, path in paths.items() if key in swapped or not path}
-    jobs = exporter.build_jobs(needed, hero_only=False, force=True)
-    if {j['id'] for j in jobs} != needed:
-        raise FileNotFoundError(f'Missing stock GLBs: {needed - {j["id"] for j in jobs}}')
-    for job in jobs:
-        path = directory / (job['id'] + '.fr3d')
-        path.parent.mkdir(parents=True, exist_ok=True)
-        job['out'] = str(path)
-        _, ok, message = exporter.export_one_car(job)
-        if not ok:
-            raise ValueError(message)
-        paths[job['id']] = path
-    return paths.values()
+
+    paths = {}
+    for fid, _ in entries:
+        game, key = fid.split('/', 1)
+        paths[fid] = find_fr3d_path(game, key)
+
+    needed = {fid for fid, path in paths.items() if fid in swapped or not path}
+    if needed:
+        print(f'Re-exporting {len(needed)} stock GLBs with {workers} workers...', flush=True)
+        jobs = exporter.build_jobs(needed, hero_only=False, force=True)
+        if {j['id'] for j in jobs} != needed:
+            raise FileNotFoundError(f'Missing stock GLBs: {needed - {j["id"] for j in jobs}}')
+        for job in jobs:
+            job['out'] = str(directory / (job['id'] + '.fr3d'))
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+            for fid, out_path, ok, message in pool.map(_export_worker, [(str(FRANKENRACE_ROOT), j) for j in jobs]):
+                if not ok:
+                    raise ValueError(f'{fid}: {message}')
+                paths[fid] = Path(out_path)
+    return [(spec['id'], paths[fid]) for fid, spec in entries]
 
 
 def main():
     from import_unified import RACER_ROOT
+    workers = max(1, min(12, os.cpu_count() or 4))
     out = RACER_ROOT / 'data/cars'
     out.mkdir(exist_ok=True)
-    lines = ['// Generated by tools/car_surface.py', f'export const CAR_DENSITY = {DENSITY};',
-             'export const IMPORTED_CARS = {']
+
+    entries = catalog_entries()
+    print(f'Ingesting {len(entries)} vehicles with {workers} workers...', flush=True)
+
+    baked = {}
     with TemporaryDirectory() as directory:
-        for path in source_meshes(Path(directory)):
-            print(path.stem, flush=True)
-            lines.append(f"  '{path.stem}': {json.dumps(bake(path, out))},")
-    lines.append('};\n')
-    (RACER_ROOT / 'js/cars_data.js').write_text('\n'.join(lines))
+        mesh_list = source_meshes(Path(directory), entries, workers)
+        tasks = [(slug, str(path), str(out)) for slug, path in mesh_list]
+        done = 0
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+            for slug, meta in pool.map(_bake_worker, tasks, chunksize=4):
+                baked[slug] = meta
+                done += 1
+                if done % 100 == 0 or done == len(tasks):
+                    print(f'  baked {done}/{len(tasks)} ({slug})', flush=True)
+
+    data_lines = [
+        '// Generated by tools/car_surface.py',
+        f'export const CAR_DENSITY = {DENSITY};',
+        'export const IMPORTED_CARS = {',
+    ]
+    for _, spec in entries:
+        slug = spec['id']
+        data_lines.append(f"  '{slug}': {json.dumps(baked[slug])},")
+    data_lines.append('};\n')
+    (RACER_ROOT / 'js/cars_data.js').write_text('\n'.join(data_lines))
+
+    cat_lines = [
+        '// Generated by tools/car_surface.py',
+        'export const CAR_SPECS = [',
+    ]
+    for _, spec in entries:
+        cat_lines.append(f'  {json.dumps(spec)},')
+    cat_lines.append('];\n')
+    (RACER_ROOT / 'js/cars_catalog.js').write_text('\n'.join(cat_lines))
+    print(f'Wrote js/cars_data.js and js/cars_catalog.js ({len(entries)} cars)', flush=True)
 
 
 if __name__ == '__main__':
