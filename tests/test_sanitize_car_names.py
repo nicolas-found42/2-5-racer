@@ -80,9 +80,26 @@ class TestSanitizeCarNames(unittest.TestCase):
             scn.write_catalog(specs, path)
             text = path.read_text()
             self.assertIn('  [1000, 1.1, 1.2, 1.3, 1.4, "awd"],\n  [2000, 1.1, 1.2, 1.3, 1.4, "fwd"],\n];', text)
-            self.assertIn('  ["first", "First", "sport", 0],\n  ["second", "Second", "sport", 0],\n', text)
-            self.assertIn('  ["third", "Third", "sport", 1],\n', text)
+            self.assertIn('  ["first", "First", "sport", 0], ["second", "Second", "sport", 0],\n', text)
+            self.assertIn('  ["third", "Third", "sport", 1],\n];', text)
             self.assertEqual(scn.load_catalog(path), specs)
+
+    def test_mesh_data_wraps_rows_and_decodes_by_field(self):
+        meshes = {
+            f'car_{i}': {'factory': 100 + i, 'sx': 1, 'sy': 2, 'sz': 3, 'version': f'v{i}'}
+            for i in range(3)
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'cars_data.js'
+            scn.write_mesh_data(36, meshes, path)
+            text = path.read_text()
+            self.assertIn('export const CAR_DENSITY = 36;', text)
+            self.assertIn('  ["car_0", 100, 1, 2, 3, "v0"], ["car_1", 101, 1, 2, 3, "v1"],\n', text)
+            self.assertIn('  ["car_2", 102, 1, 2, 3, "v2"],\n];', text)
+            self.assertEqual(
+                scn.read_rows(text, 'MESH_ROWS'),
+                [[car_id, *(mesh[k] for k in scn.MESH_FIELDS)] for car_id, mesh in meshes.items()],
+            )
 
     def test_committed_catalog_is_clean_and_idempotent(self):
         specs = scn.load_catalog()
