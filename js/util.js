@@ -60,3 +60,6 @@ export function fmtTime(t) {
   return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
 }
 export function fmtDelta(d) { return (d < 0 ? '-' : '+') + Math.abs(d).toFixed(2); }
+
+// Ordered dithering matrix (4x4 Bayer)
+export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
