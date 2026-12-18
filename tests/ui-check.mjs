@@ -3,44 +3,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
-import http from 'node:http';
+import fixture from './browser-fixture.cjs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-};
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-function startStatic() {
-  const server = http.createServer(async (req, res) => {
-    try {
-      const url = new URL(req.url, 'http://127.0.0.1');
-      let rel = decodeURIComponent(url.pathname);
-      if (rel === '/') rel = '/index.html';
-      const file = path.resolve(ROOT, `.${rel}`);
-      if (!file.startsWith(ROOT + path.sep)) throw new Error('outside root');
-      const body = await fs.readFile(file);
-      res.writeHead(200, {
-        'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': 'no-store',
-      });
-      res.end(body);
-    } catch {
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      res.end('not found');
-    }
-  });
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
-  });
-}
 
 async function freePort() {
   return new Promise((resolve, reject) => {
@@ -83,10 +50,20 @@ class CDP {
         clearTimeout(p.timer);
         if (msg.error) p.reject(new Error(msg.error.message));
         else p.resolve(msg.result);
+      } else if (msg.method === 'Fetch.requestPaused') {
+        this.fulfill(msg.params).catch(e => this.errors.push(e.message));
       } else if (msg.method === 'Runtime.exceptionThrown') {
         this.errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
       }
     };
+  }
+  async fulfill({ requestId, request }) {
+    const file = await fixture.asset(request.url).catch(() => null);
+    return this.send('Fetch.fulfillRequest', {
+      requestId, responseCode: file ? 200 : 404,
+      responseHeaders: file ? [{ name: 'Content-Type', value: file.contentType }] : [],
+      body: file?.body.toString('base64'),
+    });
   }
   send(method, params = {}) {
     return new Promise((resolve, reject) => {
@@ -134,15 +111,11 @@ async function stopChild(child) {
   });
 }
 
-let staticServer;
 let chrome;
 let cdp;
 let profileDir;
-const stopStatic = () => new Promise(resolve => staticServer ? staticServer.server.close(() => resolve()) : resolve());
 
 try {
-  staticServer = await startStatic();
-  const url = `http://127.0.0.1:${staticServer.port}/index.html`;
   const chromePath = await findChrome();
   const cdpPort = await freePort();
   profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'racer-ui-chrome-'));
@@ -174,10 +147,13 @@ try {
   await cdp.send('Page.enable');
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-  await cdp.send('Page.navigate', { url });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://racer.test/*' }] });
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fixture.silence + ')()' });
+  await cdp.send('Page.navigate', { url: fixture.url });
   await cdp.waitFor('window.__dbg && __dbg.G && __dbg.G.state === "attract"', 20000);
   await cdp.evaluate('Promise.race([document.fonts.ready.then(() => true), new Promise(r => setTimeout(() => r(true), 4000))])');
 
+  assert.ok(await cdp.evaluate('!window.AudioContext && !window.webkitAudioContext && !window.speechSynthesis'));
   // Bind the game's ES modules only in this isolated test page.
   await cdp.evaluate(`(async () => {
     const { Save, defaultSave } = await import('./js/career.js');
@@ -196,6 +172,27 @@ try {
     assert.ok(Math.abs(rect.l - (rect.vw - rect.r)) <= 1.5, `${label}: not centered (left ${rect.l}, right inset ${(rect.vw - rect.r).toFixed(1)})`);
   };
 
+  // An uncached download fails both automatic attempts. The picker and
+  // shadows must only see a fulfilled promise once the full mesh is ready.
+  await cdp.evaluate(`(async () => {
+    const { IMPORTED_CARS } = await import('./js/cars_data.js');
+    const { carModel } = await import('./js/cars.js');
+    const id = Object.keys(IMPORTED_CARS).find(key => !IMPORTED_CARS[key].ready);
+    const request = window.fetch;
+    let failures = 0;
+    window.fetch = (url, options) => {
+      if (String(url).includes('/' + id + '.bin') && ++failures <= 2) return Promise.resolve(new Response(null, { status: 503 }));
+      return request(url, options);
+    };
+    window.recovering = carModel(id);
+    window.recovering.asset.ready.then(() => { window.recovered = true; window.fetch = request; });
+  })()`);
+  await cdp.waitFor('document.querySelector("dialog[open] #mesh-error")');
+  assert.ok(await cdp.evaluate('!window.recovered && !recovering.asset.mesh'));
+  await cdp.evaluate('document.querySelector("dialog[open] button").click()');
+  await cdp.waitFor('window.recovered && recovering.asset.mesh && !document.querySelector("#mesh-error")');
+  console.log('PASS test audio disabled and mesh available after retry');
+
   // At 36 px/m the source Cobra has a narrow grey line over blue glass.
   // Check peak red along its slope. Missing trim falls to 31, and the old
   // cell overdraw reached 171. The direct source projection spans 52–72.
@@ -206,6 +203,22 @@ try {
     canvas.width = 240;
     canvas.height = 180;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    // A detached pane exposes any transparency without a cabin behind it.
+    const pane = {
+      sx: 32, sy: 32, sz: 1, worldScale: 1, tint: [1, 1, 1, 0],
+      asset: { mesh: {
+        vertices: new Float32Array([ [0,0], [32,0], [16,32] ].flatMap(([x,y]) =>
+          [x,y,0, 0,0, 20,40,60, 0,127, 0,0,1])),
+        indices: new Uint16Array([0,1,2]), opaque: 0,
+        palette: new Uint8Array(1024), atlas: new Uint8Array(1024*1024),
+      } },
+    };
+    for (const road of [false, true]) {
+      ctx.clearRect(0, 0, 240, 180);
+      drawStackLive(ctx, pane, 120, 90, 0, { road, outline: false });
+      const [r,,b,a] = ctx.getImageData(120,90,1,1).data;
+      if (a !== 255 || b <= r) throw new Error('Expected opaque blue glass, alpha=' + a + ' road=' + road);
+    }
     const missing = [];
     for (const { id, paints } of CARS) {
       const model = carModel(id);
@@ -396,6 +409,5 @@ try {
 } finally {
   cdp?.close();
   await stopChild(chrome);
-  await stopStatic();
   if (profileDir) await fs.rm(profileDir, { recursive: true, force: true });
 }

@@ -21,7 +21,7 @@ export function getModel(name, night) {
   let m = _models[key];
   if (!m) {
     const v = d.build(!!night);
-    m = v.cells ? v : v.toModel({ grain: d.grain || 0 });
+    m = v.asset ? v : v.toModel({ grain: d.grain || 0 });
     m.name = name; m.def = d; m.outline = d.outline; m.shadow = d.shadow;
     m.h = m.n; m.col = d.col || 0; m.knock = !!d.knock; m.Nang = d.N || 48;
     _models[key] = m;

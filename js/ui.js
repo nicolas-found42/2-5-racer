@@ -65,7 +65,7 @@ export const UI = (() => {
   async function drawCar(cv, id, paint, a) {
     const m = carModel(id, paint);
     // The turntable redraws every frame. Only queue the one-shot rally picker.
-    if (!m.asset.mesh && cv.id === 'turn' && !m.asset.failed) return;
+    if (!m.asset.mesh && cv.id === 'turn') return;
     if (!m.asset.mesh) await m.asset.ready;
     if (!cv.isConnected) return;
     const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
@@ -297,6 +297,7 @@ export const UI = (() => {
     else { big = ({ jump: 'Crest', water: 'Water', bridge: 'Bridge', finish: 'Finish' })[n.kind]; }
     return '<div class="pn ' + (cls || '') + '" style="--c:' + col + '">' + (n.kind === 'finish' ? '' : arrowSVG(n)) + '<div>' + big + (small ? '<small>' + small + '</small>' : '') + '</div></div>';
   }
+  function setText(el, value) { if (el.textContent !== String(value)) el.textContent = value; }
   U.hud = (G, dt) => {
     ang += dt * 0.9;
     const tc = $('turn');
@@ -305,10 +306,10 @@ export const UI = (() => {
     pollPad();
     if (!G.run || $('hud').hidden) return;
     const run = G.run, car = run.car, tr = G.W.track;
-    $('h-time').textContent = fmtTime(run.state === 'done' ? run.finishT : run.t + run.penalty);
+    setText($('h-time'), fmtTime(run.state === 'done' ? run.finishT : run.t + run.penalty));
     const kmh = car.speed / 7.5 * 3.6;
-    $('h-speed').textContent = Math.round(set().mph ? kmh * 0.621 : kmh);
-    $('h-gear').textContent = car.vf < -2 ? 'R' : car.gear;
+    setText($('h-speed'), Math.round(set().mph ? kmh * 0.621 : kmh));
+    setText($('h-gear'), car.vf < -2 ? 'R' : car.gear);
     $('h-prog').firstElementChild.style.width = clamp((car.fi - tr.startI) / (tr.finishI - tr.startI) * 100, 0, 100) + '%';
     if (countT > 0) { countT -= dt; if (countT <= 0) $('h-count').hidden = true; }
     if (deltaT > 0) { deltaT -= dt; if (deltaT <= 0) $('h-delta').hidden = true; }

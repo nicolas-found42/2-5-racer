@@ -1,7 +1,7 @@
 import { loadMesh } from './car_mesh.js';
 import { IMPORTED_CARS, CAR_DENSITY } from './cars_data.js';
 
-// Keep save indices stable. The body mask belongs to the baked palette.
+// Keep save indices stable. Mesh material flags identify paintable surfaces.
 function paints(id) {
   const factory = IMPORTED_CARS[id].factory;
   return [
@@ -120,61 +120,62 @@ CARS[0].price = 0;
 export const STARTER_CAR = CARS[0].id;
 export const ATTRACT_CAR = 'ford_gt';
 
-const shells = new Map();
 const models = new Map();
 const worldScale = 7.5 / CAR_DENSITY;
 
-// The bake sorts cells by height, then x and y. Gaps between occupied
-// addresses precede a parallel stream of one-byte palette indices.
-function decodeShell({ sx, sy, count, data }) {
-  const bytes = atob(data);
-  const cells = new Uint8Array(count * 4);
-  let offset = 0, address = -1;
-  for (let i = 0; i < count; i++) {
-    let gap = bytes.charCodeAt(offset++);
-    if (gap === 255) {
-      gap = bytes.charCodeAt(offset++) | bytes.charCodeAt(offset++) << 8 | bytes.charCodeAt(offset++) << 16;
+// Keep stage and preview consumers waiting for the full mesh. Share one
+// retry prompt if an outage affects several parked cars at the same time.
+let retry;
+function waitForRetry() {
+  if (retry) return retry;
+  retry = new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dlg panel';
+    dialog.setAttribute('aria-labelledby', 'mesh-error');
+    dialog.innerHTML = '<h2 id="mesh-error">Car unavailable</h2>' +
+      '<p>Check your connection and try loading the car again.</p>' +
+      '<button class="btn go">Retry</button>';
+    const resume = () => dialog.close();
+    dialog.querySelector('button').onclick = resume;
+    window.addEventListener('online', resume);
+    dialog.onclose = () => {
+      window.removeEventListener('online', resume);
+      dialog.remove();
+      retry = null;
+      resolve();
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  return retry;
+}
+
+async function prepareMesh(id, asset) {
+  while (!asset.mesh) {
+    try {
+      asset.mesh = await loadMesh(id, asset.version);
+    } catch (error) {
+      console.warn('Unable to load ' + id, error);
+      await waitForRetry();
     }
-    address += gap;
-    cells[4 * i] = Math.floor(address / sy) % sx;
-    cells[4 * i + 1] = address % sy;
-    cells[4 * i + 2] = Math.floor(address / (sx * sy));
-    cells[4 * i + 3] = bytes.charCodeAt(bytes.length - count + i);
   }
-  if (offset !== bytes.length - count) throw new Error('Invalid car surface length');
-  return cells;
 }
 
 export function carModel(id, paintIdx = 0) {
   const paints = CAR_BY_ID[id].paints;
   if (!paints[paintIdx]) paintIdx = 0;
   const key = id + ':' + paintIdx;
-  if (models.has(key)) return models.get(key);
-  const { sx, sy, sz, palette, body } = IMPORTED_CARS[id];
-  // Four bytes per visible cell in bottom-to-top order. All paints share geometry.
-  if (!shells.has(id)) shells.set(id, decodeShell(IMPORTED_CARS[id]));
-  const paint = paints[paintIdx];
-  const colors = Uint32Array.from(palette, (color, i) => {
-    let r = color >> 16, g = color >> 8 & 255, b = color & 255;
-    if (paintIdx && i >= body) {
-      const light = 0.38 + (r * 0.3 + g * 0.59 + b * 0.11) / 255;
-      r = Math.min(255, (paint.body >> 16) * light);
-      g = Math.min(255, (paint.body >> 8 & 255) * light);
-      b = Math.min(255, (paint.body & 255) * light);
-    }
-    return 0xff000000 | b << 16 | g << 8 | r;
-  });
   const asset = IMPORTED_CARS[id];
   if (typeof window !== 'undefined' && !asset.ready) {
-    asset.ready = loadMesh(id).then(mesh => { asset.mesh = mesh; }).catch(error => {
-      asset.failed = true;
-      console.warn('Using fallback car surface for ' + id, error);
-    });
+    asset.ready = prepareMesh(id, asset);
   }
+  if (models.has(key)) return models.get(key);
+  const { sx, sy, sz } = asset;
+  const paint = paints[paintIdx];
   const f = asset.factory, fr = f >> 16, fg = f >> 8 & 255, fb = f & 255;
   const max = Math.max(1, fr, fg, fb);
   const tint = [fr/max, fg/max, fb/max, Math.max(23, max*.44)];
-  const m = { name: key, asset, tint, paint: paintIdx ? paint.body : 0, cells: shells.get(id), colors, sx, sy, sz, worldScale,
+  const m = { name: key, asset, tint, paint: paintIdx ? paint.body : 0, sx, sy, sz, worldScale,
     sw: Math.ceil(sx * worldScale), sh: Math.ceil(sy * worldScale), n: Math.ceil(sz * worldScale) };
   models.set(key, m);
   return m;

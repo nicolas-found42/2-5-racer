@@ -11,7 +11,7 @@ export const CS = 128;
 
 export function strSeed(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
 
-export function buildWorld(stage) {
+export function buildTerrain(stage) {
   const c = stage.country, th = c.theme;
   const tr = buildTrack(stage.script, c.surf, c.width);
   const tod = TOD[stage.tod] || TOD.day;
@@ -41,6 +41,11 @@ export function buildWorld(stage) {
     rv.index = new PolyIndex(rv.x, rv.y, rv.n, 60, 64);
     m.river = rv; W.rivers.push(rv);
   }
+  return W;
+}
+
+export function buildWorld(stage) {
+  const W = buildTerrain(stage);
   new SceneryPlacement(W, riverAt, lakeAt).run();
   return W;
 }
@@ -94,10 +99,9 @@ export function surfaceAt(W, x, y, hintFi, out) {
 }
 
 // ----- ground chunks -----
-export function renderChunk(W, cx, cy) {
+export function paintChunk(W, cx, cy) {
   const S = CS + 2, x0 = cx * CS - 1, y0 = cy * CS - 1;
-  const cv = makeCanvas(S, S), ctx = cv.getContext('2d');
-  const img = ctx.createImageData(S, S), data = img.data;
+  const data = new Uint8ClampedArray(S*S*4);
   const th = W.theme, tr = W.track, seed = W.seed;
   // ===== SAMPLE GRID: precompute terrain samples at 8px intervals =====
   const G = 8, gn = Math.ceil(S / G) + 2;
@@ -222,7 +226,13 @@ export function renderChunk(W, cx, cy) {
       data[p] = col >> 16; data[p + 1] = (col >> 8) & 255; data[p + 2] = col & 255; data[p + 3] = 255;
     }
   }
-  ctx.putImageData(img, 0, 0);
+  return data;
+}
+
+export function renderChunk(W, cx, cy, pixels = paintChunk(W, cx, cy)) {
+  const S = CS + 2, x0 = cx * CS - 1, y0 = cy * CS - 1;
+  const cv = makeCanvas(S, S), ctx = cv.getContext('2d');
+  ctx.putImageData(new ImageData(pixels, S, S), 0, 0);
   return { cv, ctx, x0, y0, cx, cy, used: 0 };
 }
 export const chunkKey = (cx, cy) => (cx + 4096) * 8192 + (cy + 4096);
@@ -243,4 +253,33 @@ export function trimChunks(W, max) {
   if (W.chunks.size <= max) return;
   const arr = [...W.chunks.entries()].sort((a, b) => a[1].used - b[1].used);
   for (let i = 0; i < arr.length - max; i++) { arr[i][1].cv.width = 0; W.chunks.delete(arr[i][0]); }
+}
+
+// Build terrain just beyond the visible rectangle. The synchronous path
+// remains available on teleports, a stalled worker, or a restrictive CSP.
+export function startTerrainWorker(W) {
+  if (typeof Worker === 'undefined') return;
+  try {
+    const worker = new Worker(new URL('./terrain_worker.js', import.meta.url), { type: 'module' });
+    const pending = new Set();
+    W.stopTerrain = () => { worker.terminate(); W.prefetch = null; };
+    worker.onerror = W.stopTerrain;
+    worker.onmessage = ({data: {cx, cy, pixels}}) => {
+      const key = chunkKey(cx, cy);
+      pending.delete(key);
+      // Never overwrite a chunk carrying tyre marks.
+      if (!W.chunks.has(key)) {
+        const chunk = renderChunk(W, cx, cy, pixels);
+        chunk.used = W.lastFrame;
+        W.chunks.set(key, chunk);
+      }
+    };
+    worker.postMessage({ stage: W.stage.id });
+    W.prefetch = (cx, cy) => {
+      const key = chunkKey(cx, cy);
+      if (pending.size >= 64 || pending.has(key) || W.chunks.has(key)) return;
+      pending.add(key);
+      worker.postMessage({cx, cy});
+    };
+  } catch { W.stopTerrain?.(); }
 }

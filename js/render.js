@@ -14,15 +14,15 @@ export function resizeView(cssW, cssH, dpr) {
   const portrait = cssH >= cssW;
   const targetH = V.zoomH || (portrait ? 480 : (cssH < 520 ? 304 : 468)); // game pixels of height shown: lower is closer in
   let k = Math.max(1, Math.round(cssH / targetH * dpr));
-  // two extra pixels each way: the canvas is slid by fractions of a game pixel to scroll smoothly (see camMatrix)
+  // One logical pixel of overscan on each edge allows subpixel camera motion.
   let W = Math.ceil(cssW * dpr / k) + 2, H = Math.ceil(cssH * dpr / k) + 2;
   while (W * H > 700000) { k++; W = Math.ceil(cssW * dpr / k) + 2; H = Math.ceil(cssH * dpr / k) + 2; }
   V.k = k; V.W = W; V.H = H; V.portrait = portrait;
   V.ay = Math.round(H * 0.7);
   const cv = V.cv;
-  cv.width = W; cv.height = H;
-  cv.style.width = (W * k / dpr) + 'px'; cv.style.height = (H * k / dpr) + 'px';
-  cv.style.left = cv.style.top = (-k / dpr) + 'px';
+  cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr);
+  cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
+  cv.style.left = cv.style.top = '0';
   V.ctx = cv.getContext('2d', { alpha: false }); V.ctx.imageSmoothingEnabled = false;
   V.sh = makeCanvas(W, H); V.shx = V.sh.getContext('2d'); V.shx.imageSmoothingEnabled = false;
   V.playerSprite = makeCanvas(1, 1);
@@ -86,11 +86,9 @@ export function camMatrix() {
   cam.cs = cs; cam.sn = sn; cam.phi = phi;
   cam.a = cs; cam.c = -sn; cam.b = sn * SQ; cam.d = cs * SQ;
   const e = V.W / 2 + cam.sx - (cam.a * cam.x + cam.c * cam.y), f = V.ay + cam.sy - (cam.b * cam.x + cam.d * cam.y);
-  // draw on whole game pixels so ground and scenery never shift against each other, and slide the canvas itself
-  // by the leftover fraction: the picture then scrolls in screen pixels, not in blocks of four
+  // Keep world and scenery aligned, applying the remainder in physical pixels.
   cam.e = Math.round(e); cam.f = Math.round(f);
-  const fx = e - cam.e, fy = f - cam.f;
-  if (V.cv && (fx !== cam.fx || fy !== cam.fy)) { cam.fx = fx; cam.fy = fy; V.cv.style.transform = 'translate3d(' + (fx * V.scale).toFixed(3) + 'px,' + (fy * V.scale).toFixed(3) + 'px,0)'; }
+  cam.fx = e - cam.e; cam.fy = f - cam.f;
 }
 const scrX = (x, y) => cam.a * x + cam.c * y + cam.e;
 const scrY = (x, y) => cam.b * x + cam.d * y + cam.f;
@@ -226,7 +224,7 @@ export function renderFrame(G, dt) {
   V.frame++;
   camMatrix();
   const th = world.theme;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(V.k, 0, 0, V.k, Math.round((cam.fx-1)*V.k), Math.round((cam.fy-1)*V.k));
   ctx.fillStyle = cssCol(th.ground[1]); ctx.fillRect(0, 0, W, H);
   // --- ground ---
   // centre of the screen in world space
@@ -234,9 +232,17 @@ export function renderFrame(G, dt) {
   const wcx = cam.x + cam.sn * cyS, wcy = cam.y + cam.cs * cyS;
   const vr = Math.hypot(W / 2, H / 2 / SQ) + 4;
   const c0x = Math.floor((wcx - vr) / CS), c1x = Math.floor((wcx + vr) / CS), c0y = Math.floor((wcy - vr) / CS), c1y = Math.floor((wcy + vr) / CS);
-  ctx.setTransform(cam.a, cam.b, cam.c, cam.d, cam.e, cam.f);
+  ctx.transform(cam.a, cam.b, cam.c, cam.d, cam.e, cam.f);
   let budget = G.chunkBudget || 2;
   const half = CS / 2, cr = CS * 0.72;
+  world.lastFrame = V.frame;
+  if (world.prefetch && V.frame % 8 === 1) {
+    for (let cy = c0y-1; cy <= c1y+1; cy++) for (let cx = c0x-1; cx <= c1x+1; cx++) {
+      const mx = cx*CS + half, my = cy*CS + half;
+      if (Math.abs(scrX(mx,my) - W/2) < W/2 + CS*2 &&
+          Math.abs(scrY(mx,my) - H/2) < H/2 + CS*1.65) world.prefetch(cx,cy);
+    }
+  }
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
     const mx = cx * CS + half, my = cy * CS + half;
     const sx = scrX(mx, my), sy = scrY(mx, my);
@@ -246,7 +252,7 @@ export function renderFrame(G, dt) {
     ch.used = V.frame;
     ctx.drawImage(ch.cv, ch.x0, ch.y0);
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(V.k, 0, 0, V.k, Math.round((cam.fx-1)*V.k), Math.round((cam.fy-1)*V.k));
   if ((V.frame & 127) === 0) trimChunks(world, 260);
   // --- gather sprites ---
   const GC = world.GC;
@@ -304,12 +310,12 @@ export function renderFrame(G, dt) {
       const jig = car.bump > 0.2 && (V.frame & 2) ? 1 : 0;
       playerLayer = drawStackLive(ctx, car.model, csx, csy - car.z - jig, car.a + cam.phi, {
         roll: car.roll, pitch: car.pitch + (car.air ? clamp(car.vz / 900, -0.12, 0.12) : 0),
-        spread: 1 - car.squash * 0.25, capture: V.playerSprite,
+        spread: 1 - car.squash * 0.25, capture: V.playerSprite, road: true, dark,
       });
     } else if (o === -2) {
       const g = G.ghost;
       ctx.globalAlpha = 0.42;
-      drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: false });
+      drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: false, road: true, dark });
       ctx.globalAlpha = 1;
     } else {
       const d = debris[-3 - o];
@@ -321,7 +327,7 @@ export function renderFrame(G, dt) {
   // the car shows faintly through whatever stands in front of it
   if (playerLayer && car.sink < 0.2) {
     ctx.globalAlpha = 0.3;
-    ctx.drawImage(V.playerSprite, playerLayer.x, playerLayer.y);
+    ctx.drawImage(V.playerSprite, playerLayer.x, playerLayer.y, playerLayer.size, playerLayer.size);
     ctx.globalAlpha = 1;
   }
   // --- light ---
