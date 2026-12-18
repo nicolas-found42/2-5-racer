@@ -10,11 +10,21 @@ Drive 21 procedurally laid-out stages across seven rallies. Earn [medals and cre
 
 **End result:** a stage running in the browser, with the timer started and the car under your control. **Assumes:** no prior reading.
 
-1. Open the game. Online, open https://nicolas-found42.github.io/2-5-racer/. Locally, open `index.html` in a browser, or run `python3 -m http.server 8000` in this folder and open `http://localhost:8000`.
+1. Open the game. Online, open https://nicolas-found42.github.io/2-5-racer/. Locally, run `node dev-server.mjs` in this folder and open `http://127.0.0.1:8000` (see [Live preview while editing](#live-preview-while-editing)), or open `index.html` directly in a browser.
 2. Choose **Start rally**. The first visit shows the **How to drive** card; choose **Go**. The game loads SS1 Koivula, the first stage in [Rallies](#rallies).
 3. Drive with the [controls](#controls). Keyboard, touch and gamepad all work.
 
 The stage loads. The countdown runs, then the timer starts. Crossing the finish line opens the results screen with the time, medal and prize money (see [Medals, credits and the championship](#medals-credits-and-the-championship)). [Driving a stage](#driving-a-stage) teaches the rules; [Stages, rallies and surfaces](#stages-rallies-and-surfaces) explains where you are.
+
+### Live preview while editing
+
+**End result:** the game open in a browser that reloads the page when you save a source file. **Assumes:** Node 20 or newer, no install.
+
+1. Run `node dev-server.mjs` in this folder.
+2. Open the address it prints, `http://127.0.0.1:8000` by default. Pass `--port 8001` or set `PORT` to use another port.
+3. Save a change to any `.html`, `.css`, `.js` or `.mjs` file and the open page reloads.
+
+The server serves only files inside this folder, rejects paths outside it, injects the reload client into HTML responses, reports a busy port clearly, and stops cleanly on Ctrl+C. Run `node tests/dev-server-check.mjs` and `node tests/ui-check.mjs` for the regression checks.
 
 ### Open the art gallery
 
@@ -329,7 +339,7 @@ Set to `true` by the gallery once its canvas is drawn. Undefined in the game vie
 
 ### Technical notes
 
-`index.html` holds the page markup and loads `css/base.css`, `css/style.css` and one script file per labelled section under `js/`. Voice and cover assets are embedded base64 data in those scripts. There is no build step, no dependency and no install. The only network requests are the Google Fonts stylesheet and the font files it loads; offline, the page uses its system font fallbacks. The page uses no `fetch` or XHR, and loads no third-party scripts. Progress needs `localStorage`; the title screen warns when the browser blocks it.
+`index.html` holds the page markup and loads `css/base.css`, `css/style.css` and one script file per labelled section under `js/`. Voice and cover assets are embedded base64 data in those scripts. There is no build step, no dependency and no install. `dev-server.mjs` is an optional zero-dependency Node static server with live reload for local editing; `tests/` holds its Node regression checks. The only external network requests are the Google Fonts stylesheet and the font files it loads; offline, the page uses its system font fallbacks. The page uses no `fetch` or XHR, and loads no third-party scripts; the dev server adds only a local `EventSource` connection for reloads. Progress needs `localStorage`; the title screen warns when the browser blocks it.
 
 The whole script is organised into labelled sections, one file each under `js/`:
 
