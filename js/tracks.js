@@ -1,8 +1,11 @@
-'use strict';
 
 // ---------- surfaces ----------
 // lat: sideways grip, trac: traction under power, drag: rolling resistance, bump: shake
-const SURFS = [
+import { TAU, clamp, lerp, angDiff, hashf } from './util.js';
+import { _tq } from './state.js';
+
+
+export const SURFS = [
   { id: 0, key: 'tarmac', name: 'Tarmac', lat: 1.0, trac: 1.0, drag: 0.02, bump: 0, dust: 0 },
   { id: 1, key: 'gravel', name: 'Gravel', lat: 0.55, trac: 0.86, drag: 0.07, bump: 0.25, dust: 1 },
   { id: 2, key: 'dirt', name: 'Red dirt', lat: 0.53, trac: 0.84, drag: 0.08, bump: 0.3, dust: 1 },
@@ -15,11 +18,11 @@ const SURFS = [
   { id: 9, key: 'rough', name: 'Off road', lat: 0.5, trac: 0.6, drag: 0.75, bump: 1, dust: 1 },
   { id: 10, key: 'water', name: 'Water', lat: 0.5, trac: 0.6, drag: 1.4, bump: 0.3, dust: 0 },
 ];
-const SURF = {}; SURFS.forEach(s => SURF[s.key] = s.id);
-const STEP = 4;
+export const SURF = {}; SURFS.forEach(s => SURF[s.key] = s.id);
+export const STEP = 4;
 
 // nearest-sample lookup over a polyline
-class PolyIndex {
+export class PolyIndex {
   constructor(px, py, n, radius, cell) {
     this.px = px; this.py = py; this.n = n; this.r = radius; this.cell = cell || 64;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -63,7 +66,7 @@ class PolyIndex {
 // ---------- stage script -> centre line ----------
 // s<len> straight · l<deg>,<radius> / r<deg>,<radius> bends · w<width> · t<surface>
 // j jump · c split · b bridge · g bridge over a ravine · f ford · v<len> village · x<len> crowd · m<model>,<side>,<offset> landmark
-function buildTrack(script, baseSurf, baseW) {
+export function buildTrack(script, baseSurf, baseW) {
   const X = [], Y = [], A = [], K = [], W = [], S = [];
   let x = 0, y = 0, a = -Math.PI / 2, wT = baseW || 50, w = wT, surf = SURF[baseSurf || 'gravel'];
   const marks = [], zones = [], arcs = [];
@@ -111,15 +114,14 @@ function buildTrack(script, baseSurf, baseW) {
   return tr;
 }
 
-const _tq = { i: -1, fi: 0, d: 0, ad: 1e9 };
 // nearest point on the centre line. out.d is signed: positive to the right of travel.
-function trackQuery(tr, x, y, o) {
+export function trackQuery(tr, x, y, o) {
   o = o || _tq;
   const i = tr.index.nearest(x, y);
   if (i < 0) { o.i = -1; o.ad = 1e9; o.d = 1e9; return o; }
   return trackQueryNear(tr, x, y, i, o);
 }
-function trackQueryNear(tr, x, y, i, o) {
+export function trackQueryNear(tr, x, y, i, o) {
   const px = tr.x, py = tr.y;
   let best = 1e18, bi = i, bt = 0, bs = 1;
   for (let s = i - 1; s <= i; s++) {
@@ -134,13 +136,13 @@ function trackQueryNear(tr, x, y, i, o) {
   return o;
 }
 // search only near a known index: keeps progress from jumping across to a neighbouring bit of road
-function trackQueryLocal(tr, x, y, around, span, o) {
+export function trackQueryLocal(tr, x, y, around, span, o) {
   const a = Math.max(0, Math.floor(around) - span), b = Math.min(tr.n - 1, Math.floor(around) + span);
   let best = 1e18, bi = a;
   for (let i = a; i <= b; i++) { const dx = tr.x[i] - x, dy = tr.y[i] - y, d = dx * dx + dy * dy; if (d < best) { best = d; bi = i; } }
   return trackQueryNear(tr, x, y, bi, o);
 }
-function trackPoint(tr, fi, off, out) {
+export function trackPoint(tr, fi, off, out) {
   fi = clamp(fi, 0, tr.n - 1.001);
   const i = Math.floor(fi), t = fi - i;
   const a = tr.a[i] + angDiff(tr.a[i + 1], tr.a[i]) * t;
@@ -151,7 +153,7 @@ function trackPoint(tr, fi, off, out) {
 }
 
 // ---------- pace notes ----------
-function buildNotes(tr) {
+export function buildNotes(tr) {
   const notes = [];
   for (const a of tr.arcs) {
     if (a.deg < 16) continue;

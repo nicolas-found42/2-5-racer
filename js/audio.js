@@ -1,7 +1,12 @@
-'use strict';
 
 // ---------- sound: everything is synthesised ----------
-const Audio2 = (() => {
+import { clamp, sign } from './util.js';
+import { SURFS, SURF } from './tracks.js';
+import { G } from './state.js';
+import { VOICE_PACK, loadVoicePack } from './voice.js';
+
+
+export const Audio2 = (() => {
   let ac = null, master, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf;
   let vol = 0.8, musicOn = true, musicTimer = null, musStep = 0, musNext = 0, musWanted = false, ready = false;
   const A = {};
@@ -148,10 +153,12 @@ const Audio2 = (() => {
   A.voiceName = () => { try { if (!SS) return ''; if (!voice) voice = pickVoice(); return voice ? voice.name : ''; } catch (e) { return ''; } };
   // The recorded co-driver: one sound file holding every call, cut up by the table in VOICE_PACK.
   let vbuf = null, vgain = null, vsrc = [], vEnd = 0, vTried = false;
-  function loadVoice() {
-    if (vTried || !ready || typeof VOICE_PACK === 'undefined') return; vTried = true;
+  async function loadVoice() {
+    if (vTried || !ready) return; vTried = true;
     try {
-      const bin = atob(VOICE_PACK.mp3), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const pack = await loadVoicePack();
+      if (!pack) return;
+      const bin = atob(pack.mp3), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       const done = (b) => { vbuf = b; vgain = ac.createGain(); vgain.gain.value = 1.0; vgain.connect(master); };
       const pr = ac.decodeAudioData(u8.buffer, done, () => { });
       if (pr && pr.catch) pr.catch(() => { });
@@ -161,7 +168,7 @@ const Audio2 = (() => {
   // keys: names of recorded calls, said one after another. idle = only if the co-driver is not already talking
   A.call = (keys, idle) => {
     if (!voiceOn) return;
-    if (!vbuf) { loadVoice(); const W = typeof VOICE_PACK !== 'undefined' ? VOICE_PACK.words : {}; speak(keys.map(k => (W[k] || k).replace(/\.+$/, '')).join(', ') + '.', idle); return; }
+    if (!vbuf) { loadVoice(); const W = VOICE_PACK ? VOICE_PACK.words : {}; speak(keys.map(k => (W[k] || k).replace(/\.+$/, '')).join(', ') + '.', idle); return; }
     const now = ac.currentTime, busy = now < vEnd - 0.05;
     if (busy && idle) return;
     let t = now + 0.02;
@@ -171,7 +178,7 @@ const Audio2 = (() => {
       else { t = vEnd + 0.02; keys = keys.filter(k => k !== 'into'); }
     }
     for (const k of keys) {
-      const c = VOICE_PACK.clips[k]; if (!c) continue;
+      const c = VOICE_PACK ? VOICE_PACK.clips[k] : null; if (!c) continue;
       const src = ac.createBufferSource(); src.buffer = vbuf; src.connect(vgain);
       src.start(t, Math.max(0, c[0] - 0.02), c[1] + 0.06); vsrc.push(src);
       src.onended = () => { const i = vsrc.indexOf(src); if (i >= 0) vsrc.splice(i, 1); };
