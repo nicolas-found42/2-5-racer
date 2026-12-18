@@ -11,7 +11,7 @@ export const G = {
 
 export const V = {
   cv: null, ctx: null, W: 320, H: 480, k: 2, ay: 0,
-  sh: null, shx: null, lt: null, ltx: null,
+  sh: null, shx: null, lt: null, ltx: null, playerSprite: null,
   frame: 0, quality: 1, portrait: false, scale: 1, zoomH: 0,
 };
 
