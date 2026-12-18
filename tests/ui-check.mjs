@@ -153,6 +153,29 @@ try {
   await cdp.waitFor('window.__dbg && __dbg.G && __dbg.G.state === "attract"', 20000);
   await cdp.evaluate('Promise.race([document.fonts.ready.then(() => true), new Promise(r => setTimeout(() => r(true), 4000))])');
 
+  // Typography is self-hosted: every face loads from this checkout and nothing is
+  // fetched from a font CDN, so the condensed display type survives offline.
+  await cdp.evaluate(`Promise.all([...document.fonts].map(f => f.load().catch(() => null)))`);
+  const fontFaces = await cdp.evaluate(`(() => {
+    const faces = [...document.fonts].map(f => ({ family: f.family.replace(/["']/g, ''), weight: f.weight, status: f.status }));
+    const remote = performance.getEntriesByType('resource').map(r => r.name)
+      .filter(url => !url.startsWith('https://racer.test/'));
+    const wanted = [
+      ['Saira Extra Condensed', '800'], ['Saira Extra Condensed', '900'],
+      ['Barlow Semi Condensed', '400'], ['Barlow Semi Condensed', '500'],
+      ['Barlow Semi Condensed', '600'], ['Barlow Semi Condensed', '700'], ['Silkscreen', '400'],
+    ];
+    return {
+      loaded: faces.filter(f => f.status === 'loaded').length,
+      remote,
+      missing: wanted.filter(([family, weight]) => !faces.some(f => f.family === family && f.weight === weight && f.status === 'loaded')),
+    };
+  })()`);
+  assert.deepEqual(fontFaces.missing, [], 'font faces did not load: ' + JSON.stringify(fontFaces.missing));
+  assert.deepEqual(fontFaces.remote, [], 'third-party requests: ' + JSON.stringify(fontFaces.remote));
+  assert.ok(await cdp.evaluate(`document.fonts.check('900 16px "Saira Extra Condensed"') && document.fonts.check('500 16px "Barlow Semi Condensed"') && document.fonts.check('400 12px "Silkscreen"')`));
+  console.log(`PASS self-hosted fonts loaded (${fontFaces.loaded} faces), no third-party requests`);
+
   assert.ok(await cdp.evaluate('!window.AudioContext && !window.webkitAudioContext && !window.speechSynthesis'));
   // Bind the game's ES modules only in this isolated test page.
   await cdp.evaluate(`(async () => {
@@ -277,6 +300,16 @@ try {
     assert.ok(title.h1.r <= title.h1.vw + 0.5, `title ${w}: wordmark right ${title.h1.r} > ${title.h1.vw}`);
     assert.ok(title.dust.r <= title.dust.vw + 0.5, `title ${w}: dust right ${title.dust.r} > ${title.dust.vw}`);
     assert.ok(title.dust.l >= -0.5, `title ${w}: dust left ${title.dust.l} < 0`);
+    // The hero mesh must upscale like the pixel city, and the wordmark must not
+    // stack a synthetic italic on top of its own 9° skew.
+    const titleStyle = await cdp.evaluate(`(() => {
+      const hero = getComputedStyle(document.getElementById('hero'));
+      const h1 = getComputedStyle(document.querySelector('.logo h1'));
+      return { render: hero.imageRendering, filter: hero.filter, style: h1.fontStyle, transform: h1.transform };
+    })()`);
+    assert.ok(['pixelated', 'crisp-edges'].includes(titleStyle.render), `title ${w}: hero image-rendering is ${titleStyle.render}`);
+    assert.equal(titleStyle.filter, 'none', `title ${w}: hero still carries a soft drop shadow`);
+    assert.equal(titleStyle.style, 'normal', `title ${w}: wordmark adds synthetic italic to its skew`);
   }
 
   // Help and Pause dialogs stay inside and centered on mobile widths.

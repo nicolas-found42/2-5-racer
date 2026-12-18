@@ -4,7 +4,7 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const origin = 'https://racer.test';
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json' };
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
 
 async function asset(url) {
   const request = new URL(url);

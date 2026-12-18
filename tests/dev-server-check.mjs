@@ -136,6 +136,12 @@ try {
   assert.doesNotMatch(css.body, /__dev\/reload/);
   const cssDisk = await fs.readFile(path.join(ROOT, 'css/style.css'));
 
+  const font = await request(port, '/css/fonts/saira-extra-condensed-900.woff2');
+  assert.equal(font.status, 200);
+  assert.match(font.headers['content-type'], /font\/woff2/);
+  const fontDisk = await fs.readFile(path.join(ROOT, 'css/fonts/saira-extra-condensed-900.woff2'));
+  assert.equal(Number(font.headers['content-length']), fontDisk.length);
+
   const head = await request(port, '/css/style.css', 'HEAD');
   assert.equal(head.status, 200);
   assert.equal(head.body, '');
