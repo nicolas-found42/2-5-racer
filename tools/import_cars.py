@@ -218,14 +218,39 @@ def convert_car(car_spec):
     solid_count = sum(1 for f in grid.flags if f > 0)
     print(f'    {solid_count} voxels, {len(palette)} colors, {len(rle_data)//3} RLE runs')
     
-    # Generate paint schemes (5 variants by hue-shifting body colors)
-    # For now, use identity remap for all paints (full implementation would hue-shift)
+    # Generate paint schemes with body/acc colors for the garage UI.
+    # Extract dominant colors from the palette: most saturated = body, contrasting = accent.
+    def rgb_to_hex(rgb):
+        r, g, b = rgb
+        return (r << 16) | (g << 8) | b
+
+    def color_saturation(rgb):
+        r, g, b = rgb
+        return max(r, g, b) - min(r, g, b)
+
+    # Sort palette by saturation to find body (most saturated) and accent colors
+    sorted_by_sat = sorted(palette, key=color_saturation, reverse=True)
+    body_color = rgb_to_hex(sorted_by_sat[0]) if sorted_by_sat else 0x888888
+    acc_color = rgb_to_hex(sorted_by_sat[1]) if len(sorted_by_sat) > 1 else 0xffffff
+
+    # Generate 5 paint variants with different body colors
+    # Each variant hue-shifts the body color while keeping the accent
+    import colorsys
+    def hue_shift(hex_color, shift):
+        r = ((hex_color >> 16) & 255) / 255.0
+        g = ((hex_color >> 8) & 255) / 255.0
+        b = (hex_color & 255) / 255.0
+        h, s, v = colorsys.rgb_to_hsv(r, g, b)
+        h = (h + shift) % 1.0
+        r2, g2, b2 = colorsys.hsv_to_rgb(h, s, v)
+        return (int(r2 * 255) << 16) | (int(g2 * 255) << 8) | int(b2 * 255)
+
     paints = [
-        {'name': 'Factory', 'remap': {}},
-        {'name': 'Rally', 'remap': {}},
-        {'name': 'Midnight', 'remap': {}},
-        {'name': 'Sunset', 'remap': {}},
-        {'name': 'Mint', 'remap': {}},
+        {'name': 'Factory', 'body': body_color, 'acc': acc_color, 'remap': {}},
+        {'name': 'Rally', 'body': hue_shift(body_color, 0.0), 'acc': 0xf0ede4, 'remap': {}},
+        {'name': 'Midnight', 'body': 0x1d1d24, 'acc': acc_color, 'remap': {}},
+        {'name': 'Sunset', 'body': hue_shift(body_color, 0.08), 'acc': 0xf6c42d, 'remap': {}},
+        {'name': 'Mint', 'body': 0x3fa66b, 'acc': 0xf0ede4, 'remap': {}},
     ]
     
     # Get metadata for physics stats
@@ -251,7 +276,7 @@ def convert_car(car_spec):
         'code': code,
         **stats,
         'voxelData': car_id,
-        'paints': [p['name'] for p in paints],
+        'paints': paints,  # Full paint objects with body/acc colors
     }
     
     return car_data, car_spec_out
@@ -290,7 +315,10 @@ def generate_js_output(all_car_data, all_specs):
         "const IMPORTED_CAR_SPECS = [",
     ]
     for spec in all_specs:
-        paints_js = ', '.join(f"{{ name: '{js_escape(p)}' }}" for p in spec['paints'])
+        paints_js = ', '.join(
+            f"{{ name: '{js_escape(p['name'])}', body: 0x{p['body']:06x}, acc: 0x{p['acc']:06x} }}"
+            for p in spec['paints']
+        )
         spec_lines.append(f"  {{ id: '{js_escape(spec['id'])}', name: '{js_escape(spec['name'])}', tag: '{js_escape(spec['tag'])}',")
         spec_lines.append(f"    price: {spec['price']}, source: '{js_escape(spec['source'])}', code: '{js_escape(spec['code'])}',")
         spec_lines.append(f"    power: {spec['power']}, top: {spec['top']}, grip: {spec['grip']}, steer: {spec['steer']}, loose: {spec['loose']}, drive: '{js_escape(spec['drive'])}',")

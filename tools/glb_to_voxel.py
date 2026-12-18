@@ -617,17 +617,20 @@ def extract_geometry(doc, binary):
 def transform_coordinates(triangles):
     """Convert glTF Y-up right-handed to game X-forward/Y-across/Z-up.
 
-    glTF: Y-up, right-handed, -Z forward
+    glTF: Y-up, right-handed, models face -Z
     Game: X forward (rear→nose), Y across, Z up
-    Mapping: (x, y, z)_gltf → (z, x, -y)_game
+    Mapping: (x, y, z)_gltf → (-z, -x, y)_game
+
+    This preserves handedness (det=+1), points the nose toward +X,
+    and keeps +Y (glTF up) mapped to +Z (game up).
     """
     for tri in triangles:
         new_verts = []
         for (x, y, z) in tri["verts"]:
-            new_verts.append((z, x, -y))
+            new_verts.append((-z, -x, y))
         tri["verts"] = new_verts
         nx, ny, nz = tri["normal"]
-        tri["normal"] = (nz, nx, -ny)
+        tri["normal"] = (-nz, -nx, ny)
     return triangles
 
 
