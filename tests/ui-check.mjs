@@ -460,12 +460,15 @@ try {
     const notes = rect(document.getElementById('h-notes'));
     const collides = Math.min(reset.r, notes.r) - Math.max(reset.l, notes.l) > 0.5 &&
       Math.min(reset.b, notes.b) - Math.max(reset.t, notes.t) > 0.5;
-    return { vw: innerWidth, vh: innerHeight, pads, overlaps, reset, notes, collides };
+    const labels = ['#h-ss', '#h-unit', '#h-reset', '#gps-label', '#t-brake span', '#t-gas span', '#t-hb span'];
+    const undersized = labels.filter(sel => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize) < 11);
+    return { vw: innerWidth, vh: innerHeight, pads, overlaps, reset, notes, collides, undersized };
   })()`);
   for (const [w, h] of [[320, 568], [350, 568], [390, 844], [568, 320]]) {
     await cdp.viewport(w, h, true);
     await sleep(200);
     const hud = await measureHud();
+    assert.deepEqual(hud.undersized, [], `hud ${w}: labels below 11px`);
     assert.equal(hud.pads.length, 5, `hud ${w}: expected 5 touch pads with auto=off, saw ${hud.pads.length}`);
     for (const p of hud.pads) {
       assert.ok(p.l >= -0.5 && p.r <= hud.vw + 0.5 && p.t >= -0.5 && p.b <= hud.vh + 0.5,
@@ -485,7 +488,7 @@ try {
   assertDialog(pauseRect, 'pause dialog 320');
   assert.equal(cdp.errors.length, 0, `page errors: ${cdp.errors.join(' | ')}`);
 
-  console.log('PASS ui-check: title fit, dialogs, settings wrapping, 44px targets, aria-pressed, HUD touch layout');
+  console.log('PASS ui-check: title fit, dialogs, settings wrapping, 44px targets, aria-pressed, HUD touch layout and 11px label floor');
 } finally {
   cdp?.close();
   await stopChild(chrome);
