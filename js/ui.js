@@ -1,7 +1,7 @@
 
 // ---------- menus, HUD, input ----------
 import { TAU, clamp, lerp, sign, angDiff, smooth, cssCol, makeCanvas, fmtTime, fmtDelta, hashf } from './util.js';
-import { G, V, cam } from './state.js';
+import { G, V, cam, debris } from './state.js';
 import { SURFS, SURF, STEP, buildTrack, trackPoint } from './tracks.js';
 import { COUNTRIES, STAGES, STAGE_BY_ID, RIVALS, TOD } from './countries.js';
 import { CARS, CAR_BY_ID, STARTER_CAR, ATTRACT_CAR, carModel } from './cars.js';

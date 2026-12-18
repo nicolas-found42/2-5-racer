@@ -2,7 +2,8 @@
 // ---------- car physics, stage rules, robot driver ----------
 import { clamp, lerp, sign, angDiff, smooth, TAU, hashf } from './util.js';
 import { SURFS, SURF, STEP, trackQuery, trackQueryNear, trackQueryLocal, trackPoint } from './tracks.js';
-import { surfaceAt, riverAt, lakeAt } from './world.js';
+import { surfaceAt, riverAt, lakeAt, buildWorld } from './world.js';
+import { OB_CIRCLE, OB_KNOCK, OB_GONE } from './world_constants.js';
 import { CAR_BY_ID, carModel } from './cars.js';
 import { G, _S, _bp } from './state.js';
 
