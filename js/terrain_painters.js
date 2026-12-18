@@ -1,16 +1,14 @@
 'use strict';
 // Terrain painters: pure functions that compute pixel colors for ground chunks.
-// Each painter takes a context object with precomputed values and returns a color.
-// This extracts the surface/tuft/water painting logic from renderChunk's god function.
+// Each painter takes a context object with the precomputed values it needs and
+// returns a color integer, or null when the pixel keeps its current color.
+// Water painters return { col, wet } instead; col may be null.
 
 import { hash2, vnoise, shadeCol } from './util.js';
 import { STEP } from './tracks.js';
 import { ROADS } from './countries.js';
 
 // ---------- Road surface painters ----------
-// Each painter receives a context object and returns a color integer.
-// Context fields: wx, wy, hp, dth, ad, half, u, s, edge, au, hv, key, sid,
-//                 seed, th, tr, ti, q, riv, rvo, deck, wet, iceC, roadCol, kerbs
 
 function paintWoodDeck(ctx) {
   const { s, ad, half, hv, seed } = ctx;
@@ -82,6 +80,12 @@ export const ROAD_PAINTERS = {
   mud: paintLooseSurface,
 };
 
+// bridge decks paint wood; any other surface key falls back to the loose painter
+export function roadPainter(key, deck) {
+  if (deck) return paintWoodDeck;
+  return ROAD_PAINTERS[key] || paintLooseSurface;
+}
+
 // ---------- Road edge/shoulder painters ----------
 
 function paintTarmacEdge(ctx) {
@@ -114,8 +118,12 @@ export function paintRoadEdge(ctx) {
 
 // ---------- Tuft painters ----------
 
-function paintGrassTuft(ctx) {
-  const { wx, wy, hp, zone, th, tc0, tc1, seed } = ctx;
+const PETAL_COLS = [0xf2e24a, 0xf4f4f4, 0xe86a6a];
+const petalCol = (hp) => PETAL_COLS[hp >> 12 & 1 ? 0 : (hp >> 13 & 1) + 1];
+
+// the blade pattern shared by grass and petal tufts
+function grassBlades(ctx) {
+  const { wx, wy, zone, th, tc0, tc1, seed } = ctx;
   const hc = hash2(wx >> 3, wy >> 3, seed + 9);
   let col = null;
   if ((hc & 7) < 5) {
@@ -126,11 +134,19 @@ function paintGrassTuft(ctx) {
   return col;
 }
 
+function paintGrassTuft(ctx) {
+  const { hp, zone } = ctx;
+  let col = grassBlades(ctx);
+  // meadow flowers: zone-2 patches get a sparse petal-color scatter on grass too
+  if (zone === 2 && (hp & 1023) < 5) col = petalCol(hp);
+  return col;
+}
+
 function paintPetalTuft(ctx) {
   const { hp, zone, tc0 } = ctx;
-  let col = paintGrassTuft(ctx);
+  let col = grassBlades(ctx);
   if ((hp & 255) < 4) col = tc0;
-  else if (zone === 2 && (hp & 1023) < 5) col = [0xf2e24a, 0xf4f4f4, 0xe86a6a][hp >> 12 & 1 ? 0 : (hp >> 13 & 1) + 1];
+  else if (zone === 2 && (hp & 1023) < 5) col = petalCol(hp);
   return col;
 }
 

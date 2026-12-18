@@ -1,20 +1,11 @@
 
 // ---------- world: ground texture, water, scenery ----------
-import { TAU, clamp, lerp, sign, angDiff, smooth, hashf, hash2, mulberry32, shadeCol, mixCol, cssCol, makeCanvas, fbm, vnoise, BAYER } from './util.js';
-import { G, V, _tq, _sq } from './state.js';
-import { Vox } from './vox.js';
-import { SURFS, SURF, STEP, PolyIndex, buildTrack, trackQuery, trackQueryNear, trackQueryLocal, trackPoint, buildNotes } from './tracks.js';
-import { ROADS, COUNTRIES, TOD } from './countries.js';
-import { getModel, MODEL_DEFS } from './models.js';
-import { CAR_BY_ID, buildImportedCarVox } from './cars.js';
-import { IMPORTED_CARS } from './cars_data.js';
-import { bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive, SQ, SH_DX, SH_DY } from './stack.js';
-import { ROAD_PAINTERS, TUFT_PAINTERS, FIELD_PAINTERS, paintRoadEdge, paintLake, paintGorgeRiver, paintNormalRiver } from './terrain_painters.js';
-import { ALIGNED, OB_CIRCLE, OB_BOX, OB_KNOCK, OB_ANIM, OB_GONE } from './world_constants.js';
+import { clamp, hashf, hash2, shadeCol, mixCol, makeCanvas, fbm, vnoise, BAYER } from './util.js';
+import { _sq } from './state.js';
+import { SURFS, SURF, STEP, PolyIndex, buildTrack, trackQuery, trackQueryNear, trackQueryLocal } from './tracks.js';
+import { ROADS, TOD } from './countries.js';
+import { TUFT_PAINTERS, FIELD_PAINTERS, roadPainter, paintRoadEdge, paintLake, paintGorgeRiver, paintNormalRiver } from './terrain_painters.js';
 import { SceneryPlacement } from './scenery_placement.js';
-
-export { ALIGNED, OB_CIRCLE, OB_BOX, OB_KNOCK, OB_ANIM, OB_GONE } from './world_constants.js';
-
 
 export const CS = 128;
 
@@ -50,7 +41,7 @@ export function buildWorld(stage) {
     rv.index = new PolyIndex(rv.x, rv.y, rv.n, 60, 64);
     m.river = rv; W.rivers.push(rv);
   }
-  placeScenery(W);
+  new SceneryPlacement(W, riverAt, lakeAt).run();
   return W;
 }
 
@@ -128,6 +119,9 @@ export function renderChunk(W, cx, cy) {
   const startI = tr.startI, finishI = tr.finishI, splits = tr.splits;
   const jumps = tr.marks.filter(m => m.t === 'jump').map(m => m.i);
   const iceC = ROADS.ice.c;
+  // scratch context for the painters: one object per chunk, not one per pixel.
+  // all fields are declared up front so the object keeps a single hidden class
+  const pc = { wx: 0, wy: 0, hp: 0, dth: 0, zone: 0, ptv: 0, l: 0, riv: 0, ad: 0, half: 0, au: 0, hv: 0, s: 0, edge: 0, sedge: 0, key: '', ti: 0, seed, th, iceC, roadCol, tc0, tc1, frozen, kerbs, q, tr };
   // ===== PER-PIXEL RENDERING LOOP =====
   for (let py = 0; py < S; py++) {
     const wy = y0 + py, gyf = py / G, gy = gyf | 0, fy = gyf - gy;
@@ -140,6 +134,7 @@ export function renderChunk(W, cx, cy) {
       const frv = fr[k] * w00 + fr[k + 1] * w10 + fr[k2] * w01 + fr[k2 + 1] * w11;
       const hp = hash2(wx, wy, seed);
       const dth = BAYER[(wx & 3) | ((wy & 3) << 2)] / 16 - 0.47;
+      pc.wx = wx; pc.wy = wy; pc.hp = hp; pc.dth = dth;
       // --- track distance ---
       let ad = 1e9, half = 0, ti = -1;
       if (anyTrack) {
@@ -159,20 +154,22 @@ export function renderChunk(W, cx, cy) {
       let idx = 1.5 + hsv * th.hill + dth * 1.15 + ((hp & 255) / 255 - 0.5) * 0.7;
       let col = ramp[idx < 0 ? 0 : idx > 3 ? 3 : idx | 0];
       if (zone === 2 && th.field && ad > half + 26 && FIELD_PAINTERS[th.field]) {
-        const fieldResult = FIELD_PAINTERS[th.field]({ wx, wy, hp, seed });
+        const fieldResult = FIELD_PAINTERS[th.field](pc);
         if (fieldResult !== null) col = fieldResult;
       } else if (TUFT_PAINTERS[tuft]) {
-        const tuftResult = TUFT_PAINTERS[tuft]({ wx, wy, hp, zone, th, tc0, tc1, seed, ptv });
+        pc.zone = zone; pc.ptv = ptv;
+        const tuftResult = TUFT_PAINTERS[tuft](pc);
         if (tuftResult !== null) col = tuftResult;
       }
       // --- lakes: frozen ice or liquid water with shorelines ---
       let wet = 0;
       if (th.lake < 1) {
         const l = lk[k] * w00 + lk[k + 1] * w10 + lk[k2] * w01 + lk[k2 + 1] * w11 - (ad < 120 ? (120 - ad) / 120 * 0.5 : 0) - th.lake;
-        const lakeResult = paintLake({ wx, wy, hp, dth, l, frozen, th, seed, iceC });
+        pc.l = l;
+        const lakeResult = paintLake(pc);
         if (lakeResult) {
           if (lakeResult.col !== null) col = lakeResult.col;
-          wet = lakeResult.wet;
+          if (lakeResult.wet) wet = lakeResult.wet;
         }
       }
       // --- rivers: gorge cliffs or normal water ---
@@ -180,16 +177,18 @@ export function renderChunk(W, cx, cy) {
       if (anyRiver) {
         riv = riverAt(W, wx, wy); rvo = W._rv;
         if (riv > -8 && rvo.gorge) {
-          const gorgeResult = paintGorgeRiver({ wx, wy, hp, dth, riv, th, seed });
+          pc.riv = riv;
+          const gorgeResult = paintGorgeRiver(pc);
           if (gorgeResult) {
             if (gorgeResult.col !== null) col = gorgeResult.col;
-            wet = gorgeResult.wet;
+            if (gorgeResult.wet) wet = gorgeResult.wet;
           }
         } else if (riv > -8) {
-          const riverResult = paintNormalRiver({ wx, wy, hp, dth, riv, th, seed });
+          pc.riv = riv;
+          const riverResult = paintNormalRiver(pc);
           if (riverResult) {
             if (riverResult.col !== null) col = riverResult.col;
-            wet = riverResult.wet;
+            if (riverResult.wet) wet = riverResult.wet;
           }
         }
       }
@@ -202,10 +201,8 @@ export function renderChunk(W, cx, cy) {
         const deck = riv > -5 && rvo && rvo.bridge && Math.abs(q.fi - rvo.mark.i) < rvo.span;
         if (edge <= 0 || (deck && ad <= half)) {
           const au = Math.abs(u), hv = hp & 255;
-          const roadPainter = deck ? ROAD_PAINTERS.wood : ROAD_PAINTERS[key];
-          if (roadPainter) {
-            col = roadPainter({ wx, wy, hp, dth, ad, half, au, s, edge, key, seed, th, iceC, roadCol });
-          }
+          pc.ad = ad; pc.half = half; pc.au = au; pc.hv = hv; pc.s = s; pc.edge = edge; pc.key = key;
+          col = roadPainter(key, deck)(pc);
           if (wet && !deck) { // ford
             col = mixCol(col, th.water[2], 0.62); if (((wx + wy * 2) % 9) === 0 && (hp & 1)) col = 0xeaf4f8;
           }
@@ -216,7 +213,8 @@ export function renderChunk(W, cx, cy) {
           for (let j = 0; j < jumps.length; j++) { const d = q.fi - jumps[j]; if (d > -4 && d <= 0) col = shadeCol(col, 1.1 + (d + 4) * 0.035); else if (d > 0 && d < 3.5) col = shadeCol(col, 0.72 + d * 0.06); }
         } else if (!wet) {
           const sedge = ad - half;
-          const edgeResult = paintRoadEdge({ hp, dth, sedge, edge, q, tr, ti, kerbs, key, roadCol });
+          pc.sedge = sedge; pc.edge = edge; pc.key = key; pc.ti = ti;
+          const edgeResult = paintRoadEdge(pc);
           if (edgeResult !== null) col = edgeResult;
         }
       }
@@ -245,10 +243,4 @@ export function trimChunks(W, max) {
   if (W.chunks.size <= max) return;
   const arr = [...W.chunks.entries()].sort((a, b) => a[1].used - b[1].used);
   for (let i = 0; i < arr.length - max; i++) { arr[i][1].cv.width = 0; W.chunks.delete(arr[i][0]); }
-}
-
-// ----- scenery placement -----
-export function placeScenery(W) {
-  const sp = new SceneryPlacement(W, riverAt, lakeAt);
-  sp.run();
 }

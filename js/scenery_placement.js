@@ -1,18 +1,16 @@
 'use strict';
 // Scenery placement strategies. Each method handles one category of scenery.
-// The class encapsulates all shared helpers (add, at, hw, etc.) so strategies
-// can be developed and tested independently.
 
-import { TAU, clamp, lerp, sign, angDiff, smooth, hashf, hash2, mulberry32, shadeCol, mixCol, cssCol, makeCanvas, fbm, vnoise } from './util.js';
-import { SURFS, SURF, STEP, trackQuery, trackPoint } from './tracks.js';
+import { TAU, clamp, smooth, mulberry32, fbm } from './util.js';
+import { STEP, trackQuery, trackPoint } from './tracks.js';
 import { getModel } from './models.js';
-import { ALIGNED, OB_CIRCLE, OB_BOX, OB_KNOCK, OB_ANIM, OB_GONE } from './world_constants.js';
+import { ALIGNED, OB_CIRCLE, OB_BOX, OB_KNOCK, OB_ANIM } from './world_constants.js';
 
 export class SceneryPlacement {
   constructor(W, riverAt, lakeAt) {
     this.W = W;
-    this.riverAt = riverAt;
-    this.lakeAt = lakeAt;
+    this.riverAt = (x, y) => riverAt(W, x, y);
+    this.lakeAt = (x, y, ad) => lakeAt(W, x, y, ad);
     this.tr = W.track;
     this.th = W.theme;
     this.rnd = mulberry32(W.seed * 7 + 13);
@@ -54,7 +52,7 @@ export class SceneryPlacement {
     else if (col > 0) { fl |= OB_CIRCLE; r = col; }
     const fr = Math.max(r * 0.9, o && o.space || 2.5);
     if (Number.isNaN(x) || Number.isNaN(y)) return -1;
-    if (this.hasGorge && !(o && o.force) && this.riverAt(W, x, y) > -5 && W._rv.gorge) return -1;
+    if (this.hasGorge && !(o && o.force) && this.riverAt(x, y) > -5 && W._rv.gorge) return -1;
     if (!(o && o.force) && !this.free(x, y, fr)) return -1;
     if (m && m.knock) fl |= OB_KNOCK;
     if (o && o.anim) fl |= OB_ANIM;
@@ -123,10 +121,10 @@ export class SceneryPlacement {
 
   dry(x, y, minEdge) {
     const W = this.W, tr = this.tr, Q = this.Q;
-    if (W.rivers.length && this.riverAt(W, x, y) > -8) return false;
+    if (W.rivers.length && this.riverAt(x, y) > -8) return false;
     trackQuery(tr, x, y, Q);
     if (Q.i >= 0 && Q.ad - tr.w[Q.i] < minEdge) return false;
-    return this.lakeAt(W, x, y, Q.i >= 0 ? Q.ad : 1e9) < -0.012;
+    return this.lakeAt(x, y, Q.i >= 0 ? Q.ad : 1e9) < -0.012;
   }
 
   group(x, y, name, n, spread, ha) {
@@ -286,11 +284,11 @@ export class SceneryPlacement {
         const edge = Q.i >= 0 ? Q.ad - tr.w[Q.i] : Math.abs(o2) - h;
         if (edge < 4) continue;
         if (Q.i >= 0 && Math.abs(Q.fi - fi) > 30 && edge < 60) { if (rnd() < 0.5) continue; }
-        if (W.rivers.length && this.riverAt(W, x, y) > -6) continue;
-        const lv = this.lakeAt(W, x, y, Q.i >= 0 ? Q.ad : 1e9);
+        if (W.rivers.length && this.riverAt(x, y) > -6) continue;
+        const lv = this.lakeAt(x, y, Q.i >= 0 ? Q.ad : 1e9);
         if (lv > -0.012) {
           const e2 = Q.i >= 0 ? Q.ad - tr.w[Q.i] : 999;
-          if (th.shoreBirds && lv < 0.005 && e2 > 26 && rnd() < 0.16) { const nb = 3 + ((rnd() * 6) | 0), ha = rnd() * TAU; for (let k = 0; k < nb; k++) { const bx = x + (rnd() - 0.5) * 30, by = y + (rnd() - 0.5) * 30, l2 = this.lakeAt(W, bx, by, 1e9); if (l2 > -0.02 && l2 < 0.006) this.add(th.shoreBirds, bx, by, ha + (rnd() - 0.5) * 2, { space: 3 }); } }
+          if (th.shoreBirds && lv < 0.005 && e2 > 26 && rnd() < 0.16) { const nb = 3 + ((rnd() * 6) | 0), ha = rnd() * TAU; for (let k = 0; k < nb; k++) { const bx = x + (rnd() - 0.5) * 30, by = y + (rnd() - 0.5) * 30, l2 = this.lakeAt(bx, by, 1e9); if (l2 > -0.02 && l2 < 0.006) this.add(th.shoreBirds, bx, by, ha + (rnd() - 0.5) * 2, { space: 3 }); } }
           if (th.frozen && lv > 0.004 && e2 > 16 && e2 < 150 && rnd() < 0.045) { const nm = this.pick([['icehut', 3], ['snowman', 1], ['parked0', 0.7], ['woodpile', 0.8]]); if (this.add(nm, x, y, rnd() * TAU, { space: 8 }) >= 0 && nm === 'icehut') for (let k = 0; k < 2; k++) this.person(x + (rnd() - 0.5) * 22, y + (rnd() - 0.5) * 22, rnd() * TAU); }
           continue;
         }
@@ -342,7 +340,6 @@ export class SceneryPlacement {
     for (let i = 0; i < n; i++) { const c = cell(i); W.gitems[cnt[c] + fill[c]++] = i; }
   }
 
-  // Orchestrator: runs all placement strategies in order
   run() {
     this.placeStartFinish();
     this.placeSplits();

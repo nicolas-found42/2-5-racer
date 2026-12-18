@@ -5,6 +5,7 @@ import { G, V, cam, P, PMAX, debris, wx } from './state.js';
 import { SQ, SH_DX, SH_DY, OUTLINE, OUTLINE_CSS, bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive } from './stack.js';
 import { SURFS, SURF, STEP } from './tracks.js';
 import { CS, chunkKey, getChunk, trimChunks, stampGround } from './world.js';
+import { OB_ANIM, OB_GONE } from './world_constants.js';
 import { carModel } from './cars.js';
 
 
