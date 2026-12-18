@@ -14,12 +14,13 @@ export const UI = (() => {
   const $ = id => document.getElementById(id);
   const U = {};
   let screen = '', touchMode = false, settingsFrom = 'title', confirmReset = false;
-  let toastT = 0, selected, selling = false, ang = .5, dealerGame = '', dealerQuery = '';
-  const GAMES = [['', 'All'], ['ford-racing-2', 'FR2'], ['gran-turismo', 'GT1'], ['gran-turismo-4', 'GT4'], ['midnight-club-3-remix', 'MC3'], ['midnight-club-los-angeles', 'MCLA']];
+  let toastT = 0, selected, selling = false, ang = .5, dealerCat = '', dealerQuery = '';
+  const CATEGORIES = [['', 'All'], ['tuner', 'Tuner'], ['muscle', 'Muscle'], ['sport', 'Sport'], ['exotic', 'Exotic'], ['truck', 'Truck'], ['bike', 'Bike']];
+  const CAT_LABEL = Object.fromEntries(CATEGORIES);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dealerCars = () => {
     const q = dealerQuery.trim().toLowerCase();
-    return CARS.filter(c => (!dealerGame || c.source === dealerGame) && (!q || c.name.toLowerCase().includes(q) || c.id.includes(q)));
+    return CARS.filter(c => (!dealerCat || c.category === dealerCat) && (!q || c.name.toLowerCase().includes(q) || c.category.includes(q)));
   };
   const keys = {}, tb = {};
   const set = () => Save.d.set;
@@ -52,9 +53,9 @@ export const UI = (() => {
     if (cars.length && !cars.includes(selected)) selected = cars[0];
     const car = cars.length ? selected : null, id = car?.id, d = Save.d;
     const filters = dealer ? `<div class="dbar">
-      <input id="dealer-search" type="search" value="${esc(dealerQuery)}" placeholder="Search ${CARS.length} cars…" aria-label="Search cars" autocomplete="off" spellcheck="false">
-      <div class="dchips">${GAMES.map(([g, label]) =>
-        `<button class="chip ${dealerGame === g ? 'on' : ''}" data-a="dgame" data-v="${g}" aria-pressed="${dealerGame === g}">${label}</button>`).join('')}</div>
+      <input id="dealer-search" type="search" value="${esc(dealerQuery)}" placeholder="Search ${CARS.length} vehicles…" aria-label="Search vehicles" autocomplete="off" spellcheck="false">
+      <div class="dchips">${CATEGORIES.map(([cat, label]) =>
+        `<button class="chip ${dealerCat === cat ? 'on' : ''}" data-a="dcat" data-v="${cat}" aria-pressed="${dealerCat === cat}">${label}</button>`).join('')}</div>
     </div>` : '';
     if (!car) {
       return `<section class="screen">${bar('Dealer', 'leave')}
@@ -81,7 +82,7 @@ export const UI = (() => {
           <button class="arr" aria-label="Next car" data-a="next" ${cars.length < 2 ? 'disabled' : ''}>›</button>
         </div>
         <div class="ginfo"><div class="pix">${cars.indexOf(car)+1} / ${cars.length} · ${dealer ? 'Showroom' : d.car === id ? 'Active car' : 'Owned'}</div>
-          <h3>${esc(car.name)}</h3><p>${speed(topSpeed(car))} ${set().mph ? 'mph' : 'km/h'} · ${car.drive.toUpperCase()} · ${car.paints[paint].name}</p>
+          <h3>${esc(car.name)}</h3><p>${speed(topSpeed(car))} ${set().mph ? 'mph' : 'km/h'} · ${car.drive.toUpperCase()} · ${CAT_LABEL[car.category] || 'Street'} · ${car.paints[paint].name}</p>
           <div class="actions">${controls}</div>
         </div>
       </div></div></div></section>`;
@@ -200,7 +201,7 @@ export const UI = (() => {
   }
   U.enter = place => {
     G.state = 'paused';
-    dealerGame = '';
+    dealerCat = '';
     dealerQuery = '';
     selected = place === shops[0] ? CAR_BY_ID[Save.d.car] : CARS.find(c => !Save.d.owned[c.id]) || CARS[0];
     selling = false;
@@ -254,15 +255,15 @@ export const UI = (() => {
         show(screen);
         break;
       }
-      case 'dgame': {
-        dealerGame = v || '';
+      case 'dcat': {
+        dealerCat = v || '';
         const list = dealerCars();
         if (list.length && !list.includes(selected)) selected = list[0];
         show('dealer');
         break;
       }
       case 'dclear': {
-        dealerGame = '';
+        dealerCat = '';
         dealerQuery = '';
         selected = CARS.find(c => !Save.d.owned[c.id]) || CARS[0];
         show('dealer');
