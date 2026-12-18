@@ -1,10 +1,25 @@
-'use strict';
 
 // ---------- game loop ----------
-const G = { state: 'boot', W: null, run: null, ghost: null, ghostRec: null, time: 0, attract: false, acc: 0, last: 0, chunkBudget: 2, loadToken: 0, input: { steer: 0, thr: 0, brk: 0, hb: false }, fps: 60 };
-const hasUI = typeof UI !== 'undefined';
+import { TAU, clamp, lerp, sign, angDiff, smooth, cssCol, makeCanvas, fmtTime, hashf, mulberry32 } from './util.js';
+import { G, V, cam, P, debris, wx } from './state.js';
+import { SURFS, SURF, STEP, buildTrack } from './tracks.js';
+import { COUNTRIES, STAGES, STAGE_BY_ID, TOD } from './countries.js';
+import { CARS, CAR_BY_ID, STARTER_CAR, ATTRACT_CAR, carModel } from './cars.js';
+import { PARS } from './pars.js';
+import { getModel, MODEL_DEFS } from './models.js';
+import { bakeModel, drawBaked, drawStackLive, drawStackShadowLive, SQ, SH_DX, SH_DY } from './stack.js';
+import { buildWorld, CS, chunkKey, getChunk, stampGround, trimChunks, surfaceAt, riverAt, lakeAt } from './world.js';
+import { makeCar, placeCar, stepCar, collideCar, makeRun, resetCar, stepRun, softenSteer, gripAtSpeed, botDrive, botTime, packGhost, unpackGhost, DT, GRAV, BOTP } from './sim.js';
+import { resizeView, updateCam, camMatrix, renderFrame, carEffects, spawnP, stepParticles, stepDebris, initWeather, drawWeather, dustCol } from './render.js';
+import { Audio2 } from './audio.js';
+import { UI } from './ui.js';
+import { Save, nextStage, bankRun } from './career.js';
+import { loadVoicePack } from './voice.js';
 
-const FX = {
+
+const hasUI = true; // UI is always imported in the module graph
+
+export const FX = {
   land(car, v) { cam.shake = Math.min(1, cam.shake + v / 260); const col = dustCol(G.W, car.surf); for (let k = 0; k < 10; k++) { const a = Math.random() * TAU; spawnP(0, car.x + Math.cos(a) * 8, car.y + Math.sin(a) * 8, 1, Math.cos(a) * 50 + car.vx * 0.2, Math.sin(a) * 50 + car.vy * 0.2, 6, 0.6, 3, 8, col); } Audio2.thud(Math.min(1, v / 160)); if (G.run.car === car && hasUI) UI.haptic(20); },
   jump(car) { Audio2.whoosh(); },
   splash(car, big) { for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, s = 30 + Math.random() * 90; spawnP(1, car.x, car.y, 2, Math.cos(a) * s, Math.sin(a) * s, 80 + Math.random() * 120, 0.7, Math.random() < 0.4 ? 2 : 1, 0, Math.random() < 0.5 ? '#eaf4fa' : cssCol(G.W.theme.water[2])); } Audio2.splash(); },
@@ -28,7 +43,7 @@ const FX = {
   msg(t) { if (hasUI && !G.attract) UI.toast(t); },
 };
 
-function loadStage(stageId, carId, paint, opts) {
+export function loadStage(stageId, carId, paint, opts) {
   opts = opts || {};
   const token = ++G.loadToken;
   G.state = 'loading';
@@ -75,7 +90,7 @@ function loadStage(stageId, carId, paint, opts) {
   });
 }
 
-function stepGame(dt) {
+export function stepGame(dt) {
   const run = G.run;
   G.time += dt;
   G.acc += Math.min(dt, 0.1);
@@ -104,7 +119,7 @@ function stepGame(dt) {
   Audio2.update(run, dt, G);
 }
 
-function frame(now) {
+export function frame(now) {
   requestAnimationFrame(frame);
   if (G.film) return; // the trailer tool draws each picture itself (test/film.js)
   const dt = Math.min(0.1, (now - G.last) / 1000 || 0.016); G.last = now;
@@ -117,7 +132,7 @@ function frame(now) {
   if (hasUI) UI.hud(G, dt);
 }
 
-function boot() {
+export function boot() {
   V.cv = document.getElementById('game');
   const rs = () => { const r = V.cv.parentElement.getBoundingClientRect(); resizeView(Math.max(200, r.width), Math.max(200, r.height), Math.min(3, window.devicePixelRatio || 1)); };
   window.addEventListener('resize', rs); rs();
@@ -125,7 +140,16 @@ function boot() {
   if (hasUI) UI.boot();
   requestAnimationFrame(frame);
 }
-if (!location.hash.startsWith('#gallery')) boot();
+// Conditional entry points based on URL hash
+if (location.hash.startsWith('#gallery')) {
+  import('./gallery.js').then(m => m.runGallery());
+} else {
+  boot();
+  // Cover art is loaded on demand
+  if (location.hash.startsWith('#cover') || navigator.webdriver) {
+    import('./cover.js');
+  }
+}
 
 // hooks for the test scripts
 window.__dbg = {

@@ -1,0 +1,206 @@
+{
+  "clips": {
+    "bridge": [
+      0.1,
+      0.863
+    ],
+    "crest": [
+      1.213,
+      0.835
+    ],
+    "done_best": [
+      2.298,
+      1.117
+    ],
+    "done_bronze": [
+      3.665,
+      1.499
+    ],
+    "done_gold": [
+      5.414,
+      1.647
+    ],
+    "done_ok": [
+      7.312,
+      0.959
+    ],
+    "done_silver": [
+      8.52,
+      1.504
+    ],
+    "finish": [
+      10.274,
+      1.173
+    ],
+    "into": [
+      11.697,
+      0.442
+    ],
+    "l1": [
+      12.389,
+      0.738
+    ],
+    "l2": [
+      13.377,
+      0.763
+    ],
+    "l2l": [
+      14.391,
+      1.051
+    ],
+    "l3": [
+      15.692,
+      0.839
+    ],
+    "l3l": [
+      16.78,
+      1.15
+    ],
+    "l4": [
+      18.18,
+      0.79
+    ],
+    "l4l": [
+      19.22,
+      1.151
+    ],
+    "l5": [
+      20.621,
+      0.824
+    ],
+    "l5l": [
+      21.695,
+      1.14
+    ],
+    "l6": [
+      23.085,
+      0.758
+    ],
+    "l6l": [
+      24.092,
+      1.127
+    ],
+    "lhp": [
+      25.47,
+      0.974
+    ],
+    "lsq": [
+      26.694,
+      0.804
+    ],
+    "r1": [
+      27.748,
+      0.69
+    ],
+    "r2": [
+      28.688,
+      0.745
+    ],
+    "r2l": [
+      29.683,
+      1.022
+    ],
+    "r3": [
+      30.956,
+      0.813
+    ],
+    "r3l": [
+      32.019,
+      1.044
+    ],
+    "r4": [
+      33.312,
+      0.785
+    ],
+    "r4l": [
+      34.347,
+      1.093
+    ],
+    "r5": [
+      35.691,
+      0.795
+    ],
+    "r5l": [
+      36.736,
+      1.146
+    ],
+    "r6": [
+      38.132,
+      0.737
+    ],
+    "r6l": [
+      39.119,
+      1.035
+    ],
+    "ready": [
+      40.404,
+      1.605
+    ],
+    "rhp": [
+      42.259,
+      0.956
+    ],
+    "rsq": [
+      43.465,
+      0.804
+    ],
+    "split_down": [
+      44.519,
+      0.971
+    ],
+    "split_up": [
+      45.74,
+      1.304
+    ],
+    "water": [
+      47.294,
+      1.121
+    ],
+    "wrong": [
+      48.665,
+      1.4
+    ]
+  },
+  "words": {
+    "l1": "Left one.",
+    "l2": "Left two.",
+    "l2l": "Left two, long.",
+    "l3": "Left three.",
+    "l3l": "Left three, long.",
+    "l4": "Left four.",
+    "l4l": "Left four, long.",
+    "l5": "Left five.",
+    "l5l": "Left five, long.",
+    "l6": "Left six.",
+    "l6l": "Left six, long.",
+    "lhp": "Left hair pin.",
+    "lsq": "Square left.",
+    "r1": "Right one.",
+    "r2": "Right two.",
+    "r2l": "Right two, long.",
+    "r3": "Right three.",
+    "r3l": "Right three, long.",
+    "r4": "Right four.",
+    "r4l": "Right four, long.",
+    "r5": "Right five.",
+    "r5l": "Right five, long.",
+    "r6": "Right six.",
+    "r6l": "Right six, long.",
+    "rhp": "Right hair pin.",
+    "rsq": "Square right.",
+    "into": "into",
+    "crest": "Over crest.",
+    "bridge": "Over bridge.",
+    "water": "Caution, water.",
+    "finish": "Flat out to the finish!",
+    "wrong": "Wrong way. Turn around.",
+    "split_up": "Good split, keep pushing.",
+    "split_down": "Losing time.",
+    "done_gold": "Brilliant drive. Gold medal.",
+    "done_silver": "Good job. Silver medal.",
+    "done_bronze": "Good job. Bronze medal.",
+    "done_ok": "Stage complete.",
+    "done_best": "New personal best.",
+    "ready": "Your co-driver is ready."
+  }
+}

@@ -1,15 +1,18 @@
-'use strict';
 
 // ---------- sprite stacking ----------
 // Every slice is turned by the same angle, squashed vertically (the camera tilt),
 // then lifted one pixel per level. Scenery is baked once per angle into an atlas;
 // cars are stacked live every frame so they can roll, pitch and jump.
-const SQ = 0.72;
-const OUTLINE = [22, 20, 34];
-const OUTLINE_CSS = 'rgb(' + OUTLINE.join(',') + ')';
-const SH_DX = 0.55, SH_DY = 0.3;
+import { TAU, makeCanvas } from './util.js';
+import { V } from './state.js';
 
-function bakeModel(m, N) {
+
+export const SQ = 0.72;
+export const OUTLINE = [22, 20, 34];
+export const OUTLINE_CSS = 'rgb(' + OUTLINE.join(',') + ')';
+export const SH_DX = 0.55, SH_DY = 0.3;
+
+export function bakeModel(m, N) {
   if (m.bake && m.bake.N === N) return m.bake;
   const { sw, sh, n, strip } = m;
   const R = Math.ceil(Math.hypot(sw, sh) / 2) + 1;
@@ -70,15 +73,15 @@ function bakeModel(m, N) {
   return m.bake;
 }
 
-function bakeIndex(b, ang) {
+export function bakeIndex(b, ang) {
   const i = Math.round(ang / TAU * b.N) % b.N;
   return i < 0 ? i + b.N : i;
 }
-function drawBaked(ctx, m, sx, sy, ang) {
+export function drawBaked(ctx, m, sx, sy, ang) {
   const b = m.bake, i = bakeIndex(b, ang);
   ctx.drawImage(b.atlas, (i % b.cols) * b.cw, ((i / b.cols) | 0) * b.ch, b.cw, b.ch, Math.round(sx) - b.ax, Math.round(sy) - b.ay, b.cw, b.ch);
 }
-function drawBakedShadow(ctx, m, sx, sy, ang) {
+export function drawBakedShadow(ctx, m, sx, sy, ang) {
   const b = m.bake, s = b.shadow; if (!s) return;
   const i = bakeIndex(b, ang);
   ctx.drawImage(s.atlas, (i % s.cols) * s.cw, ((i / s.cols) | 0) * s.ch, s.cw, s.ch, Math.round(sx) - s.ax, Math.round(sy) - s.ay, s.cw, s.ch);
@@ -88,7 +91,7 @@ function drawBakedShadow(ctx, m, sx, sy, ang) {
 // Canvas size is computed per-model from strip dimensions + slice count.
 // Larger models (2x resolution imports) get proportionally larger canvases.
 const _stackCanvases = {};
-function getStackCanvas(m) {
+export function getStackCanvas(m) {
   const key = m.sw + 'x' + m.sh + 'x' + m.n;
   if (_stackCanvases[key]) return _stackCanvases[key];
   // Half-diagonal of a slice + stack height + shadow offset + outline margin
@@ -101,7 +104,7 @@ function getStackCanvas(m) {
   _stackCanvases[key] = { scr, scrx, sil, silx, cw, ch, cx, cy };
   return _stackCanvases[key];
 }
-function drawStackLive(ctx, m, sx, sy, ang, o) {
+export function drawStackLive(ctx, m, sx, sy, ang, o) {
   o = o || {};
   const { sw, sh, n, strip } = m;
   const { scr: _scr, scrx: _scrx, sil: _sil, silx: _silx, cw, ch, cx, cy } = getStackCanvas(m);
@@ -129,7 +132,7 @@ function drawStackLive(ctx, m, sx, sy, ang, o) {
   }
   ctx.drawImage(_scr, X, Y);
 }
-function drawStackShadowLive(ctx, m, sx, sy, ang, lift) {
+export function drawStackShadowLive(ctx, m, sx, sy, ang, lift) {
   const { sw, sh, n } = m;
   if (!m.sil) {
     m.sil = makeCanvas(m.strip.width, m.strip.height); const x = m.sil.getContext('2d');

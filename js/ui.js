@@ -1,7 +1,23 @@
-'use strict';
 
 // ---------- menus, HUD, input ----------
-const UI = (() => {
+import { TAU, clamp, lerp, sign, angDiff, smooth, cssCol, makeCanvas, fmtTime, fmtDelta, hashf } from './util.js';
+import { G, V, cam } from './state.js';
+import { SURFS, SURF, STEP, buildTrack, trackPoint } from './tracks.js';
+import { COUNTRIES, STAGES, STAGE_BY_ID, RIVALS, TOD } from './countries.js';
+import { CARS, CAR_BY_ID, STARTER_CAR, ATTRACT_CAR, carModel } from './cars.js';
+import { PARS } from './pars.js';
+import { getModel, MODEL_DEFS, FLAGS } from './models.js';
+import { bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive, SQ } from './stack.js';
+import { buildWorld, CS, chunkKey, getChunk } from './world.js';
+import { makeRun, resetCar, stepRun, botDrive, softenSteer, packGhost, unpackGhost, DT } from './sim.js';
+import { resizeView, updateCam, renderFrame, carEffects, spawnP, stepParticles, stepDebris, initWeather, dustCol } from './render.js';
+import { Audio2 } from './audio.js';
+import { loadVoicePack, VOICE_PACK } from './voice.js';
+import { Save, defaultSave, parOf, medalTimes, medalFor, rivalTime, rankRows, stageBoard, rallyBoard, rallyPos, unlocked, seasonBoard, nextStage, medalCount, bankRun, MEDAL_NAMES, MEDAL_PAY, RALLY_PAY, UNLOCK_POS } from './career.js';
+import { loadStage } from './main.js';
+
+
+export const UI = (() => {
   const $ = (id) => document.getElementById(id);
   const U = {};
   let screen = '', touchMode = false, results = null, curCountry = 0, garageIdx = 0, garageFrom = 'title', settingsFrom = 'title', ang = 0;

@@ -1,7 +1,13 @@
-'use strict';
 
 // model gallery for checking art: open with #gallery
-function runGallery() {
+import { TAU, makeCanvas } from './util.js';
+import { V } from './state.js';
+import { CARS, carModel } from './cars.js';
+import { MODEL_DEFS, getModel } from './models.js';
+import { bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive } from './stack.js';
+
+
+export function runGallery() {
   const names = Object.keys(MODEL_DEFS);
   const q = (location.hash.split(':')[1] || '');
   const list = names.filter(n => !q || q.split(',').some(p => n.startsWith(p)));
@@ -30,4 +36,4 @@ function runGallery() {
   const c2 = cv.getContext('2d'); c2.imageSmoothingEnabled = false; c2.drawImage(off, 0, 0, cv.width, cv.height);
   window.__ready = true;
 }
-if (location.hash.startsWith('#gallery')) runGallery();
+

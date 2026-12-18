@@ -1,14 +1,19 @@
-'use strict';
 
 // ---------- scenery models ----------
 // def(name, options, build): build(night) returns a Vox. Options:
 //   N     how many baked angles (round things need few)
 //   col   collider: number = circle radius, [hx,hy] = box half sizes, 0/undefined = none
 //   knock true when the car can send it flying
-const MODEL_DEFS = {};
-function def(name, o, build) { o.build = build; o.name = name; MODEL_DEFS[name] = o; }
+import { Vox } from './vox.js';
+import { TAU, clamp, lerp, hashf, hash2, mulberry32, shadeCol, mixCol, makeCanvas, smooth, fbm, vnoise } from './util.js';
+import { CAR_BY_ID, buildImportedCarVox } from './cars.js';
+import { IMPORTED_CARS } from './cars_data.js';
+
+
+export const MODEL_DEFS = {};
+export function def(name, o, build) { o.build = build; o.name = name; MODEL_DEFS[name] = o; }
 const _models = {};
-function getModel(name, night) {
+export function getModel(name, night) {
   const d = MODEL_DEFS[name];
   if (!d) throw new Error('no model ' + name);
   const key = d.night ? name + (night ? ':n' : ':d') : name;
@@ -23,14 +28,14 @@ function getModel(name, night) {
   return m;
 }
 // colour helpers for builders
-function speck(cols, seed) { // weighted random pick per voxel: [[colour, weight], ...]
+export function speck(cols, seed) { // weighted random pick per voxel: [[colour, weight], ...]
   let tot = 0; for (const c of cols) tot += c[1];
   return (x, y, z) => { let r = hashf(x * 7 + z * 3, y * 5 - z, seed || 1) * tot; for (const c of cols) { r -= c[1]; if (r <= 0) return c[0]; } return cols[0][0]; };
 }
-function leaf(dark, mid, light, seed) { return speck([[dark, 3], [mid, 5], [light, 2]], seed); }
+export function leaf(dark, mid, light, seed) { return speck([[dark, 3], [mid, 5], [light, 2]], seed); }
 
 // ----- trees -----
-function vConifer(o) {
+export function vConifer(o) {
   const r = o.r, S = r * 2 + 3, c = S / 2, v = new Vox(S, S, o.h + 1);
   v.cyl(c, c, 0, o.th + 2, o.tr || 1.3, o.trunk || 0x5a3c27);
   const step = (o.h - o.th) / o.tiers, fol = leaf(o.c[0], o.c[1], o.c[2], o.seed);
@@ -42,7 +47,7 @@ function vConifer(o) {
   if (o.snow) v.snow(o.snow, o.seed);
   return v;
 }
-function vBroad(o) {
+export function vBroad(o) {
   const r = o.r, S = r * 2 + 6, c = S / 2, v = new Vox(S, S, o.h + 2), rnd = mulberry32(o.seed || 3);
   const th = Math.round(o.h - o.cr * 1.4);
   v.cyl(c, c, 0, th + 2, o.tr || 1.5, o.trunk || 0x5e432c);
@@ -56,7 +61,7 @@ function vBroad(o) {
   if (o.snow) v.snow(o.snow, o.seed);
   return v;
 }
-function vBare(o) { // leafless winter tree
+export function vBare(o) { // leafless winter tree
   const S = 22, c = 11, v = new Vox(S, S, o.h + 1), rnd = mulberry32(o.seed);
   const col = o.col || 0x6b5a4c;
   v.cyl(c, c, 0, Math.round(o.h * 0.55), 1.2, col);
@@ -69,7 +74,7 @@ function vBare(o) { // leafless winter tree
   if (o.snow) v.snow(o.snow, o.seed);
   return v;
 }
-function vPalm(o) {
+export function vPalm(o) {
   const S = 30, c = 15, v = new Vox(S, S, o.h + 4), rnd = mulberry32(o.seed);
   const lean = (rnd() - 0.5) * 5, la = rnd() * TAU;
   for (let z = 0; z < o.h; z++) {
@@ -91,7 +96,7 @@ function vPalm(o) {
   if (o.dates) { v.set(tx + 1, ty, o.h - 2, 0xd98a2c); v.set(tx - 1, ty + 1, o.h - 2, 0xd98a2c); }
   return v;
 }
-function vAcacia(o) {
+export function vAcacia(o) {
   const S = o.r * 2 + 4, c = S / 2, v = new Vox(S, S, o.h + 3), rnd = mulberry32(o.seed);
   const tk = 0x6a5038;
   v.cyl(c, c, 0, Math.round(o.h * 0.5), 1.4, tk);
@@ -101,7 +106,7 @@ function vAcacia(o) {
   for (let i = 0; i < 4; i++) { const a = rnd() * TAU, d = o.r * 0.5; v.ell(c + Math.cos(a) * d, c + Math.sin(a) * d, o.h + 0.6, o.r * 0.55, o.r * 0.55, 2, fol); }
   return v;
 }
-function vRock(o) {
+export function vRock(o) {
   const r = o.r, S = r * 2 + 4, c = S / 2, v = new Vox(S, S, Math.ceil(o.h) + 2), rnd = mulberry32(o.seed);
   const col = speck([[o.c[0], 3], [o.c[1], 5], [o.c[2], 2]], o.seed);
   v.ell(c, c, 0, r, r * (0.7 + rnd() * 0.3), o.h, col);
@@ -112,7 +117,7 @@ function vRock(o) {
   if (o.moss) v.paint((x, y, z, cc, top) => top && hashf(x, y, 77) < o.moss ? 0x6f8f3e : null);
   return v;
 }
-function vBush(o) {
+export function vBush(o) {
   const r = o.r, S = r * 2 + 4, c = S / 2, v = new Vox(S, S, o.h + 2), rnd = mulberry32(o.seed);
   const fol = leaf(o.c[0], o.c[1], o.c[2], o.seed);
   v.ell(c, c, o.h * 0.4, r, r, o.h * 0.65, fol);
@@ -121,7 +126,7 @@ function vBush(o) {
   if (o.snow) v.snow(o.snow, o.seed);
   return v;
 }
-function vGrass(o) { // tufts and spiky plants
+export function vGrass(o) { // tufts and spiky plants
   const S = 12, c = 6, v = new Vox(S, S, o.h + 1), rnd = mulberry32(o.seed);
   for (let i = 0; i < (o.n || 9); i++) {
     const a = rnd() * TAU, d = rnd() * 2, len = o.h * (0.5 + rnd() * 0.5), sp = o.spread || 3;
@@ -131,7 +136,7 @@ function vGrass(o) { // tufts and spiky plants
 }
 
 // ----- buildings -----
-function vHouse(o, night) {
+export function vHouse(o, night) {
   const w = o.w, d = o.d, H = o.wallH;
   const v = new Vox(w + 2, d + 2, H + Math.ceil(Math.min(w, d) / 2) + 6);
   const litC = 0xffd77a, glass = o.glass || 0x2c3d57;
@@ -196,10 +201,10 @@ function vHouse(o, night) {
 }
 
 // ----- people and animals -----
-const SHIRTS = [0xd9483b, 0x2f7fd0, 0xf2c230, 0x3fa66b, 0xf0ede4, 0x8a4fc9, 0xf08a2c, 0x35a8a0];
-const SKINS = [0xf0c8a0, 0xc68e5e, 0x8a5a3c, 0xe8b88c];
-const HAIRS = [0x2a211c, 0x6a4a2c, 0xd9b45a, 0x1a1a1f, 0xd9483b, 0x2f7fd0];
-function vPerson(i, up, o) {
+export const SHIRTS = [0xd9483b, 0x2f7fd0, 0xf2c230, 0x3fa66b, 0xf0ede4, 0x8a4fc9, 0xf08a2c, 0x35a8a0];
+export const SKINS = [0xf0c8a0, 0xc68e5e, 0x8a5a3c, 0xe8b88c];
+export const HAIRS = [0x2a211c, 0x6a4a2c, 0xd9b45a, 0x1a1a1f, 0xd9483b, 0x2f7fd0];
+export function vPerson(i, up, o) {
   o = o || {};
   const v = new Vox(5, 4, 12);
   const shirt = o.shirt != null ? o.shirt : SHIRTS[i % SHIRTS.length], skin = SKINS[(i * 3 + 1) % SKINS.length], hair = o.hat != null ? o.hat : HAIRS[(i * 5 + 2) % HAIRS.length];
@@ -213,7 +218,7 @@ function vPerson(i, up, o) {
   if (o.flag != null && up) { v.set(4, 2, 10, 0x2a2a2a); v.box(4, 2, 10, 5, 4, 12, o.flag); }
   return v;
 }
-function vQuad(o) { // four-legged animal along x
+export function vQuad(o) { // four-legged animal along x
   const L = o.L, W = o.W, v = new Vox(L + 4, W + 2, o.h + o.neck + 6);
   const b = o.body, x0 = 1, y0 = 1;
   for (const lx of [x0 + 1, x0 + L - 2]) for (const ly of [y0, y0 + W - 1]) v.box(lx, ly, 0, lx + 2, ly + 1, o.leg, o.legC != null ? o.legC : b);
@@ -241,7 +246,7 @@ def('chev_red', { N: 48, col: 2, knock: true }, () => { const v = new Vox(13, 2,
 def('caution', { N: 32, col: 1.5, knock: true }, () => { const v = new Vox(9, 2, 14); v.box(4, 0, 0, 5, 2, 7, 0x6a6a72); for (let z = 6; z < 13; z++) { const hw = Math.round((12 - z) * 0.62); for (let x = 4 - hw; x <= 4 + hw; x++) v.set(x, 0, z, (x === 4 && z > 7 && z < 11) || (x === 4 && z === 7) ? 0x1b1b20 : (x === 4 - hw || x === 4 + hw || z === 6 ? 0xd9372e : 0xf6c62c), 3); for (let x = 4 - hw; x <= 4 + hw; x++) v.set(x, 1, z, 0xb9b9c2); } return v; });
 def('board', { N: 32, col: 1.5, knock: true }, () => { const v = new Vox(9, 2, 13); v.box(1, 0, 0, 2, 2, 6, 0x6a6a72); v.box(7, 0, 0, 8, 2, 6, 0x6a6a72); v.box(0, 0, 5, 9, 2, 13, (x, y, z) => (z === 5 || z === 12 || x === 0 || x === 8) ? 0x1b1b20 : ((x === 2 || x === 4 || x === 6) && z > 6 && z < 11 ? 0x1b1b20 : 0xf6c62c), 3); return v; });
 def('cp_flag', { N: 32, col: 1.5 }, () => { const v = new Vox(3, 9, 22); v.box(1, 0, 0, 2, 1, 22, 0xd8d8de); v.box(1, 1, 14, 2, 9, 21, (x, y, z) => ((y >> 1) + (z >> 1)) % 2 ? 0xf6c62c : 0x1b1b20, 3); return v; });
-function vArch(span, colA, colB, check) {
+export function vArch(span, colA, colB, check) {
   const v = new Vox(6, span + 10, 27);
   for (const y of [0, span + 5]) { v.box(0, y, 0, 6, y + 5, 26, (x, yy, z) => (z >> 2) % 2 ? colA : colB); v.box(0, y, 0, 6, y + 5, 2, 0x2b2b33); }
   v.box(1, 0, 19, 5, span + 10, 26, (x, y, z) => check ? ((((y >> 1) + (z >> 1)) % 2) ? 0x1b1b20 : 0xf5f1e6) : (z === 19 || z === 25 ? colB : (y % 12 < 6 ? colA : shadeCol(colA, 0.86))), 3);
@@ -257,7 +262,7 @@ for (let i = 0; i < 8; i++) {
 }
 def('marshal_a', { N: 16, col: 1.5 }, () => vPerson(1, false, { shirt: 0xf58a1f, hat: 0xf5f1e6, legs: 0x2b2b33 }));
 def('marshal_b', { N: 16, col: 1.5 }, () => vPerson(1, true, { shirt: 0xf58a1f, hat: 0xf5f1e6, legs: 0x2b2b33, flag: 0xf6c62c }));
-const HOARD = [[0xd9372e, 0xf5f1e6], [0x2456c9, 0xf6c62c], [0x1b1b20, 0x7be04a], [0xf6c62c, 0x1b1b20], [0xf5f1e6, 0x1ba39c], [0xf08a2c, 0x23262e]];
+export const HOARD = [[0xd9372e, 0xf5f1e6], [0x2456c9, 0xf6c62c], [0x1b1b20, 0x7be04a], [0xf6c62c, 0x1b1b20], [0xf5f1e6, 0x1ba39c], [0xf08a2c, 0x23262e]];
 HOARD.forEach((h, i) => def('hoard' + i, { N: 48, col: [10, 1.5] }, () => {
   const v = new Vox(20, 2, 8);
   v.box(0, 0, 0, 20, 2, 7, (x, y, z) => {
@@ -300,7 +305,7 @@ def('service', { N: 48, col: [11, 9] }, () => { // service awning with tool ches
     return buildImportedCarVox(IMPORTED_CARS[sp.voxelData], 0, true, sp);
   });
 });
-function vFlag(bands, vertical, dot) {
+export function vFlag(bands, vertical, dot) {
   const v = new Vox(2, 11, 24);
   v.box(0, 0, 0, 1, 1, 24, 0xd8d8de);
   v.box(0, 1, 15, 1, 11, 23, (x, y, z) => {
@@ -311,7 +316,7 @@ function vFlag(bands, vertical, dot) {
   }, 3);
   return v;
 }
-const FLAGS = { fi: [[0xf5f5f5, 0x2456a9, 0xf5f5f5], 0], it: [[0x2f9b4f, 0xf5f5f5, 0xd0362e], 1], ke: [[0x1b1b1b, 0xb82a25, 0x2a7a3a], 0], se: [[0x2c6bb3, 0xf5cf2e, 0x2c6bb3], 0], wa: [[0xf5f5f5, 0x2f9b4f], 0, 0xd0362e], ma: [[0xc4302b], 0, 0x2a7a3a], jp: [[0xf5f5f5], 0, 0xc4302b] };
+export const FLAGS = { fi: [[0xf5f5f5, 0x2456a9, 0xf5f5f5], 0], it: [[0x2f9b4f, 0xf5f5f5, 0xd0362e], 1], ke: [[0x1b1b1b, 0xb82a25, 0x2a7a3a], 0], se: [[0x2c6bb3, 0xf5cf2e, 0x2c6bb3], 0], wa: [[0xf5f5f5, 0x2f9b4f], 0, 0xd0362e], ma: [[0xc4302b], 0, 0x2a7a3a], jp: [[0xf5f5f5], 0, 0xc4302b] };
 for (const k in FLAGS) def('flag_' + k, { N: 32, col: 1 }, () => vFlag(FLAGS[k][0], FLAGS[k][1], FLAGS[k][2]));
 def('fence', { N: 48, col: [8, 1], knock: false }, () => { const v = new Vox(16, 1, 6); for (const x of [0, 5, 10, 15]) v.box(x, 0, 0, x + 1, 1, 6, 0x7a5a3c); v.box(0, 0, 2, 16, 1, 3, 0x93704a); v.box(0, 0, 4, 16, 1, 5, 0x93704a); return v; });
 def('fence_white', { N: 48, col: [8, 1] }, () => { const v = new Vox(16, 1, 6); for (const x of [0, 5, 10, 15]) v.box(x, 0, 0, x + 1, 1, 6, 0xe8e4d8); v.box(0, 0, 2, 16, 1, 3, 0xf5f1e6); v.box(0, 0, 4, 16, 1, 5, 0xf5f1e6); return v; });
@@ -460,7 +465,7 @@ for (let i = 0; i < 2; i++) def('maple' + i, { N: 24, col: 2.2, grain: 0.06 }, (
 for (let i = 0; i < 2; i++) def('cedar' + i, { N: 16, col: 2.4, grain: 0.06 }, () => vConifer({ r: 5 + i, h: 34 + i * 6, th: 10, tiers: 5, c: [0x1f4032, 0x2a5540, 0x386a4c], seed: 127 + i, trunk: 0x6a3f2c }));
 def('bamboo', { N: 24, col: 3, grain: 0.05 }, () => { const v = new Vox(14, 14, 28), rnd = mulberry32(9); for (let i = 0; i < 9; i++) { const x = 2 + rnd() * 10, y = 2 + rnd() * 10, h = 18 + rnd() * 9, lx = (rnd() - 0.5) * 3, ly = (rnd() - 0.5) * 3; for (let z = 0; z < h; z++) v.set(x + lx * z / h, y + ly * z / h, z, z % 5 === 4 ? 0x5a8a3a : 0x86b84a); v.ell(x + lx, y + ly, h, 2.2, 2.2, 2.2, leaf(0x5a9a3a, 0x7ab648, 0x9ad25a, i)); } return v; });
 def('torii', { N: 96, col: 0 }, () => { const v = new Vox(4, 30, 26), R = 0xd0382c; for (const y of [3, 25]) { v.cyl(2, y + 0.5, 0, 22, 1.3, R); v.cyl(2, y + 0.5, 0, 2, 1.8, 0x2a2a30); } v.box(1, 1, 17, 3, 29, 19, R); v.box(0, 0, 21, 4, 30, 23, R); v.box(0, 0, 23, 4, 30, 24, 0x2a2a30); v.box(1, 14, 19, 3, 16, 21, R); return v; });
-function vJpHouse(o, n) {
+export function vJpHouse(o, n) {
   return vHouse({ w: o.w, d: o.d, wallH: o.h, roof: 'hip', pitch: 0.5, wall: o.wall || 0xe6dcc6, timber: 0x4a3a2e, roofC: o.roofC || 0x3d4a58, tiles: 1, door: 0x4a3a2e, glass: 0xf2ead6, seed: o.seed }, n);
 }
 def('minka', { N: 96, col: [14, 9], night: true }, (n) => vJpHouse({ w: 26, d: 16, h: 8, seed: 21 }, n));

@@ -1,19 +1,25 @@
-'use strict';
 
 // ---------- saved progress and championship rules ----------
-const SAVE_KEY = '2-5-racer.save.v1', GHOST_KEY = '2-5-racer.ghost.';
-const MEDAL_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
-const MEDAL_PAY = [0, 300, 700, 1200];
-const RALLY_PAY = [3000, 2200, 1600, 1100, 800, 400, 200, 100];
-const UNLOCK_POS = 5;
-function defaultSave() {
+import { clamp, hashf } from './util.js';
+import { COUNTRIES, STAGES, RIVALS, POINTS } from './countries.js';
+import { CARS, CAR_BY_ID, STARTER_CAR } from './cars.js';
+import { PARS } from './pars.js';
+import { packGhost } from './sim.js';
+
+
+export const SAVE_KEY = '2-5-racer.save.v1', GHOST_KEY = '2-5-racer.ghost.';
+export const MEDAL_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
+export const MEDAL_PAY = [0, 300, 700, 1200];
+export const RALLY_PAY = [3000, 2200, 1600, 1100, 800, 400, 200, 100];
+export const UNLOCK_POS = 5;
+export function defaultSave() {
   return {
     v: 1, credits: 0, owned: { [STARTER_CAR]: 1 }, car: STARTER_CAR, paint: {}, best: {}, paidMedal: {}, paidRally: {}, seen: {}, scoreV: 3, open: 0,
     set: { vol: 0.8, music: 1, voice: 1, notes: 1, cam: 'fixed', camV: 2, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 1, steer: 'buttons', assist: 1 },
     stats: { runs: 0, dist: 0, air: 0, hits: 0, time: 0 }, stamp: 0,
   };
 }
-const Save = {
+export const Save = {
   d: defaultSave(), ok: true, cloud: null,
   load() {
     try {
@@ -74,28 +80,28 @@ const Save = {
   },
 };
 
-function parOf(stage) { return PARS[stage.id]; }
-function medalTimes(stage) { const p = parOf(stage); return [p * 1.4, p * 1.2, p * 1.07]; } // bronze, silver, gold
-function medalFor(stage, t) { const m = medalTimes(stage); return t <= m[2] ? 3 : t <= m[1] ? 2 : t <= m[0] ? 1 : 0; }
-function rivalTime(stage, ri) {
+export function parOf(stage) { return PARS[stage.id]; }
+export function medalTimes(stage) { const p = parOf(stage); return [p * 1.4, p * 1.2, p * 1.07]; } // bronze, silver, gold
+export function medalFor(stage, t) { const m = medalTimes(stage); return t <= m[2] ? 3 : t <= m[1] ? 2 : t <= m[0] ? 1 : 0; }
+export function rivalTime(stage, ri) {
   const r = RIVALS[ri], p = parOf(stage);
   const wob = (hashf(ri * 7 + 1, stage.no * 13 + 5, 99) - 0.5) * 0.05;
   // every driver has a home rally
   const home = r.flag === stage.country.id ? -0.025 : 0;
   return p * (r.pace + wob + home);
 }
-function rankRows(rows) {
+export function rankRows(rows) {
   rows.sort((a, b) => a.t - b.t);
   rows.forEach((r, i) => { r.pos = i + 1; r.gap = r.t - rows[0].t; });
   return rows;
 }
-function stageBoard(stage, myT) {
+export function stageBoard(stage, myT) {
   const rows = RIVALS.map((r, i) => ({ name: r.name, flag: r.flag, t: rivalTime(stage, i) }));
   if (myT != null) rows.push({ name: 'You', you: true, t: myT });
   return rankRows(rows);
 }
 // classification over the stages of a rally the player has finished
-function rallyBoard(country) {
+export function rallyBoard(country) {
   const best = Save.d.best, done = country.stages.filter(s => best[s.id]);
   if (!done.length) return null;
   const rows = RIVALS.map((r, i) => ({ name: r.name, flag: r.flag, t: done.reduce((a, s) => a + rivalTime(s, i), 0) }));
@@ -103,9 +109,9 @@ function rallyBoard(country) {
   rankRows(rows);
   return { rows, complete: done.length === country.stages.length, done: done.length, pos: rows.find(r => r.you).pos };
 }
-function rallyPos(country) { const b = rallyBoard(country); return b && b.complete ? b.pos : 0; }
-function unlocked(ci) { if (ci === 0 || ci <= (Save.d.open || 0)) return true; const p = rallyPos(COUNTRIES[ci - 1]); return p > 0 && p <= UNLOCK_POS; }
-function seasonBoard() {
+export function rallyPos(country) { const b = rallyBoard(country); return b && b.complete ? b.pos : 0; }
+export function unlocked(ci) { if (ci === 0 || ci <= (Save.d.open || 0)) return true; const p = rallyPos(COUNTRIES[ci - 1]); return p > 0 && p <= UNLOCK_POS; }
+export function seasonBoard() {
   const pts = {}; RIVALS.forEach(r => pts[r.name] = 0); pts.You = 0;
   let rallies = 0;
   for (const c of COUNTRIES) { const b = rallyBoard(c); if (!b || !b.complete) continue; rallies++; b.rows.forEach(r => pts[r.name] += POINTS[r.pos - 1] || 0); }
@@ -114,17 +120,17 @@ function seasonBoard() {
   rows.forEach((r, i) => r.pos = i + 1);
   return { rows, rallies, pos: rows.find(r => r.you).pos, complete: rallies === COUNTRIES.length };
 }
-function nextStage() {
+export function nextStage() {
   for (let ci = 0; ci < COUNTRIES.length; ci++) { if (!unlocked(ci)) break; for (const s of COUNTRIES[ci].stages) if (!Save.d.best[s.id]) return s; }
   // everything driven: point at the weakest rally the player can still improve
   let worst = null, wp = 0;
   for (let ci = 0; ci < COUNTRIES.length; ci++) { if (!unlocked(ci)) break; const p = rallyPos(COUNTRIES[ci]); if (p > wp) { wp = p; worst = COUNTRIES[ci]; } }
   return (worst || COUNTRIES[0]).stages[0];
 }
-function medalCount() { let n = 0, g = 0; for (const s of STAGES) { const b = Save.d.best[s.id]; if (b && b.medal) { n++; if (b.medal === 3) g++; } } return { n, g }; }
+export function medalCount() { let n = 0, g = 0; for (const s of STAGES) { const b = Save.d.best[s.id]; if (b && b.medal) { n++; if (b.medal === 3) g++; } } return { n, g }; }
 
 // bank a finished run; returns what changed, for the results screen
-function bankRun(run) {
+export function bankRun(run) {
   const stage = run.W.stage, c = stage.country, d = Save.d, t = run.finishT;
   const prev = d.best[stage.id] || null;
   const posBefore = rallyPos(c), seasonBefore = seasonBoard();

@@ -1,11 +1,16 @@
-'use strict';
 
 // ---------- car physics, stage rules, robot driver ----------
-const DT = 1 / 120;
-const GRAV = 520;
-const _S = { fi: 0, d: 0, ad: 0, i: 0, half: 0, on: false, edge: 0, water: 0, surf: 0, shoulder: false };
+import { clamp, lerp, sign, angDiff, smooth, TAU, hashf } from './util.js';
+import { SURFS, SURF, STEP, trackQuery, trackQueryNear, trackQueryLocal, trackPoint } from './tracks.js';
+import { surfaceAt, riverAt, lakeAt } from './world.js';
+import { CAR_BY_ID, carModel } from './cars.js';
+import { G, _S, _bp } from './state.js';
 
-function makeCar(carId, paint) {
+
+export const DT = 1 / 120;
+export const GRAV = 520;
+
+export function makeCar(carId, paint) {
   const spec = CAR_BY_ID[carId];
   return {
     spec, model: carModel(carId, paint || 0), x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0, z: 0, vz: 0,
@@ -13,12 +18,12 @@ function makeCar(carId, paint) {
     air: false, roll: 0, pitch: 0, squash: 0, rpm: 0, gear: 1, shiftT: 0, sink: 0, hitT: 0, bump: 0, d: 0, bite: 0, slide: 0,
   };
 }
-function placeCar(W, car, fi) {
+export function placeCar(W, car, fi) {
   const P = trackPoint(W.track, fi, 0, {});
   car.x = P.x; car.y = P.y; car.a = P.a; car.vx = car.vy = car.w = car.z = car.vz = 0; car.fi = fi; car.air = false; car.sink = 0; car.steer = 0; car.slip = 0;
 }
 
-function stepCar(run, car, inp, dt, fx) {
+export function stepCar(run, car, inp, dt, fx) {
   const W = run.W, tr = W.track, sp = car.spec;
   // inputs, smoothed
   const st = clamp(inp.steer, -1, 1);
@@ -133,7 +138,7 @@ function stepCar(run, car, inp, dt, fx) {
 }
 
 const _carC = [-8, 0, 8];
-function collideCar(run, car, fx) {
+export function collideCar(run, car, fx) {
   const W = run.W, GC = W.GC;
   const gx0 = Math.floor((car.x - 34 - W.gx0) / GC), gx1 = Math.floor((car.x + 34 - W.gx0) / GC);
   const gy0 = Math.floor((car.y - 34 - W.gy0) / GC), gy1 = Math.floor((car.y + 34 - W.gy0) / GC);
@@ -196,7 +201,7 @@ function collideCar(run, car, fx) {
 }
 
 // ---------- a stage run ----------
-function makeRun(W, carId, paint, mode) {
+export function makeRun(W, carId, paint, mode) {
   const run = {
     W, car: makeCar(carId, paint), t: 0, state: mode === 'free' ? 'free' : 'count', count: 3.6, mode: mode || 'race',
     split: 0, splitT: [], penalty: 0, hits: 0, resets: 0, wrongT: 0, tick: 0, rec: [], finishT: 0, doneT: 0, topSpeed: 0, airT: 0,
@@ -205,14 +210,14 @@ function makeRun(W, carId, paint, mode) {
   placeCar(W, run.car, W.track.startI - 9);
   return run;
 }
-function resetCar(run, penalty) {
+export function resetCar(run, penalty) {
   const tr = run.W.track, car = run.car;
   let fi = clamp(car.fi - 3, tr.startI - 9, tr.finishI + 60);
   placeCar(run.W, car, fi);
   run.resets++;
   if (penalty && run.state === 'run') run.penalty += penalty;
 }
-function stepRun(run, inp, fx) {
+export function stepRun(run, inp, fx) {
   const car = run.car, tr = run.W.track, dt = DT;
   run.tick++;
   if (run.state === 'count') {
@@ -253,15 +258,14 @@ function stepRun(run, inp, fx) {
 }
 
 // ---------- robot driver ----------
-const _bp = { x: 0, y: 0, a: 0 };
 // a full-lock press from a key or button is softened at speed, so a tap is a small correction. Nothing steers for the player.
-function softenSteer(run, inp) {
+export function softenSteer(run, inp) {
   if (Math.abs(inp.steer) === 1 && run.state === 'run') inp.steer *= 1 - 0.3 * clamp(run.car.speed / 260, 0, 1);
 }
 // tyres give up some of their bite at speed, so a fast corner makes the car run wide and slide
-function gripAtSpeed(v, loose) { return 1 - (0.3 + 0.16 * (loose || 0)) * smooth(clamp((v - 90) / 170, 0, 1)); }
-const BOTP = { look: 0.42, head: 0, marg: 0.86, margLo: 0.06, gain: 3.2 }; // the robot driver: how far ahead it looks, and how much of the grip it dares use
-function botDrive(run, skill, out) {
+export function gripAtSpeed(v, loose) { return 1 - (0.3 + 0.16 * (loose || 0)) * smooth(clamp((v - 90) / 170, 0, 1)); }
+export const BOTP = { look: 0.42, head: 0, marg: 0.86, margLo: 0.06, gain: 3.2 }; // the robot driver: how far ahead it looks, and how much of the grip it dares use
+export function botDrive(run, skill, out) {
   const car = run.car, tr = run.W.track, sp = car.spec;
   skill = skill || 1;
   const v = car.speed;
@@ -305,7 +309,7 @@ function botDrive(run, skill, out) {
   if (car._rev > 0) { car._rev -= DT; out.thr = 0; out.brk = 1; out.steer = -out.steer; }
   return out;
 }
-function botTime(stage, carId, skill) {
+export function botTime(stage, carId, skill) {
   const W = buildWorld(stage), run = makeRun(W, carId, 0), inp = { steer: 0, thr: 0, brk: 0, hb: false };
   let n = 0;
   while (run.state !== 'done' && n < 120 * 400) { botDrive(run, skill, inp); stepRun(run, inp, null); n++; if (run.car.speed < 3 && run.state === 'run' && n % 1200 === 0 && run.car._lastFi === Math.round(run.car.fi)) resetCar(run, 0); if (n % 1200 === 0) run.car._lastFi = Math.round(run.car.fi); }
@@ -313,7 +317,7 @@ function botTime(stage, carId, skill) {
 }
 
 // ghost packing
-function packGhost(rec) {
+export function packGhost(rec) {
   const a = new Int16Array(rec.length);
   let px = 0, py = 0, pa = 0;
   for (let i = 0; i < rec.length; i += 3) { a[i] = rec[i] - px; a[i + 1] = rec[i + 1] - py; a[i + 2] = rec[i + 2] - pa; px = rec[i]; py = rec[i + 1]; pa = rec[i + 2]; }
@@ -322,7 +326,7 @@ function packGhost(rec) {
   for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
   return rec[0] + ',' + rec[1] + ',' + rec[2] + '|' + btoa(s);
 }
-function unpackGhost(str) {
+export function unpackGhost(str) {
   try {
     const [head, b] = str.split('|'), h = head.split(',').map(Number), s = atob(b);
     const u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);

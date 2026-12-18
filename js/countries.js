@@ -1,14 +1,17 @@
-'use strict';
 
 // ---------- countries, themes, stages ----------
 // ramps run dark -> light. Road palettes are per surface.
-const ROADS = {
+import { STAGE_SCRIPTS } from './scripts.js';
+import { SURFS, SURF } from './tracks.js';
+
+
+export const ROADS = {
   tarmac: { c: [0x34363d, 0x3d4047, 0x464950, 0x50535b], line: 0xd9d6c6 },
   cobble: { c: [0x6a665f, 0x7c776e, 0x8e897e, 0xa09a8e] },
   wood: { c: [0x6b4a30, 0x7c5838, 0x8a6240, 0x9a7048] },
   ice: { c: [0x8fb8d4, 0xa6cbe2, 0xbcdaec, 0xd4e9f5] },
 };
-const COUNTRIES = [
+export const COUNTRIES = [
   {
     id: 'fi', name: 'Finland', rally: 'Lakeland Rally', surf: 'gravel', width: 50, blurb: 'Fast gravel through pine forest. Flat out over the crests.',
     theme: {
@@ -147,15 +150,15 @@ const COUNTRIES = [
     ],
   },
 ];
-const STAGES = [], STAGE_BY_ID = {};
+export const STAGES = [], STAGE_BY_ID = {};
 COUNTRIES.forEach((c, ci) => c.stages.forEach((s, si) => { s.country = c; s.ci = ci; s.si = si; s.no = STAGES.length; s.script = STAGE_SCRIPTS[s.id]; STAGES.push(s); STAGE_BY_ID[s.id] = s; }));
 // rivals: pace factor against par, lower is quicker
-const RIVALS = [
+export const RIVALS = [
   { name: 'A. Virtanen', flag: 'fi', pace: 1.06 }, { name: 'L. Moretti', flag: 'it', pace: 1.11 }, { name: 'K. Odhiambo', flag: 'ke', pace: 1.17 },
   { name: 'E. Lindqvist', flag: 'se', pace: 1.24 }, { name: 'G. Pryce', flag: 'wa', pace: 1.32 }, { name: 'Y. Benali', flag: 'ma', pace: 1.42 }, { name: 'H. Sato', flag: 'jp', pace: 1.55 },
 ];
-const POINTS = [25, 18, 15, 12, 10, 8, 6, 4];
-const TOD = {
+export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4];
+export const TOD = {
   day: { amb: null },
   sunset: { amb: [255, 196, 150], glow: [255, 140, 60, 0.16] },
   dusk: { amb: [150, 150, 200], lights: true, dark: 0.45 },

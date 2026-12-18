@@ -1,10 +1,11 @@
 'use strict';
+import { clamp, lerp, hashf, shadeCol, makeCanvas } from './util.js';
 
 // ---------- voxel volumes that become sprite stacks ----------
 // A Vox is a small 3D grid. toModel() cuts it into flat slices (one per z level),
 // shades the visible faces, and lays the slices side by side in one strip canvas:
 // ground slice on the left, top slice on the right.
-class Vox {
+export class Vox {
   constructor(sx, sy, sz) {
     this.sx = sx; this.sy = sy; this.sz = sz;
     this.c = new Uint32Array(sx * sy * sz);
@@ -22,7 +23,7 @@ class Vox {
     this.c[i] = c; this.f[i] = fl || 1;
   }
   del(x, y, z) { if (this.in(x, y, z)) this.f[this.i(x | 0, y | 0, z | 0)] = 0; }
-  box(x0, y0, z0, x1, y1, z1, c, fl) { // half open
+  box(x0, y0, z0, x1, y1, z1, c, fl) {
     for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) this.set(x, y, z, c, fl);
     return this;
   }
@@ -39,7 +40,6 @@ class Vox {
         }
     return this;
   }
-  // vertical cylinder / cone: r may be a number or a function of t (0 at z0, 1 at z1)
   cyl(cx, cy, z0, z1, r, c, fl) {
     for (let z = z0; z < z1; z++) {
       const t = z1 - z0 > 1 ? (z - z0) / (z1 - z0 - 1) : 0;
@@ -58,7 +58,6 @@ class Vox {
     for (let k = 0; k <= n; k++) { const t = k / n; this.set(Math.round(lerp(x0, x1, t)), Math.round(lerp(y0, y1, t)), Math.round(lerp(z0, z1, t)), c, fl); }
     return this;
   }
-  // repaint visible voxels: fn(x,y,z,colour,top,side) -> new colour or undefined
   paint(fn) {
     for (let z = 0; z < this.sz; z++) for (let y = 0; y < this.sy; y++) for (let x = 0; x < this.sx; x++) {
       const i = this.i(x, y, z); if (!this.f[i]) continue;
@@ -70,7 +69,6 @@ class Vox {
     }
     return this;
   }
-  // snow on every upward face
   snow(amount, seed) {
     return this.paint((x, y, z, c, top) => (top && hashf(x, y, (seed || 7) + z) < amount) ? (hashf(x + 9, y, z) < 0.25 ? 0xdfeaf6 : 0xf7fbff) : null);
   }
@@ -96,7 +94,6 @@ class Vox {
         let f;
         if (up) {
           f = 1.0;
-          // contact shadow where a taller neighbour stands next to this top face
           let tall = 0;
           if (this.get(x - 1, y, z + 1)) tall++; if (this.get(x + 1, y, z + 1)) tall++;
           if (this.get(x, y - 1, z + 1)) tall++; if (this.get(x, y + 1, z + 1)) tall++;

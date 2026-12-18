@@ -1,14 +1,24 @@
-'use strict';
 
 // ---------- world: ground texture, water, scenery ----------
-const CS = 128;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const ALIGNED = { rail: 1, wall: 1, hedge: 1, fence: 1, fence_white: 1, wall_sand: 1, vine: 1, thorn: 1, rail_wood: 1, rail_stone: 1, gate: 1 };
-const OB_CIRCLE = 1, OB_BOX = 2, OB_KNOCK = 4, OB_ANIM = 8, OB_GONE = 16;
+import { TAU, clamp, lerp, sign, angDiff, smooth, hashf, hash2, mulberry32, shadeCol, mixCol, cssCol, makeCanvas, fbm, vnoise } from './util.js';
+import { G, V, _tq, _sq } from './state.js';
+import { Vox } from './vox.js';
+import { SURFS, SURF, STEP, PolyIndex, buildTrack, trackQuery, trackQueryNear, trackQueryLocal, trackPoint, buildNotes } from './tracks.js';
+import { ROADS, COUNTRIES, TOD } from './countries.js';
+import { getModel, MODEL_DEFS } from './models.js';
+import { CAR_BY_ID, buildImportedCarVox } from './cars.js';
+import { IMPORTED_CARS } from './cars_data.js';
+import { bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive, SQ, SH_DX, SH_DY } from './stack.js';
 
-function strSeed(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
 
-function buildWorld(stage) {
+export const CS = 128;
+export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+export const ALIGNED = { rail: 1, wall: 1, hedge: 1, fence: 1, fence_white: 1, wall_sand: 1, vine: 1, thorn: 1, rail_wood: 1, rail_stone: 1, gate: 1 };
+export const OB_CIRCLE = 1, OB_BOX = 2, OB_KNOCK = 4, OB_ANIM = 8, OB_GONE = 16;
+
+export function strSeed(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+
+export function buildWorld(stage) {
   const c = stage.country, th = c.theme;
   const tr = buildTrack(stage.script, c.surf, c.width);
   const tod = TOD[stage.tod] || TOD.day;
@@ -43,7 +53,7 @@ function buildWorld(stage) {
 }
 
 // ----- water -----
-function riverAt(W, x, y) { // -> depth into the river (>0 inside), sets W._rv
+export function riverAt(W, x, y) { // -> depth into the river (>0 inside), sets W._rv
   let best = -1e9; W._rv = null;
   for (const rv of W.rivers) {
     const i = rv.index.nearest(x, y); if (i < 0) continue;
@@ -52,14 +62,13 @@ function riverAt(W, x, y) { // -> depth into the river (>0 inside), sets W._rv
   }
   return best;
 }
-function lakeAt(W, x, y, ad) {
+export function lakeAt(W, x, y, ad) {
   const th = W.theme; if (th.lake >= 1) return -1;
   const l = fbm(x / th.lakeScale, y / th.lakeScale, W.seed + 3, 3);
   return l - (ad < 120 ? (120 - ad) / 120 * 0.5 : 0) - th.lake;
 }
 // surface under a point for the physics
-const _sq = { i: -1, fi: 0, d: 0, ad: 1e9 };
-function surfaceAt(W, x, y, hintFi, out) {
+export function surfaceAt(W, x, y, hintFi, out) {
   const tr = W.track;
   const q = hintFi != null ? trackQueryLocal(tr, x, y, hintFi, 24, _sq) : trackQuery(tr, x, y, _sq);
   out.fi = q.fi; out.d = q.d; out.ad = q.ad; out.i = q.i;
@@ -92,7 +101,7 @@ function surfaceAt(W, x, y, hintFi, out) {
 }
 
 // ----- ground chunks -----
-function renderChunk(W, cx, cy) {
+export function renderChunk(W, cx, cy) {
   const S = CS + 2, x0 = cx * CS - 1, y0 = cy * CS - 1;
   const cv = makeCanvas(S, S), ctx = cv.getContext('2d');
   const img = ctx.createImageData(S, S), data = img.data;
@@ -281,28 +290,28 @@ function renderChunk(W, cx, cy) {
   ctx.putImageData(img, 0, 0);
   return { cv, ctx, x0, y0, cx, cy, used: 0 };
 }
-const chunkKey = (cx, cy) => (cx + 4096) * 8192 + (cy + 4096);
-function getChunk(W, cx, cy, make) {
+export const chunkKey = (cx, cy) => (cx + 4096) * 8192 + (cy + 4096);
+export function getChunk(W, cx, cy, make) {
   const k = chunkKey(cx, cy);
   let ch = W.chunks.get(k);
   if (!ch && make) { ch = renderChunk(W, cx, cy); W.chunks.set(k, ch); }
   return ch;
 }
 // paint a mark on the ground (skid marks, ruts)
-function stampGround(W, x, y, size, css) {
+export function stampGround(W, x, y, size, css) {
   const cx = Math.floor(x / CS), cy = Math.floor(y / CS);
   const ch = W.chunks.get(chunkKey(cx, cy)); if (!ch) return;
   ch.ctx.fillStyle = css;
   ch.ctx.fillRect(Math.round(x - ch.x0 - size / 2), Math.round(y - ch.y0 - size / 2), size, size);
 }
-function trimChunks(W, max) {
+export function trimChunks(W, max) {
   if (W.chunks.size <= max) return;
   const arr = [...W.chunks.entries()].sort((a, b) => a[1].used - b[1].used);
   for (let i = 0; i < arr.length - max; i++) { arr[i][1].cv.width = 0; W.chunks.delete(arr[i][0]); }
 }
 
 // ----- scenery placement -----
-function placeScenery(W) {
+export function placeScenery(W) {
   const tr = W.track, th = W.theme, rnd = mulberry32(W.seed * 7 + 13), P = { x: 0, y: 0, a: 0 }, Q = { i: -1, fi: 0, d: 0, ad: 1e9 };
   const occ = new Map();
   const occKey = (cx, cy) => cx * 100003 + cy;
