@@ -29,7 +29,7 @@ export async function loadMesh(id, version) {
   } catch { /* Private browsing or a corrupt cache. Try the source. */ }
   for (let attempt = 0; ; attempt++) {
     try {
-      const response = await fetch(url, { cache: attempt ? 'reload' : 'default', signal: AbortSignal.timeout(10000) });
+      const response = await fetch(url, { cache: attempt ? 'reload' : 'default', signal: AbortSignal.timeout?.(10000) });
       if (!response.ok) throw new Error('Missing mesh ' + id);
       const copy = cache && response.clone();
       const mesh = await unpack(response, version);
@@ -98,7 +98,7 @@ function resolve(samples, size, image, left, top, right, bottom) {
         let p = center + row * size * SS * 4 - 8;
         for (let col = -2; col <= 2; col++, p += 4) {
           if (!samples[p+3]) continue;
-          const w = (3 - Math.abs(row)) * (3 - Math.abs(col)) * samples[p+3] / 255;
+          const w = (3 - Math.abs(row)) * (3 - Math.abs(col));
           weight += w;
           r += samples[p] * w;
           g += samples[p+1] * w;
@@ -144,14 +144,13 @@ export function projectMesh(m, ang, { roll = 0, pitch = 0, spread = 1, scale = m
     projected[i+2] = across*up + z*sq*spread;
     const nx = v[i+10]*c - v[i+11]*s, ny = v[i+10]*s + v[i+11]*c, nz = v[i+12];
     const light = Math.max(0, -.35*nx - .38*ny + .86*nz);
-    const eye = ny*up + nz*sq, facing = Math.abs(eye);
+    const eye = ny*up + nz*sq;
     const horizon = Math.min(1, Math.max(0, (2*eye*nz - sq + .16)/.66));
     const sky = horizon*horizon*(3-2*horizon);
     const sun = Math.max(0, 2*eye*(-.35*nx - .38*ny + .86*nz) + .38*up - .86*sq)**32;
-    projected[i+6] = sky*(1-dark*.85);
+    projected[i+5] = sky*(1-dark*.85);
     projected[i+3] = .73 + .36*light;
     projected[i+4] = v[i+8]/255 * (22*sun + 7*sky) * (1-dark*.7);
-    projected[i+5] = .55 + .35*(1-Math.min(1,facing))**3;
     left = Math.min(left, projected[i]);
     right = Math.max(right, projected[i]);
     top = Math.min(top, projected[i+1]);
@@ -167,7 +166,7 @@ export function projectMesh(m, ang, { roll = 0, pitch = 0, spread = 1, scale = m
     const x0 = Math.ceil(ax + Math.min(0,bx,dx) - .5), x1 = ax + Math.max(0,bx,dx) - .5;
     const y0 = Math.ceil(ay + Math.min(0,by,dy) - .5), y1 = ay + Math.max(0,by,dy) - .5;
     // The high bit marks paintable faces. Zero means untextured in the
-    // low bits, otherwise they store the alpha cutoff plus one.
+    // low bits, 127 is opaque glass, and other values encode alpha cutoff + 1.
     const flags = v[a+9], mode = flags & 127;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const px = x+.5-ax, py = y+.5-ay;
@@ -189,16 +188,13 @@ export function projectMesh(m, ang, { roll = 0, pitch = 0, spread = 1, scale = m
       const light = projected[a+3]*wa + projected[b+3]*wb + projected[d+3]*wd;
       const offset = j * 4;
       const glass = mode === 127;
-      const alpha = glass ? projected[a+5]*wa + projected[b+5]*wb + projected[d+5]*wd : 1;
-      const sky = glass ? projected[a+6]*wa + projected[b+6]*wb + projected[d+6]*wd : 0;
-      const under = (1-alpha) * pixels[offset+3]/255;
+      const sky = glass ? projected[a+5]*wa + projected[b+5]*wb + projected[d+5]*wd : 0;
       for (let channel = 0; channel < 3; channel++) {
         const k = 5 + channel;
         const tint = v[a+k]*wa + v[b+k]*wb + v[d+k]*wd;
-        const shaded = gloss + sky*(.045+.05*channel)*255 + light*tint*(mode && !glass ? palette[texel+channel]/255 : 1);
-        pixels[offset+channel] = (shaded*alpha + under*pixels[offset+channel]) / (alpha+under);
+        pixels[offset+channel] = gloss + sky*(.045+.05*channel)*255 + light*tint*(mode && !glass ? palette[texel+channel]/255 : 1);
       }
-      pixels[offset+3] = 255*(alpha+under);
+      pixels[offset+3] = 255;
       if (flags >= 128 && m.paint) {
         const r = pixels[offset], g = pixels[offset+1], b = pixels[offset+2];
         const max = Math.max(r,g,b);

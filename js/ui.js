@@ -65,7 +65,7 @@ export const UI = (() => {
   async function drawCar(cv, id, paint, a) {
     const m = carModel(id, paint);
     // The turntable redraws every frame. Only queue the one-shot rally picker.
-    if (!m.asset.mesh && cv.id === 'turn' && !m.asset.failed) return;
+    if (!m.asset.mesh && cv.id === 'turn') return;
     if (!m.asset.mesh) await m.asset.ready;
     if (!cv.isConnected) return;
     const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);

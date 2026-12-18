@@ -1,5 +1,5 @@
 // A single offscreen WebGL context feeds the 2D sprite compositor. Keep the
-// original index order for coplanar faces and draw translucent glazing last.
+// original index order for coplanar faces. Glass reflects the sky but hides the cabin.
 const vertex = `#version 300 es
 layout(location=0) in vec3 pos;
 layout(location=1) in vec2 uv;
@@ -11,7 +11,7 @@ uniform vec4 view;
 uniform vec2 center;
 out vec2 texel;
 out vec3 tint;
-out vec3 shine;
+out vec2 shine;
 flat out int material;
 void main() {
   mat2 rot = mat2(pose.x, pose.y, -pose.y, pose.x);
@@ -21,14 +21,13 @@ void main() {
   gl_Position = vec4(xy.x*view.z, -yz.x*view.z, -yz.y/512., 1.);
   vec3 n = vec3(rot * normal.xy, normal.z);
   float light = max(0., dot(n, vec3(-.35, -.38, .86)));
-  float facing = abs(dot(n.yz, camera.yx));
   // Mirror the eye ray about the surface, then sample an analytic sky.
   vec3 reflected = reflect(-vec3(0.,camera.y,camera.x), normalize(n));
   float sky = smoothstep(-.16,.5,reflected.z);
   float sun = pow(max(dot(reflected,vec3(-.35,-.38,.86)),0.),32.);
   tint = color.rgb * (.73 + .36*light) / 255.;
-  shine = vec3(color.a*(22.*sun + 7.*sky)*(1.-view.w*.7)/65025.,
-               .55+.35*pow(1.-min(1.,facing),3.), sky*(1.-view.w*.85));
+  shine = vec2(color.a*(22.*sun + 7.*sky)*(1.-view.w*.7)/65025.,
+               sky*(1.-view.w*.85));
   material = int(flags);
   texel = uv/1024.;
 }`;
@@ -39,7 +38,7 @@ uniform vec4 factory;
 uniform vec3 paint;
 in vec2 texel;
 in vec3 tint;
-in vec3 shine;
+in vec2 shine;
 flat in int material;
 out vec4 pixel;
 void main() {
@@ -56,8 +55,8 @@ void main() {
       all(lessThan(abs(rgb/peak - factory.rgb), vec3(.3)))) {
     rgb = paint * (.38 + dot(rgb, vec3(.3,.59,.11)));
   }
-  if (mode == 127) rgb += shine.z * vec3(.045,.095,.145);
-  pixel = vec4(rgb, mode == 127 ? shine.y : 1.);
+  if (mode == 127) rgb += shine.y * vec3(.045,.095,.145);
+  pixel = vec4(rgb, 1.);
 }`;
 
 function createRenderer() {
@@ -81,7 +80,6 @@ function createRenderer() {
   }
   gl.useProgram(program);
   gl.enable(gl.DEPTH_TEST);
-  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const loc = key => gl.getUniformLocation(program, key);
   const pose = loc('pose'), view = loc('view'), center = loc('center');
   const factory = loc('factory'), paint = loc('paint');
@@ -122,14 +120,9 @@ function createRenderer() {
     const [r,g,b,min] = m.tint;
     gl.uniform4f(factory,r,g,b,min/255);
     gl.uniform3f(paint,m.paint ? (m.paint>>16)/255 : -1, (m.paint>>8&255)/255, (m.paint&255)/255);
-    const {indices, opaque} = mesh;
+    const {indices} = mesh;
     const type = indices.BYTES_PER_ELEMENT === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-    gl.drawElements(gl.TRIANGLES,opaque,type,0);
-    if (opaque < indices.length) {
-      gl.enable(gl.BLEND);
-      gl.drawElements(gl.TRIANGLES,indices.length-opaque,type,opaque*indices.BYTES_PER_ELEMENT);
-      gl.disable(gl.BLEND);
-    }
+    gl.drawElements(gl.TRIANGLES, indices.length, type, 0);
     return canvas;
   };
 }

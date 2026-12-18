@@ -132,7 +132,7 @@ def pack_mesh(mesh, shadow):
         rgb[kind == k] = value
     n = normal / np.maximum(1e-8, np.linalg.norm(normal, axis=2, keepdims=True))
     # Preserve normals, coat and unlit color for view-dependent shading.
-    # Store opaque triangles first so glazing can blend against the interior.
+    # Keep the CAR3 glass range last for stable depth ties with the trim.
     glass = kind == MAT_GLASS
     order = np.argsort(glass, kind='stable')
     textured = (kind == MAT_LIVERY) | (kind == MAT_REFLECTOR)

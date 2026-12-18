@@ -123,16 +123,51 @@ export const ATTRACT_CAR = 'ford_gt';
 const models = new Map();
 const worldScale = 7.5 / CAR_DENSITY;
 
+// Keep stage and preview consumers waiting for the full mesh. Share one
+// retry prompt if an outage affects several parked cars at the same time.
+let retry;
+function waitForRetry() {
+  if (retry) return retry;
+  retry = new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dlg panel';
+    dialog.setAttribute('aria-labelledby', 'mesh-error');
+    dialog.innerHTML = '<h2 id="mesh-error">Car unavailable</h2>' +
+      '<p>Check your connection and try loading the car again.</p>' +
+      '<button class="btn go">Retry</button>';
+    const resume = () => dialog.close();
+    dialog.querySelector('button').onclick = resume;
+    window.addEventListener('online', resume);
+    dialog.onclose = () => {
+      window.removeEventListener('online', resume);
+      dialog.remove();
+      retry = null;
+      resolve();
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  return retry;
+}
+
+async function prepareMesh(id, asset) {
+  while (!asset.mesh) {
+    try {
+      asset.mesh = await loadMesh(id, asset.version);
+    } catch (error) {
+      console.warn('Unable to load ' + id, error);
+      await waitForRetry();
+    }
+  }
+}
+
 export function carModel(id, paintIdx = 0) {
   const paints = CAR_BY_ID[id].paints;
   if (!paints[paintIdx]) paintIdx = 0;
   const key = id + ':' + paintIdx;
   const asset = IMPORTED_CARS[id];
   if (typeof window !== 'undefined' && !asset.ready) {
-    asset.ready = loadMesh(id, asset.version).then(mesh => { asset.mesh = mesh; }).catch(error => {
-      asset.failed = true;
-      console.warn('Unable to load ' + id, error);
-    });
+    asset.ready = prepareMesh(id, asset);
   }
   if (models.has(key)) return models.get(key);
   const { sx, sy, sz } = asset;

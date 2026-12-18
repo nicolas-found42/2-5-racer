@@ -1,18 +1,27 @@
 #!/usr/bin/env node
-// Run with playwright-core and Chrome installed, against a local dev server.
-// node tests/race-performance.cjs http://127.0.0.1:8940 4 1 1200 fi1 se3 jp3
+// Run with playwright-core and Chrome installed.
+// node tests/race-performance.cjs 4 1 1200 fi1 se3 jp3
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
-const [url, slowdown = '4', copies = '1', frames = '1200', ...stages] = process.argv.slice(2);
-assert.ok(url && +frames > 100 && +copies >= 1 && +slowdown >= 1);
+const { asset, silence, url } = require('./browser-fixture.cjs');
+const [slowdown = '4', copies = '1', frames = '1200', ...stages] = process.argv.slice(2);
+assert.ok(+frames > 100 && +copies >= 1 && +slowdown >= 1);
 
 async function setup(browser) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   page.on('pageerror', error => { console.error(error); process.exitCode = 1; });
   const session = await page.context().newCDPSession(page);
+  await page.addInitScript(silence);
+  await page.context().route('https://racer.test/**', async route => {
+    const response = await asset(route.request().url()).catch(() => ({ status: 404 }));
+    await route.fulfill(response);
+  });
   await page.goto(new URL('#test', url).href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__dbg?.G.state === 'attract');
-  await page.evaluate(() => { __dbg.G.film = true; });
+  await page.evaluate(() => {
+    if (window.AudioContext || window.webkitAudioContext || window.speechSynthesis) throw Error('Audio enabled');
+    __dbg.G.film = true;
+  });
   return { page, session };
 }
 
