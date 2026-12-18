@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Batch import cars from carmodels repo into 2-5-racer.
+
+Reads a manifest of cars to import, converts each GLB to voxel data,
+and generates js/cars_imported.js plus car spec entries.
+
+Usage:
+    python3 tools/import_cars.py
+
+Manifest format (tools/import-manifest.json):
+{
+  "cars": [
+    {
+      "game": "ford-racing-2",
+      "code": "FOCUS_WRC",
+      "id": "focus_wrc",
+      "name": "Focus WRC",
+      "tag": "World Rally Championship winner.",
+      "L": 28, "W": 14, "H": 12,
+      "price": 18000,
+      "power": 1.02, "top": 0.98, "grip": 1.05, "steer": 1.08, "loose": 1.10,
+      "drive": "awd"
+    }
+  ]
+}
+"""
+
+import json
+import sys
+from pathlib import Path
+
+# Add tools dir to path for glb_to_voxel import
+sys.path.insert(0, str(Path(__file__).parent))
+from glb_to_voxel import convert_glb_to_voxel, read_glb, extract_geometry, transform_coordinates, compute_bounds
+
+CARMODELS_ROOT = Path('/Users/nicolas/Documents/github/carmodels')
+RACER_ROOT = Path(__file__).parent.parent
+
+
+def get_car_metadata(code, game):
+    """Look up car metadata from carmodels catalog."""
+    catalog_path = CARMODELS_ROOT / 'dealership/dealership/catalog.json'
+    if not catalog_path.exists():
+        return None
+    catalog = json.loads(catalog_path.read_text())
+    for entry in catalog:
+        if entry.get('code') == code and entry.get('game') == game:
+            return entry
+    return None
+
+
+def map_physics_stats(meta):
+    """Map catalog metadata to game physics stats."""
+    if not meta:
+        return {'power': 1.0, 'top': 1.0, 'grip': 1.0, 'steer': 1.0, 'loose': 1.0, 'drive': 'rwd'}
+    
+    bhp = meta.get('bhp', 200)
+    kg = meta.get('kg', 1200)
+    top_speed = float(meta.get('topSpeed', '200'))
+    agility = meta.get('agility', 0.5)
+    speed_rating = meta.get('speed', 0.5)
+    weight_rating = meta.get('weight', 0.5)
+    body_style = meta.get('bodyStyle', 'sedan')
+    
+    # Power-to-weight ratio
+    pwr = bhp / kg if kg > 0 else 0.15
+    power = 0.8 + 0.5 * min(1, max(0, (pwr - 0.03) / (0.35 - 0.03)))
+    
+    # Top speed
+    top = 0.8 + 0.5 * min(1, max(0, (top_speed - 100) / (350 - 100)))
+    
+    # Steering (agility is already 0-1)
+    steer = 0.9 + 0.25 * agility
+    
+    # Grip (inverse of speed rating)
+    grip = 1.15 - 0.3 * speed_rating
+    
+    # Loose ground (inverse of weight rating)
+    loose = 1.2 - 0.4 * weight_rating
+    
+    # Drivetrain from body style
+    drive_map = {
+        'hatch': 'fwd', 'wagon': 'fwd', 'sedan': 'fwd',
+        'coupe': 'rwd', 'convertible': 'rwd',
+        'suv': 'awd', 'truck': 'awd', 'van': 'awd',
+    }
+    drive = drive_map.get(body_style.lower(), 'rwd')
+    
+    return {
+        'power': round(power, 2),
+        'top': round(top, 2),
+        'grip': round(grip, 2),
+        'steer': round(steer, 2),
+        'loose': round(loose, 2),
+        'drive': drive,
+    }
+
+
+def map_price(meta):
+    """Map catalog group to price tier."""
+    if not meta:
+        return 8000
+    group = meta.get('group', 'SPORT').upper()
+    price_map = {
+        'CLASSIC': 3000,
+        'SPORT': 8000,
+        'SUPER': 15000,
+        'HYPER': 26000,
+        'RALLY': 12000,
+        'TRUCK': 10000,
+    }
+    return price_map.get(group, 8000)
+
+
+def convert_car(car_spec):
+    """Convert a single car and return its JS data + spec."""
+    game = car_spec['game']
+    code = car_spec['code']
+    car_id = car_spec['id']
+    
+    glb_path = CARMODELS_ROOT / f'dealership/public/{game}/{code}.glb'
+    if not glb_path.exists():
+        # Try simulation subdirectory for Gran Turismo
+        glb_path = CARMODELS_ROOT / f'dealership/public/{game}/simulation/{code}.glb'
+    if not glb_path.exists():
+        print(f'  Skipping {code}: GLB not found at {glb_path}')
+        return None
+    
+    L = car_spec.get('L', 26)
+    W = car_spec.get('W', 13)
+    H = car_spec.get('H', 12)
+    
+    print(f'  Converting {code} ({game})...')
+    
+    # Run conversion
+    data = glb_path.read_bytes()
+    doc, binary = read_glb(data)
+    triangles = extract_geometry(doc, binary)
+    triangles = transform_coordinates(triangles)
+    bounds = compute_bounds(triangles)
+    
+    # Import the full conversion
+    from glb_to_voxel import (
+        scale_to_grid, VoxelGrid, rasterize_triangles, 
+        sample_colors, classify_voxels
+    )
+    
+    triangles = scale_to_grid(triangles, bounds, L, W, H)
+    grid = VoxelGrid(L, W, H)
+    rasterize_triangles(triangles, grid, precision=0.1)
+    palette, color_map = sample_colors(triangles, grid)
+    classify_voxels(grid, color_map, palette)
+    rle_data = grid.to_rle()
+    
+    solid_count = sum(1 for f in grid.flags if f > 0)
+    print(f'    {solid_count} voxels, {len(palette)} colors, {len(rle_data)//3} RLE runs')
+    
+    # Generate paint schemes (5 variants by hue-shifting body colors)
+    # For now, use identity remap for all paints (full implementation would hue-shift)
+    paints = [
+        {'name': 'Factory', 'remap': {}},
+        {'name': 'Rally', 'remap': {}},
+        {'name': 'Midnight', 'remap': {}},
+        {'name': 'Sunset', 'remap': {}},
+        {'name': 'Mint', 'remap': {}},
+    ]
+    
+    # Get metadata for physics stats
+    meta = get_car_metadata(code, game)
+    stats = map_physics_stats(meta)
+    price = car_spec.get('price') or map_price(meta)
+    name = car_spec.get('name') or (meta.get('name') if meta else code)
+    tag = car_spec.get('tag') or (meta.get('bodyStyle', 'Race car') if meta else 'Imported race car')
+    
+    car_data = {
+        'sx': L, 'sy': W, 'sz': H,
+        'palette': palette,
+        'data': rle_data,
+        'paints': paints,
+    }
+    
+    car_spec_out = {
+        'id': car_id,
+        'name': name,
+        'tag': tag,
+        'price': price,
+        'source': game,
+        'code': code,
+        **stats,
+        'voxelData': car_id,
+        'paints': [p['name'] for p in paints],
+    }
+    
+    return car_data, car_spec_out
+
+
+def generate_js_output(all_car_data, all_specs):
+    """Generate the complete js/cars_imported.js file."""
+    lines = [
+        "'use strict';",
+        "// Generated by tools/import_cars.py — do not edit manually.",
+        "// Source: carmodels repository (GLB models from racing games)",
+        "",
+        "const IMPORTED_CARS = {};",
+        "",
+    ]
+    
+    for car_id, data in all_car_data.items():
+        palette_str = ', '.join(f'0x{r:02x}{g:02x}{b:02x}' for r, g, b in data['palette'])
+        data_str = ', '.join(str(v) for v in data['data'])
+        lines.append(f"IMPORTED_CARS['{car_id}'] = {{")
+        lines.append(f"  sx: {data['sx']}, sy: {data['sy']}, sz: {data['sz']},")
+        lines.append(f"  palette: [{palette_str}],")
+        lines.append(f"  data: [{data_str}],")
+        lines.append("};")
+        lines.append("")
+    
+    output = '\n'.join(lines)
+    output_path = RACER_ROOT / 'js/cars_imported.js'
+    output_path.write_text(output)
+    print(f'\nWrote {output_path} ({len(output)} bytes, {len(all_car_data)} cars)')
+    
+    # Also generate spec entries for 11_cars.js
+    spec_lines = [
+        "",
+        "// ---------- imported cars (generated by tools/import_cars.py) ----------",
+        "const IMPORTED_CAR_SPECS = [",
+    ]
+    for spec in all_specs:
+        paints_js = ', '.join(f"{{ name: '{p}' }}" for p in spec['paints'])
+        spec_lines.append(f"  {{ id: '{spec['id']}', name: '{spec['name']}', tag: '{spec['tag']}',")
+        spec_lines.append(f"    price: {spec['price']}, source: '{spec['source']}', code: '{spec['code']}',")
+        spec_lines.append(f"    power: {spec['power']}, top: {spec['top']}, grip: {spec['grip']}, steer: {spec['steer']}, loose: {spec['loose']}, drive: '{spec['drive']}',")
+        spec_lines.append(f"    voxelData: '{spec['voxelData']}', paints: [{paints_js}] }},")
+    spec_lines.append("];")
+    spec_lines.append("")
+    
+    spec_output = '\n'.join(spec_lines)
+    spec_path = RACER_ROOT / 'tools/imported_specs.js.txt'
+    spec_path.write_text(spec_output)
+    print(f'Wrote {spec_path} (spec entries to paste into js/11_cars.js)')
+
+
+def main():
+    manifest_path = RACER_ROOT / 'tools/import-manifest.json'
+    if not manifest_path.exists():
+        print(f'Manifest not found: {manifest_path}')
+        print('Creating default manifest...')
+        default_manifest = {
+            "cars": [
+                {"game": "ford-racing-2", "code": "FOCUS_WRC", "id": "focus_wrc", "name": "Focus WRC", "L": 28, "W": 14, "H": 12},
+                {"game": "ford-racing-2", "code": "COBRA", "id": "cobra", "name": "Cobra", "L": 28, "W": 14, "H": 11},
+                {"game": "ford-racing-2", "code": "FORD_GT", "id": "ford_gt", "name": "Ford GT", "L": 29, "W": 14, "H": 11},
+                {"game": "ford-racing-2", "code": "GRAN_TORINO", "id": "gran_torino", "name": "Gran Torino", "L": 30, "W": 14, "H": 12},
+                {"game": "gran-turismo", "code": "_a-a7r", "id": "alpha_a7r", "name": "Alpha A7R", "L": 26, "W": 13, "H": 11},
+            ]
+        }
+        manifest_path.write_text(json.dumps(default_manifest, indent=2))
+        print(f'Created {manifest_path}')
+    
+    manifest = json.loads(manifest_path.read_text())
+    print(f'Importing {len(manifest["cars"])} cars...')
+    
+    all_car_data = {}
+    all_specs = []
+    
+    for car_spec in manifest['cars']:
+        result = convert_car(car_spec)
+        if result:
+            car_data, spec = result
+            all_car_data[car_spec['id']] = car_data
+            all_specs.append(spec)
+    
+    if all_car_data:
+        generate_js_output(all_car_data, all_specs)
+        print(f'\nSuccessfully imported {len(all_car_data)} cars.')
+        print('Next steps:')
+        print('  1. Paste spec entries from tools/imported_specs.js.txt into js/11_cars.js')
+        print('  2. Add buildImportedCarVox() and update carModel() in js/11_cars.js')
+        print('  3. Add <script src="js/cars_imported.js"></script> to index.html')
+    else:
+        print('\nNo cars were imported.')
+
+
+if __name__ == '__main__':
+    main()
