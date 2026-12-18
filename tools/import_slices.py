@@ -20,11 +20,8 @@ from collections import Counter
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from glb_to_voxel import (
-    read_glb, extract_geometry, transform_coordinates, compute_bounds,
-    scale_to_grid, classify_voxels, identify_body_accent_colors,
-    VOXELS_PER_METER,
-)
+from glb_geometry import read_glb, extract_geometry, transform_coordinates, compute_bounds, scale_to_grid, VOXELS_PER_METER
+from voxel_colors import classify_voxels, identify_body_accent_colors
 from glb_to_slices import slice_mesh_to_grid
 from fr3d_parser import (
     read_fr3d_car, fr3d_to_triangles, transform_fr3d_coordinates,

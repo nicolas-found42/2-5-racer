@@ -431,7 +431,7 @@ def main():
         if fmt == 'fr3d':
             triangles = load_fr3d_triangles(path)
         else:
-            from glb_to_voxel import read_glb, extract_geometry, transform_coordinates
+            from glb_geometry import read_glb, extract_geometry, transform_coordinates
             data = Path(path).read_bytes()
             doc, binary = read_glb(data)
             triangles = extract_geometry(doc, binary)

@@ -37,22 +37,10 @@ from collections import deque
 from pathlib import Path
 
 # Reuse GLB parsing, geometry extraction, and utility functions
-from glb_to_voxel import (
-    read_glb,
-    read_accessor,
-    extract_geometry,
-    transform_coordinates,
-    compute_bounds,
-    scale_to_grid,
-    decode_png,
-    sample_texture,
-    median_cut,
-    nearest_color,
-    VoxelGrid,
-    classify_voxels,
-    identify_body_accent_colors,
-    VOXELS_PER_METER,
-)
+from glb_geometry import read_glb, read_accessor, extract_geometry, transform_coordinates, compute_bounds, scale_to_grid, VOXELS_PER_METER
+from voxel_colors import median_cut, nearest_color, classify_voxels, identify_body_accent_colors
+from voxel_grid import VoxelGrid
+from voxel_texture import decode_png, sample_texture
 
 
 # =============================================================================

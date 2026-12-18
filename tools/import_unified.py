@@ -19,15 +19,10 @@ from collections import Counter
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from glb_to_voxel import (
-    read_glb, extract_geometry, transform_coordinates, compute_bounds,
-    scale_to_grid, VoxelGrid, rasterize_triangles, sample_colors,
-    classify_voxels, fill_interior, flood_fill_cavities, fill_surface_holes,
-    remove_thin_protrusions, mode_filter_colors, remove_isolated_dark_voxels,
-    smooth_surface_colors,
-    identify_body_accent_colors,
-    VOXELS_PER_METER,
-)
+from glb_geometry import read_glb, extract_geometry, transform_coordinates, compute_bounds, scale_to_grid, VOXELS_PER_METER
+from voxel_cleanup import fill_interior, flood_fill_cavities, fill_surface_holes, remove_thin_protrusions, mode_filter_colors, remove_isolated_dark_voxels, smooth_surface_colors
+from voxel_colors import sample_colors, classify_voxels, identify_body_accent_colors
+from voxel_grid import VoxelGrid, rasterize_triangles
 from fr3d_parser import (
     read_fr3d_car, fr3d_to_triangles, transform_fr3d_coordinates,
     classify_fr3d_materials, MAT_PAINT, MAT_GLASS, MAT_TIRE, MAT_TRIM,
