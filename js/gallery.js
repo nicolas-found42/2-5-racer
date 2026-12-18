@@ -1,22 +1,35 @@
 
-// model gallery for checking art: open with #gallery
+// model gallery for checking art: open with #gallery or #gallery:car:2
 import { makeCanvas } from './util.js';
 import { CARS, carModel } from './cars.js';
 import { MODEL_DEFS, getModel } from './models.js';
 import { bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive, carPreview } from './stack.js';
 
+const CARS_PER_PAGE = 24;
 
 export async function runGallery() {
+  const parts = location.hash.slice(1).split(':').slice(1);
+  const last = parts.at(-1);
+  const hasPage = last && /^\d+$/.test(last);
+  const page = Math.max(1, hasPage ? parseInt(last, 10) : 1);
+  const q = (hasPage ? parts.slice(0, -1) : parts).join(':');
   const names = Object.keys(MODEL_DEFS);
-  const q = (location.hash.split(':')[1] || '');
   const list = names.filter(n => !q || q.split(',').some(p => n.startsWith(p)));
   const cv = document.getElementById('game');
   const Z = 3, cell = 76, cols = 12;
   const items = [];
-  if (!q || q.includes('car')) CARS.forEach(c => c.paints.forEach((p, pi) => items.push({ car: carModel(c.id, pi), name: c.name, paint: p.name })));
+  const showCars = !q || q.includes('car');
+  const totalPages = Math.max(1, Math.ceil(CARS.length / CARS_PER_PAGE));
+  const clampedPage = Math.min(page, totalPages);
+  if (showCars) {
+    const start = (clampedPage - 1) * CARS_PER_PAGE;
+    CARS.slice(start, start + CARS_PER_PAGE).forEach(c =>
+      c.paints.forEach((p, pi) => items.push({ car: carModel(c.id, pi), name: c.name, paint: p.name }))
+    );
+  }
   list.forEach(name => items.push({ m: getModel(name, location.hash.includes('night')), name }));
   await Promise.all(items.map(({ car, m }) => (car || m).asset?.ready));
-  const rows = Math.ceil(items.length / cols);
+  const rows = Math.max(1, Math.ceil(items.length / cols));
   const off = makeCanvas(cols * cell, rows * (cell + 8) * 2);
   const ctx = off.getContext('2d'); ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#5a9a48'; ctx.fillRect(0, 0, off.width, off.height);
@@ -55,6 +68,23 @@ export async function runGallery() {
     c2.fillText(name, x, y + h - 2, w - 8);
     c2.fillText(paint, x, y + h + 16);
   });
+  const ui = document.getElementById('ui');
+  if (ui && showCars && totalPages > 1) {
+    const start = (clampedPage - 1) * CARS_PER_PAGE + 1;
+    const end = Math.min(CARS.length, clampedPage * CARS_PER_PAGE);
+    const go = p => {
+      window.__ready = false;
+      location.hash = '#gallery' + (q ? ':' + q : '') + ':' + p;
+      runGallery();
+    };
+    ui.innerHTML = `<div style="position:fixed;right:12px;bottom:12px;z-index:9;pointer-events:auto;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:4px;background:rgba(17,19,26,.9);border:1px solid rgba(255,255,255,.2);font:600 14px var(--body)">
+      <button id="gal-prev" class="btn sm" ${clampedPage <= 1 ? 'disabled' : ''}>Prev</button>
+      <span>Page ${clampedPage} / ${totalPages} (${start}–${end} of ${CARS.length})</span>
+      <button id="gal-next" class="btn sm" ${clampedPage >= totalPages ? 'disabled' : ''}>Next</button>
+    </div>`;
+    document.getElementById('gal-prev').onclick = () => go(clampedPage - 1);
+    document.getElementById('gal-next').onclick = () => go(clampedPage + 1);
+  }
   window.__ready = true;
 }
 
