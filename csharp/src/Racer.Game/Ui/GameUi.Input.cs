@@ -135,7 +135,8 @@ public sealed partial class GameUi
     {
         Touch();
         if (!_searchFocus || _dealerQuery.Length == 0) return;
-        _dealerQuery = _dealerQuery[..^1];
+        int cut = _dealerQuery.Length >= 2 && char.IsLowSurrogate(_dealerQuery[^1]) && char.IsHighSurrogate(_dealerQuery[^2]) ? 2 : 1;
+        _dealerQuery = _dealerQuery[..^cut]; // never leave half of a surrogate pair
         ReselectAfterSearch();
     }
 

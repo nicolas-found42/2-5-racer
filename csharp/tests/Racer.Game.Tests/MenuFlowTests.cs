@@ -117,6 +117,21 @@ public class MenuFlowTests
     }
 
     [Fact]
+    public void DealerSearchBackspaceRemovesWholeEmoji()
+    {
+        using var g = new Scripted();
+        g.StartRoam();
+        g.App.Ui.Enter(Street.Shops[1]); g.Frames(2);
+        g.App.Ui.TypeSearch("a\U0001F600");
+        Assert.True(g.App.Ui.ClickAction("search"));
+        g.App.Ui.Backspace();
+        g.Frames(2); // drawing a lone surrogate used to throw
+        g.App.Ui.Backspace();
+        g.Frames(2);
+        Assert.True(g.App.Ui.ClickAction("search"));
+    }
+
+    [Fact]
     public void FinishingARacePaysAndUnlocksTheNext()
     {
         using var g = new Scripted();

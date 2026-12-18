@@ -138,6 +138,19 @@ public class SynthTests
     }
 
     [Fact]
+    public void Silence_BeatsAnEngineUpdateStillWaitingForTheAudioThread()
+    {
+        var s = Fresh();
+        var car = new CarAudio(0.7, 0, 1, 90, 200, "awd");
+        var on = Helpers.Render(s, 1.0, _ => s.Update(car, GameMode.Race, 1, 1 / 60.0));
+        s.Update(car, GameMode.Race, 1, 1 / 60.0); // queued, not yet rendered
+        s.Silence();                                // pause arrives before the next audio callback
+        var off = Helpers.Render(s, 1.5);
+        Assert.True(Helpers.Peak(on, 0.7, 1.0) > 0.02f);
+        Assert.True(Helpers.Peak(off, 1.0, 1.5) < 1e-3f);
+    }
+
+    [Fact]
     public void Music_PlaysWhenWantedAndStopsWhenDisabled()
     {
         var s = Fresh();

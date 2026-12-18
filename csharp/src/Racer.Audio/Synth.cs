@@ -59,7 +59,12 @@ public sealed class Synth
     public void SetVolume(double v) => Enqueue(Kind.Volume, Sfx.Click, v);
     public void SetMusicEnabled(bool on) => Enqueue(Kind.MusicEnabled, Sfx.Click, on ? 1 : 0);
     public void Music(bool wanted) => Enqueue(Kind.Music, Sfx.Click, wanted ? 1 : 0);
-    public void Silence() => Enqueue(Kind.Silence, Sfx.Click, 0);
+    /// <summary>Fades the engine bed out. Also drops any engine update still waiting for the audio thread, so an older update cannot undo it.</summary>
+    public void Silence()
+    {
+        lock (_lock) _hasPending = false;
+        Enqueue(Kind.Silence, Sfx.Click, 0);
+    }
 
     public void Click() => Play(Sfx.Click, 0);
     public void Back() => Play(Sfx.Back, 0);
