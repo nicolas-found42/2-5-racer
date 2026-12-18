@@ -85,31 +85,46 @@ function drawBakedShadow(ctx, m, sx, sy, ang) {
 }
 
 // live stack with outline, for things that turn smoothly
-const _scr = makeCanvas(96, 96), _scrx = _scr.getContext('2d');
-const _sil = makeCanvas(96, 96), _silx = _sil.getContext('2d');
+// Canvas size is computed per-model from strip dimensions + slice count.
+// Larger models (2x resolution imports) get proportionally larger canvases.
+const _stackCanvases = {};
+function getStackCanvas(m) {
+  const key = m.sw + 'x' + m.sh + 'x' + m.n;
+  if (_stackCanvases[key]) return _stackCanvases[key];
+  // Half-diagonal of a slice + stack height + shadow offset + outline margin
+  const halfDiag = Math.ceil(Math.hypot(m.sw, m.sh) / 2);
+  const cw = Math.max(96, halfDiag * 2 + Math.ceil(m.n * SH_DX) + 8);
+  const ch = Math.max(96, halfDiag * 2 + m.n + Math.ceil(m.n * SH_DY) + 8);
+  const cx = Math.ceil(cw / 2), cy = Math.ceil(ch * 0.62);
+  const scr = makeCanvas(cw, ch), scrx = scr.getContext('2d');
+  const sil = makeCanvas(cw, ch), silx = sil.getContext('2d');
+  _stackCanvases[key] = { scr, scrx, sil, silx, cw, ch, cx, cy };
+  return _stackCanvases[key];
+}
 function drawStackLive(ctx, m, sx, sy, ang, o) {
   o = o || {};
   const { sw, sh, n, strip } = m;
+  const { scr: _scr, scrx: _scrx, sil: _sil, silx: _silx, cw, ch, cx, cy } = getStackCanvas(m);
   const c = Math.cos(ang), s = Math.sin(ang);
   const roll = o.roll || 0, pitch = o.pitch || 0, sc = o.scale || 1;
-  _scrx.setTransform(1, 0, 0, 1, 0, 0); _scrx.clearRect(0, 0, 96, 96); _scrx.imageSmoothingEnabled = false;
+  _scrx.setTransform(1, 0, 0, 1, 0, 0); _scrx.clearRect(0, 0, cw, ch); _scrx.imageSmoothingEnabled = false;
   for (let k = 0; k < n; k++) {
     // roll shifts upper slices across the car, pitch along it
     const lx = pitch * k, ly = roll * k;
     const ox = lx * c - ly * s, oy = (lx * s + ly * c) * SQ;
-    _scrx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, 48 + ox, 64 - k * (o.spread || 1) + oy);
+    _scrx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, cx + ox, cy - k * (o.spread || 1) + oy);
     _scrx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
   }
-  const X = Math.round(sx) - 48, Y = Math.round(sy) - 64;
+  const X = Math.round(sx) - cx, Y = Math.round(sy) - cy;
   if (o.silhouette) {
     _silx.globalCompositeOperation = 'copy'; _silx.drawImage(_scr, 0, 0);
-    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = o.silhouette; _silx.fillRect(0, 0, 96, 96);
+    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = o.silhouette; _silx.fillRect(0, 0, cw, ch);
     ctx.drawImage(_sil, X, Y);
     return;
   }
   if (o.outline !== false) {
     _silx.globalCompositeOperation = 'copy'; _silx.drawImage(_scr, 0, 0);
-    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = OUTLINE_CSS; _silx.fillRect(0, 0, 96, 96);
+    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = OUTLINE_CSS; _silx.fillRect(0, 0, cw, ch);
     ctx.drawImage(_sil, X - 1, Y); ctx.drawImage(_sil, X + 1, Y); ctx.drawImage(_sil, X, Y - 1); ctx.drawImage(_sil, X, Y + 1);
   }
   ctx.drawImage(_scr, X, Y);

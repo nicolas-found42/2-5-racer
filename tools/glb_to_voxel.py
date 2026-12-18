@@ -648,10 +648,15 @@ def compute_bounds(triangles):
     return (min_x, max_x, min_y, max_y, min_z, max_z)
 
 
-def scale_to_grid(triangles, bounds, target_sx, target_sy, target_sz):
-    """Scale and center triangles to fit target voxel grid.
+VOXELS_PER_METER = 12  # 2x the original cars' ~6 v/m resolution
 
-    Preserves aspect ratio, letterboxes on the largest dimension.
+
+def scale_to_grid(triangles, bounds, voxels_per_meter=VOXELS_PER_METER):
+    """Scale triangles at a fixed voxels-per-meter ratio for true 1:1 proportions.
+
+    All cars share the same scale, so a truck is genuinely larger than a sports car.
+    Grid dimensions are computed from the model's real-world bounding box.
+    Returns (triangles, grid_sx, grid_sy, grid_sz).
     """
     min_x, max_x, min_y, max_y, min_z, max_z = bounds
     size_x = max_x - min_x
@@ -659,25 +664,23 @@ def scale_to_grid(triangles, bounds, target_sx, target_sy, target_sz):
     size_z = max_z - min_z
     center_x = (min_x + max_x) / 2
     center_y = (min_y + max_y) / 2
-    center_z = (min_z + max_z) / 2
+    min_z_val = min_z  # ground level
 
-    # Find scale factor (preserve aspect ratio, fit in largest dimension)
-    scale_x = target_sx / size_x if size_x > 0 else 1
-    scale_y = target_sy / size_y if size_y > 0 else 1
-    scale_z = target_sz / size_z if size_z > 0 else 1
-    # Use the minimum scale to ensure everything fits
-    scale = min(scale_x, scale_y, scale_z)
+    # Grid dimensions from real-world size × scale (with 2-voxel margin)
+    grid_sx = max(1, int(math.ceil(size_x * voxels_per_meter)) + 2)
+    grid_sy = max(1, int(math.ceil(size_y * voxels_per_meter)) + 2)
+    grid_sz = max(1, int(math.ceil(size_z * voxels_per_meter)) + 2)
 
     for tri in triangles:
         new_verts = []
         for (x, y, z) in tri["verts"]:
-            # Center then scale
-            nx = (x - center_x) * scale + target_sx / 2
-            ny = (y - center_y) * scale + target_sy / 2
-            nz = (z - center_z) * scale + target_sz / 2
+            # Center X/Y, put ground at z=1 (one voxel above grid floor)
+            nx = (x - center_x) * voxels_per_meter + grid_sx / 2
+            ny = (y - center_y) * voxels_per_meter + grid_sy / 2
+            nz = (z - min_z_val) * voxels_per_meter + 1
             new_verts.append((nx, ny, nz))
         tri["verts"] = new_verts
-    return triangles
+    return triangles, grid_sx, grid_sy, grid_sz
 
 
 def rasterize_triangles(triangles, grid, precision=0.1):
@@ -828,7 +831,7 @@ def classify_voxels(grid, color_map, palette):
             grid.flags[idx] = 1  # solid (tires are solid)
 
 
-def convert_glb_to_voxel(input_path, output_path, target_sx=26, target_sy=13, target_sz=12):
+def convert_glb_to_voxel(input_path, output_path, voxels_per_meter=VOXELS_PER_METER):
     """Main conversion pipeline."""
     print(f"Reading {input_path}...")
     data = Path(input_path).read_bytes()
@@ -846,8 +849,9 @@ def convert_glb_to_voxel(input_path, output_path, target_sx=26, target_sy=13, ta
     bounds = compute_bounds(triangles)
     print(f"  Bounds: X[{bounds[0]:.3f}, {bounds[1]:.3f}] Y[{bounds[2]:.3f}, {bounds[3]:.3f}] Z[{bounds[4]:.3f}, {bounds[5]:.3f}]")
 
-    print(f"Scaling to {target_sx}x{target_sy}x{target_sz} voxel grid...")
-    triangles = scale_to_grid(triangles, bounds, target_sx, target_sy, target_sz)
+    print(f"Scaling at {voxels_per_meter} voxels/meter (1:1 proportions)...")
+    triangles, target_sx, target_sy, target_sz = scale_to_grid(triangles, bounds, voxels_per_meter)
+    print(f"  Grid: {target_sx}x{target_sy}x{target_sz}")
 
     print("Rasterizing triangles (SAT test)...")
     grid = VoxelGrid(target_sx, target_sy, target_sz)
@@ -897,22 +901,16 @@ def convert_glb_to_voxel(input_path, output_path, target_sx=26, target_sy=13, ta
 
 def main():
     if len(sys.argv) < 3:
-        print("Usage: python3 tools/glb_to_voxel.py <input.glb> <output.js> [--Lx] [--Wy] [--Hz]")
-        print("  --Lx: target length in voxels (default 26)")
-        print("  --Wy: target width in voxels (default 13)")
-        print("  --Hz: target height in voxels (default 12)")
+        print("Usage: python3 tools/glb_to_voxel.py <input.glb> <output.js> [--scale=N]")
+        print(f"  --scale=N: voxels per meter (default {VOXELS_PER_METER})")
         sys.exit(1)
     input_path = sys.argv[1]
     output_path = sys.argv[2]
-    sx, sy, sz = 26, 13, 12
+    vpm = VOXELS_PER_METER
     for arg in sys.argv[3:]:
-        if arg.startswith('--L'):
-            sx = int(arg[3:])
-        elif arg.startswith('--W'):
-            sy = int(arg[3:])
-        elif arg.startswith('--H'):
-            sz = int(arg[3:])
-    convert_glb_to_voxel(input_path, output_path, sx, sy, sz)
+        if arg.startswith('--scale='):
+            vpm = float(arg[8:])
+    convert_glb_to_voxel(input_path, output_path, vpm)
 
 
 if __name__ == '__main__':

@@ -189,10 +189,6 @@ def convert_car(car_spec):
         print(f'  Skipping {code}: GLB not found for {game}')
         return None
     
-    L = car_spec.get('L', 26)
-    W = car_spec.get('W', 13)
-    H = car_spec.get('H', 12)
-    
     print(f'  Converting {code} ({game})...')
     
     # Run conversion
@@ -205,10 +201,10 @@ def convert_car(car_spec):
     # Import the full conversion
     from glb_to_voxel import (
         scale_to_grid, VoxelGrid, rasterize_triangles, 
-        sample_colors, classify_voxels
+        sample_colors, classify_voxels, VOXELS_PER_METER
     )
     
-    triangles = scale_to_grid(triangles, bounds, L, W, H)
+    triangles, L, W, H = scale_to_grid(triangles, bounds, VOXELS_PER_METER)
     grid = VoxelGrid(L, W, H)
     rasterize_triangles(triangles, grid, precision=0.1)
     palette, color_map = sample_colors(triangles, grid)
@@ -216,7 +212,7 @@ def convert_car(car_spec):
     rle_data = grid.to_rle()
     
     solid_count = sum(1 for f in grid.flags if f > 0)
-    print(f'    {solid_count} voxels, {len(palette)} colors, {len(rle_data)//3} RLE runs')
+    print(f'    {L}x{W}x{H} grid, {solid_count} voxels, {len(palette)} colors, {len(rle_data)//3} RLE runs')
     
     # Generate paint schemes with body/acc colors for the garage UI.
     # Extract dominant colors from the palette: most saturated = body, contrasting = accent.
