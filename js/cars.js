@@ -6,7 +6,7 @@ function paints(id) {
   const factory = IMPORTED_CARS[id].factory;
   return [
     { name: 'Factory', body: factory, acc: 0x222836 },
-    { name: 'Rally', body: 0xe44626, acc: 0xf0ede4 },
+    { name: 'Scarlet', body: 0xe44626, acc: 0xf0ede4 },
     { name: 'Midnight', body: 0x242940, acc: 0x222836 },
     { name: 'Sunset', body: 0xf39034, acc: 0xf6c42d },
     { name: 'Mint', body: 0x3fa66b, acc: 0xf0ede4 },
@@ -110,14 +110,12 @@ export const CARS = [{ id: '49_coupe', name: 'FORD 49', tag: 'ford-racing-2',
     power: 1.15, top: 1.05, grip: 0.98, steer: 1.0, loose: 1.0, drive: 'rwd',
     paints: paints('mcla_vp_mit_eclipse_99') },
   { id: 'mcla_vp_vw_golf_83', name: 'VW GOLF GTI', tag: 'midnight-club-los-angeles',
-    price: 15000, source: 'midnight-club-los-angeles', code: 'mcla_vp_vw_golf_83',
-    power: 1.15, top: 1.05, grip: 0.98, steer: 1.0, loose: 1.0, drive: 'rwd',
+    price: 2000, source: 'midnight-club-los-angeles', code: 'mcla_vp_vw_golf_83',
+    power: .86, top: .84, grip: 1.1, steer: 1.08, loose: 1.0, drive: 'fwd',
     paints: paints('mcla_vp_vw_golf_83') },
 ];
 export const CAR_BY_ID = {}; CARS.forEach(c => CAR_BY_ID[c.id] = c);
-// First imported car is the free starter
-CARS[0].price = 0;
-export const STARTER_CAR = CARS[0].id;
+export const STARTER_CAR = 'mcla_vp_vw_golf_83';
 export const ATTRACT_CAR = 'ford_gt';
 
 const models = new Map();

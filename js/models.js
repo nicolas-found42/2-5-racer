@@ -258,3 +258,28 @@ def('nobori', { N: 32, col: 1, knock: true }, () => { const v = new Vox(2, 5, 20
 def('rock_jp', { N: 32, col: 4, grain: 0.05 }, () => vRock({ r: 5, h: 4, c: [0x6a6a66, 0x80807a, 0x96968e], seed: 130, moss: 0.4 }));
 def('bush_jp', { N: 16, grain: 0.06 }, () => vBush({ r: 4, h: 4, c: [0x2f6a38, 0x3f8443, 0x5a9e4a], seed: 131, flower: 0xf5b5cc }));
 def('trophy', { N: 96, shadow: false }, () => { const v = new Vox(14, 14, 22), G = 0xe8c040, D = 0xb8902a; v.box(3, 3, 0, 11, 11, 3, 0x3a2a22); v.cyl(7, 7, 3, 8, 1.5, D); v.cyl(7, 7, 8, 18, t => 2.5 + t * 3.5, (x, y, z) => hashf(x, y, z) < 0.2 ? 0xfff0a0 : G); v.cyl(7, 7, 17, 18, 5, 0x8a6a1a); for (let z = 11; z < 17; z++) { v.set(0 + (z < 13 || z > 15 ? 1 : 0), 7, z, G); v.set(13 - (z < 13 || z > 15 ? 1 : 0), 7, z, G); } return v; });
+
+// City blocks use the same stacked slices as the palms and street furniture.
+for (const [i, wall] of [0xc97560, 0x537591, 0xdfbf86, 0x76859d, 0x38516c, 0x374552].entries()) {
+  const h = [27, 43, 22, 56, 73, 19][i];
+  def('block' + i, { N: 48, col: [25, 23], grain: .05 }, () => {
+    const v = new Vox(52, 48, h + 6);
+    v.box(1, 1, 0, 51, 47, h, (x, y, z) => z % 10 === 0 ? 0x384051 : wall);
+    for (let z = 3; z < h - 4; z += 10) {
+      for (let x = 4; x < 48; x += 8) {
+        const glass = hashf(x, z, i) < .45 ? 0xffcd84 : 0x263953;
+        for (const y of [1, 46]) v.box(x, y, z, x + 5, y + 1, z + 5, glass, 2);
+        for (const u of [1, 50]) v.box(u, x, z, u + 1, x + 5, z + 5, glass, 2);
+      }
+    }
+    const trim = [0xff7448, 0x68def1, 0xffcd51, 0xee6a97, 0x77eecf, 0xb7bfd1][i];
+    v.box(0, 0, h - 2, 52, 48, h, trim, 2);
+    v.box(0, 0, h, 52, 48, h + 2, 0xabacb2);
+    v.box(2, 2, h + 2, 50, 46, h + 3, i === 5 ? x => x % 5 ? 0x6e8091 : 0x4c5668 : 0x646572);
+    for (const x of [7, 18]) {
+      v.box(x, 8, h + 3, x + 9, 20, h + 6, 0xc4beba);
+      v.box(x + 1, 10, h + 5, x + 8, 18, h + 6, y => y % 2 ? 0x424659 : 0x808696);
+    }
+    return v;
+  });
+}

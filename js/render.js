@@ -1,12 +1,11 @@
 
 // ---------- frame renderer ----------
-import { TAU, clamp, lerp, sign, angDiff, smooth, cssCol, mixCol, shadeCol, makeCanvas, hashf, hash2, vnoise, fbm } from './util.js';
-import { G, V, cam, P, PMAX, debris, wx } from './state.js';
-import { SQ, SH_DX, SH_DY, OUTLINE, OUTLINE_CSS, bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive } from './stack.js';
-import { SURFS, SURF, STEP } from './tracks.js';
-import { CS, chunkKey, getChunk, trimChunks, stampGround } from './world.js';
-import { OB_ANIM, OB_GONE } from './world_constants.js';
-import { carModel } from './cars.js';
+import { TAU, clamp, sign, angDiff, cssCol, makeCanvas } from './util.js';
+import { V, cam, P, PMAX, debris } from './state.js';
+import { SQ, SH_DX, SH_DY, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive } from './stack.js';
+import { CS, getChunk, trimChunks, stampGround } from './world.js';
+import { OB_GONE } from './world_constants.js';
+import { drawMarkers, drawSigns } from './navigation.js';
 
 
 
@@ -32,7 +31,7 @@ export function resizeView(cssW, cssH, dpr) {
 
 export function updateCam(run, dt, snap) {
   const car = run.car;
-  let tgt, rate, dead = 0;
+  let tgt, rate;
   const moving = car.speed > 28 && car.vf > 0, va = moving ? Math.atan2(car.vy, car.vx) : car.a;
   if (cam.fixed) {
     // fixed view: north stays up. When the car swings round to a new direction the picture leans into the turn,
@@ -42,25 +41,13 @@ export function updateCam(run, dt, snap) {
     const d = angDiff(va, cam.dir), lean = sign(d) * clamp((Math.abs(d) - 0.1) * 0.3, 0, 0.175);
     tgt = -Math.PI / 2 + (moving ? lean : 0); rate = 2.4;
   }
-  else if (cam.tight) { tgt = car.a + angDiff(va, car.a) * 0.75; rate = 2.6 + clamp(car.speed / 120, 0, 1.6); }
   else {
-    // steady camera: it follows the general run of the road ahead, not the steering wheel.
-    // Small bends leave it alone; a big corner swings it round slowly.
-    const tr = run.W.track, i0 = Math.round(car.fi);
-    tgt = va; rate = 1.5; dead = 0.24;
-    if (car.edge < 70 && !(run.wrongT > 0.6) && moving) {
-      let sx = 0, sy = 0;
-      for (let j = 2; j <= 62; j += 4) { const i = clamp(i0 + j, 0, tr.n - 1); sx += Math.cos(tr.a[i]); sy += Math.sin(tr.a[i]); }
-      tgt = Math.atan2(sy, sx);
-      rate = 1.15 + clamp(car.speed / 260, 0, 0.6);
-    } else if (!moving) { tgt = cam.ang; }
+    tgt = car.a + angDiff(va, car.a) * (cam.tight ? .1 : .6);
+    rate = cam.tight ? 10 : 5;
   }
   let err = angDiff(tgt, cam.ang);
-  if (dead) err = sign(err) * Math.max(0, Math.abs(err) - dead);
   let turn = err * (snap ? 1 : Math.min(1, dt * rate));
-  if (dead && !snap) turn = clamp(turn, -1.25 * dt, 1.25 * dt); // a gentle top turning speed
   cam.ang += turn;
-  if (snap && dead) cam.ang = tgt;
   // never look more than about a quarter turn away from where the car is going
   if (!cam.fixed && moving) { const off = angDiff(cam.ang, va), lim = 1.4; if (Math.abs(off) > lim) cam.ang = va + sign(off) * (lim + (Math.abs(off) - lim) * Math.max(0, 1 - dt * 5)); }
   let tx, ty;
@@ -173,49 +160,6 @@ export function modelGlow(m) {
   return m.glow;
 }
 
-// ----- weather -----
-export function initWeather(kind) {
-  wx.kind = kind; wx.n = kind === 'rain' ? 110 : kind === 'snow' ? 120 : kind === 'sand' ? 70 : 0;
-  for (let i = 0; i < wx.n; i++) { wx.x[i] = Math.random() * 1000; wx.y[i] = Math.random() * 1000; wx.s[i] = 0.5 + Math.random(); }
-}
-export function drawWeather(ctx, dt, t, car) {
-  const W = V.W, H = V.H, kind = wx.kind;
-  if (kind === 'fog') {
-    const g = ctx.createLinearGradient(0, 0, 0, V.ay);
-    g.addColorStop(0, 'rgba(216,224,228,0.9)'); g.addColorStop(0.55, 'rgba(216,224,228,0.45)'); g.addColorStop(1, 'rgba(216,224,228,0.1)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, V.ay);
-    ctx.fillStyle = 'rgba(216,224,228,0.1)'; ctx.fillRect(0, V.ay, W, H - V.ay);
-    return;
-  }
-  if (!wx.n) return;
-  // the world sliding under the camera pushes the flakes the other way
-  const rx = -(car.vx * cam.cs - car.vy * cam.sn) * dt * 0.5, ry = -(car.vx * cam.sn + car.vy * cam.cs) * SQ * dt * 0.5;
-  if (kind === 'rain') {
-    ctx.fillStyle = 'rgba(190,210,235,0.55)';
-    for (let i = 0; i < wx.n; i++) {
-      wx.x[i] += (-40 * dt + rx); wx.y[i] += (520 * wx.s[i]) * dt + ry;
-      const x = ((wx.x[i] % W) + W) % W, y = ((wx.y[i] % H) + H) % H;
-      ctx.fillRect(x | 0, y | 0, 1, 5 + (wx.s[i] * 3 | 0));
-    }
-    ctx.fillStyle = 'rgba(60,80,110,0.12)'; ctx.fillRect(0, 0, W, H);
-  } else if (kind === 'snow') {
-    for (let i = 0; i < wx.n; i++) {
-      wx.x[i] += (Math.sin(t * 1.3 + i) * 14 - 10) * dt + rx; wx.y[i] += 46 * wx.s[i] * dt + ry;
-      const x = ((wx.x[i] % W) + W) % W, y = ((wx.y[i] % H) + H) % H;
-      ctx.fillStyle = wx.s[i] > 1.1 ? 'rgba(255,255,255,0.95)' : 'rgba(235,242,250,0.7)';
-      const s = wx.s[i] > 1.2 ? 2 : 1; ctx.fillRect(x | 0, y | 0, s, s);
-    }
-  } else if (kind === 'sand') {
-    ctx.fillStyle = 'rgba(226,170,96,0.2)'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(250,214,150,0.5)';
-    for (let i = 0; i < wx.n; i++) {
-      wx.x[i] += 420 * wx.s[i] * dt + rx; wx.y[i] += 40 * dt + ry;
-      const x = ((wx.x[i] % W) + W) % W, y = ((wx.y[i] % H) + H) % H;
-      ctx.fillRect(x | 0, y | 0, 6 + (wx.s[i] * 6 | 0), 1);
-    }
-  }
-}
-
 // ----- the frame -----
 const _ord = [], _key = new Float32Array(4096), _dx = new Float32Array(4096), _dy = new Float32Array(4096);
 const _item = [];
@@ -233,25 +177,16 @@ export function renderFrame(G, dt) {
   const vr = Math.hypot(W / 2, H / 2 / SQ) + 4;
   const c0x = Math.floor((wcx - vr) / CS), c1x = Math.floor((wcx + vr) / CS), c0y = Math.floor((wcy - vr) / CS), c1y = Math.floor((wcy + vr) / CS);
   ctx.transform(cam.a, cam.b, cam.c, cam.d, cam.e, cam.f);
-  let budget = G.chunkBudget || 2;
   const half = CS / 2, cr = CS * 0.72;
-  world.lastFrame = V.frame;
-  if (world.prefetch && V.frame % 8 === 1) {
-    for (let cy = c0y-1; cy <= c1y+1; cy++) for (let cx = c0x-1; cx <= c1x+1; cx++) {
-      const mx = cx*CS + half, my = cy*CS + half;
-      if (Math.abs(scrX(mx,my) - W/2) < W/2 + CS*2 &&
-          Math.abs(scrY(mx,my) - H/2) < H/2 + CS*1.65) world.prefetch(cx,cy);
-    }
-  }
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
     const mx = cx * CS + half, my = cy * CS + half;
     const sx = scrX(mx, my), sy = scrY(mx, my);
     if (sx < -cr || sx > W + cr || sy < -cr || sy > H + cr) continue;
-    let ch = world.chunks.get(chunkKey(cx, cy));
-    if (!ch) { if (budget > 0) { budget--; ch = getChunk(world, cx, cy, true); } else continue; }
+    const ch = getChunk(world, cx, cy, true);
     ch.used = V.frame;
     ctx.drawImage(ch.cv, ch.x0, ch.y0);
   }
+  if (G.state !== 'attract') drawMarkers(ctx, run);
   ctx.setTransform(V.k, 0, 0, V.k, Math.round((cam.fx-1)*V.k), Math.round((cam.fy-1)*V.k));
   if ((V.frame & 127) === 0) trimChunks(world, 260);
   // --- gather sprites ---
@@ -273,11 +208,15 @@ export function renderFrame(G, dt) {
     }
   }
   const nObj = n;
-  // dynamic things: cars (-1), ghost (-2), debris (-3 - index)
+  // dynamic things: cars (-1), rivals (-100 and below), debris (-3 - index)
   const car = run.car;
   const csx = scrX(car.x, car.y), csy = scrY(car.x, car.y);
   _item[n] = -1; _dx[n] = csx; _dy[n] = csy; _key[n] = csy + 3; _ord[n] = n; n++;
-  if (G.ghost) { const g = G.ghost; _item[n] = -2; _dx[n] = scrX(g.x, g.y); _dy[n] = scrY(g.x, g.y); _key[n] = _dy[n] + 3; _ord[n] = n; n++; }
+  for (let j = 0; j < run.rivals.length; j++) {
+    const r = run.rivals[j], x = scrX(r.x, r.y), y = scrY(r.x, r.y);
+    if (x < -32 || x > W + 32 || y < -32 || y > H + 32) continue;
+    _item[n] = -100 - j; _dx[n] = x; _dy[n] = y; _key[n] = y + 3; _ord[n] = n++;
+  }
   for (let i = 0; i < debris.length; i++) { const d = debris[i]; _item[n] = -3 - i; _dx[n] = scrX(d.x, d.y); _dy[n] = scrY(d.x, d.y); _key[n] = _dy[n]; _ord[n] = n; n++; }
   _ord.length = n;
   _ord.sort((p, q) => _key[p] - _key[q]);
@@ -287,23 +226,18 @@ export function renderFrame(G, dt) {
     const sx2 = V.shx; sx2.setTransform(1, 0, 0, 1, 0, 0); sx2.clearRect(0, 0, W, H);
     for (let i = 0; i < nObj; i++) { const o = _item[i]; drawBakedShadow(sx2, models[om[o]], _dx[i], _dy[i], world.orot[o] + cam.phi); }
     for (let i = 0; i < debris.length; i++) { const d = debris[i]; drawBakedShadow(sx2, d.m, scrX(d.x, d.y) + d.z * SH_DX, scrY(d.x, d.y) + d.z * SH_DY, d.rot + cam.phi); }
+    for (const r of run.rivals) drawStackShadowLive(sx2, r.model, scrX(r.x,r.y), scrY(r.x,r.y), r.a + cam.phi, 0);
     if (car.sink < 0.2) drawStackShadowLive(sx2, car.model, csx, csy, car.a + cam.phi, car.z);
-    ctx.globalAlpha = dark ? 0.16 : (world.stage.weather === 'fog' || world.stage.weather === 'rain' ? 0.2 : 0.3);
+    ctx.globalAlpha = dark ? .16 : .3;
     ctx.drawImage(V.sh, 0, 0);
     ctx.globalAlpha = 1;
   }
   // --- sprites back to front ---
   let playerLayer;
-  const tAnim = G.time * 3;
-  const excite = car.speed > 40;
   for (let q = 0; q < n; q++) {
     const i = _ord[q], o = _item[i];
     if (o >= 0) {
-      let m = models[om[o]];
-      if ((ofl[o] & OB_ANIM) && excite) {
-        const dxw = ox[o] - car.x, dyw = oy[o] - car.y;
-        if (dxw * dxw + dyw * dyw < 240 * 240 && ((tAnim + world.oph[o] * 0.05) & 1)) m = models[om[o] + 1];
-      }
+      const m = models[om[o]];
       drawBaked(ctx, m, _dx[i], _dy[i], world.orot[o] + cam.phi);
     } else if (o === -1) {
       if (car.sink > 0.2) continue;
@@ -312,11 +246,9 @@ export function renderFrame(G, dt) {
         roll: car.roll, pitch: car.pitch + (car.air ? clamp(car.vz / 900, -0.12, 0.12) : 0),
         spread: 1 - car.squash * 0.25, capture: V.playerSprite, road: true, dark,
       });
-    } else if (o === -2) {
-      const g = G.ghost;
-      ctx.globalAlpha = 0.42;
-      drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: false, road: true, dark });
-      ctx.globalAlpha = 1;
+    } else if (o <= -100) {
+      const r = run.rivals[-100 - o];
+      drawStackLive(ctx, r.model, _dx[i], _dy[i], r.a + cam.phi, { road: true, dark });
     } else {
       const d = debris[-3 - o];
       if (d.life < 0.5 && (V.frame & 1)) continue;
@@ -354,70 +286,21 @@ export function renderFrame(G, dt) {
     }
     ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(V.lt, 0, 0); ctx.globalCompositeOperation = 'source-over';
     if (tod.glow) { const g = ctx.createLinearGradient(0, 0, W, H * 0.6); g.addColorStop(0, 'rgba(' + tod.glow[0] + ',' + tod.glow[1] + ',' + tod.glow[2] + ',' + tod.glow[3] + ')'); g.addColorStop(1, 'rgba(255,120,60,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-    if (tod.lights && tod.dark >= 1 && world.country.id === 'se') drawAurora(ctx, G.time);
   }
-  drawWeather(ctx, dt, G.time, car);
-}
-export function drawAurora(ctx, t) {
-  ctx.globalCompositeOperation = 'lighter';
-  for (let b = 0; b < 3; b++) {
-    ctx.fillStyle = ['rgba(60,220,150,0.07)', 'rgba(80,200,220,0.06)', 'rgba(140,120,240,0.05)'][b];
-    for (let x = 0; x < V.W; x += 4) {
-      const y = 14 + b * 16 + Math.sin(x * 0.02 + t * 0.4 + b * 2) * 12 + Math.sin(x * 0.007 - t * 0.2) * 16;
-      ctx.fillRect(x, y, 4, 30 + Math.sin(x * 0.05 + t + b) * 12);
-    }
-  }
-  ctx.globalCompositeOperation = 'source-over';
+  if (G.state !== 'attract') drawSigns(ctx, run, scrX, scrY);
 }
 
-// ----- effects raised by the simulation -----
-export function dustCol(world, surf) {
-  const th = world.theme;
-  switch (surf) {
-    case SURF.gravel: return cssCol(th.road.gravel ? th.road.gravel.c[3] : 0xc2b497);
-    case SURF.dirt: return cssCol(th.road.dirt ? th.road.dirt.c[3] : 0xd58854);
-    case SURF.sand: return cssCol(th.road.sand ? th.road.sand.c[3] : 0xe6c590);
-    case SURF.snow: return '#f4f8fc';
-    case SURF.mud: return '#6a543c';
-    case SURF.ice: return '#e4f0f8';
-    case SURF.rough: return th.tuft === 'snow' ? '#f4f8fc' : th.tuft === 'ripple' ? cssCol(th.ground[3]) : cssCol(mixCol(th.ground[1], 0x8a7a5a, 0.6));
-    default: return '#d8d8d8';
-  }
-}
 export function carEffects(G, dt) {
-  const run = G.run, car = run.car, world = G.W;
-  if (car.air || car.sink > 0) return;
+  const { car, state } = G.run;
   const ca = Math.cos(car.a), sa = Math.sin(car.a);
-  const su = SURFS[car.surf];
-  const rx = car.x - ca * 11, ry = car.y - sa * 11;
-  const sp = car.speed;
-  const wheelspin = car.thr > 0.5 && sp < 120 && run.state !== 'count';
   const sliding = car.slip > 26;
-  const loose = su.dust;
-  if (car.water === 1 && sp > 30) {
-    for (let k = 0; k < 3; k++) spawnP(1, car.x + (Math.random() - 0.5) * 14, car.y + (Math.random() - 0.5) * 14, 1, car.vx * 0.3 + (Math.random() - 0.5) * 90, car.vy * 0.3 + (Math.random() - 0.5) * 90, 60 + Math.random() * 90, 0.5, Math.random() < 0.4 ? 2 : 1, 0, Math.random() < 0.5 ? '#eaf4fa' : cssCol(world.theme.water[2]));
-    return;
+  const wheelspin = car.thr > .5 && car.speed < 100 && state !== 'count';
+  if (sliding && car.speed > 50 && Math.random() < .6) {
+    spawnP(0, car.x - ca * 11, car.y - sa * 11, 2, car.vx * .2, car.vy * .2, 10, .5, 2, 6, '#e2e2e2');
   }
-  if (loose) {
-    const amt = clamp(sp / 150, 0, 1) * 0.5 + (sliding ? 0.5 : 0) + (wheelspin ? 0.5 : 0);
-    if (Math.random() < amt) {
-      const col = dustCol(world, car.surf), side = Math.random() < 0.5 ? -5 : 5;
-      spawnP(0, rx - sa * side, ry + ca * side, 2, car.vx * 0.25 + (Math.random() - 0.5) * 30, car.vy * 0.25 + (Math.random() - 0.5) * 30, 14, 0.5 + Math.random() * 0.5, 2 + Math.random() * 2, 7, col);
+  if (car.speed > 15 && (sliding || wheelspin || car.hb || car.brk > .5)) {
+    for (const side of [-5.5, 5.5]) for (const along of [-9, 9]) if (along < 0 || sliding) {
+      stampGround(G.W, car.x + ca * along - sa * side, car.y + sa * along + ca * side, 2, 'rgba(18,18,22,.35)');
     }
-    if ((sliding || wheelspin) && Math.random() < 0.5) {
-      const side = Math.random() < 0.5 ? -5 : 5;
-      spawnP(1, rx - sa * side, ry + ca * side, 1, -car.vx * 0.2 + (Math.random() - 0.5) * 70 - sa * car.vl * 0.5, -car.vy * 0.2 + (Math.random() - 0.5) * 70 + ca * car.vl * 0.5, 50 + Math.random() * 60, 0.45, 1, 0, car.surf === SURF.snow ? '#ffffff' : (car.surf === SURF.mud ? '#3a3026' : '#5a544c'));
-    }
-  } else if (sliding && sp > 50 && car.surf !== SURF.ice) {
-    if (Math.random() < 0.6) spawnP(0, rx + (Math.random() - 0.5) * 8, ry + (Math.random() - 0.5) * 8, 2, car.vx * 0.2, car.vy * 0.2, 10, 0.5, 2, 6, run.wet ? '#b8c8d8' : '#e2e2e2');
-  }
-  if (run.wet && sp > 80 && !loose && Math.random() < 0.5) spawnP(0, rx, ry, 2, car.vx * 0.3 + (Math.random() - 0.5) * 20, car.vy * 0.3 + (Math.random() - 0.5) * 20, 16, 0.4, 2, 7, '#b8c8d8');
-  // marks on the ground
-  if ((sliding || wheelspin || car.hb || (car.brk > 0.5 && sp > 60)) && sp > 15) {
-    const css = car.surf === SURF.tarmac || car.surf === SURF.cobble || car.surf === SURF.wood ? 'rgba(18,18,22,0.35)' : car.surf === SURF.snow ? 'rgba(120,150,190,0.3)' : car.surf === SURF.ice ? 'rgba(255,255,255,0.4)' : 'rgba(40,30,20,0.22)';
-    for (const side of [-5.5, 5.5]) for (const along of [-9, 9]) if (along < 0 || sliding) stampGround(world, car.x + ca * along - sa * side, car.y + sa * along + ca * side, 2, css);
-  } else if (loose && sp > 40 && (V.frame & 1) && car.on) {
-    const css = car.surf === SURF.snow ? 'rgba(130,160,200,0.14)' : 'rgba(40,30,20,0.08)';
-    for (const side of [-5.5, 5.5]) stampGround(world, rx - sa * side, ry + ca * side, 2, css);
   }
 }

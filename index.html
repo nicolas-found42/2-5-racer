@@ -14,15 +14,14 @@
   <canvas id="game"></canvas>
   <div id="hud" hidden>
     <div id="h-prog"><i></i></div>
-    <div id="h-tl" class="hbox"><div class="pix" style="color:var(--mute)" id="h-ss">SS1</div><div id="h-time">0:00.00</div><div id="h-delta" hidden></div></div>
+    <div id="h-tl" class="hbox"><div class="pix" style="color:var(--mute)" id="h-ss">Free roam</div><div id="h-time">0:00.00</div></div>
     <div id="h-tr" class="hbox"><div id="h-speed">0</div><div class="pix u"><span id="h-gear">1</span><span id="h-unit">km/h</span></div></div>
     <button id="h-pause" aria-label="Pause"><i></i></button>
     <button id="h-reset">Reset</button>
-    <canvas id="h-map" width="84" height="84"></canvas>
+    <button id="gps" aria-label="City map"><canvas id="h-map" width="240" height="240"></canvas><span id="gps-label" class="pix">Map · M</span></button>
+    <button id="action" class="btn sm" hidden></button>
     <div id="h-notes"></div>
     <div id="h-count" hidden></div>
-    <div id="h-wrong" hidden>Wrong way</div>
-    <div id="h-surf" class="pix" hidden></div>
     <div id="touch" hidden>
       <button class="tb" id="t-left" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4 6 12l9 8z" fill="currentColor"/></svg></button>
       <button class="tb" id="t-right" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M9 4l9 8-9 8z" fill="currentColor"/></svg></button>
@@ -32,7 +31,7 @@
     </div>
   </div>
   <div id="ui"></div>
-  <div id="loading" hidden><div class="pix ss" id="l-ss"></div><h2 id="l-name"></h2><p id="l-blurb"></p><div class="lbar"><i id="l-bar"></i></div><div class="pix lt" id="l-text"></div></div>
+  <div id="loading" hidden><div class="pix ss">2-5 Racer</div><h2>Port Sol</h2><p>Loading city & cars…</p></div>
   <div id="toast"></div>
 </div>
 <script type="module" src="js/main.js"></script>

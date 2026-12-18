@@ -266,8 +266,8 @@ try {
       const box = sel => { const r = document.querySelector(sel).getBoundingClientRect(); return { l: +r.left.toFixed(1), r: +r.right.toFixed(1), w: +r.width.toFixed(1), vw: innerWidth }; };
       return { plate: box('.logo .plate'), h1: box('.logo h1'), dust: box('.logo .dust') };
     })()`);
-    assert.ok(title.plate.r <= title.plate.vw + 0.5, `title ${w}: RALLY plate right ${title.plate.r} > ${title.plate.vw}`);
-    assert.ok(title.plate.l >= -0.5, `title ${w}: RALLY plate left ${title.plate.l} < 0`);
+    assert.ok(title.plate.r <= title.plate.vw + 0.5, `title ${w}: STREET plate right ${title.plate.r} > ${title.plate.vw}`);
+    assert.ok(title.plate.l >= -0.5, `title ${w}: STREET plate left ${title.plate.l} < 0`);
     assert.ok(title.h1.r <= title.h1.vw + 0.5, `title ${w}: wordmark right ${title.h1.r} > ${title.h1.vw}`);
     assert.ok(title.dust.r <= title.dust.vw + 0.5, `title ${w}: dust right ${title.dust.r} > ${title.dust.vw}`);
     assert.ok(title.dust.l >= -0.5, `title ${w}: dust left ${title.dust.l} < 0`);
@@ -276,7 +276,7 @@ try {
   // Help and Pause dialogs stay inside and centered on mobile widths.
   for (const [w, h] of [[390, 844], [320, 568]]) {
     await cdp.viewport(w, h, true);
-    await cdp.evaluate(`UI.setTouch(true); UI.show('help', 'fi1');`);
+    await cdp.evaluate(`UI.setTouch(true); UI.show('help');`);
     assertDialog(await dialogRect(), `help dialog ${w}`);
   }
 
@@ -327,9 +327,91 @@ try {
   const musicPressed = await cdp.evaluate(`[...document.querySelectorAll('.opt .seg button[data-k="music"]')].map(b => [b.dataset.v, b.getAttribute('aria-pressed')])`);
   assert.deepEqual(musicPressed, [['1', 'false'], ['0', 'true']]);
 
+  // Drive through the live input and fixed-step loop, including city collisions.
+  await resetSave();
+  await cdp.viewport(1280, 760, false);
+  const journey = await cdp.evaluate(`(async () => {
+    const { G } = __dbg;
+    const { stepGame } = await import('./js/main.js');
+    const { races, shops, angle, distance, nearby } = await import('./js/street.js');
+    const { angDiff } = await import('./js/util.js');
+    const click = action => document.querySelector('[data-a="' + action + '"]').click();
+    const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
+    const settle = async () => {
+      while (G.state === 'loading') await new Promise(requestAnimationFrame);
+      UI.hud(G, .016);
+    };
+    G.film = true;
+    UI.show('title');
+    click('drive');
+    click('go');
+    await settle();
+    key('KeyW', true);
+    for (let i = 0; i < 100; i++) stepGame(1/60);
+    key('KeyW', false);
+    const results = [];
+    for (const race of races) {
+      // Only free-roam transfers between starts are staged.
+      if (race !== races[0]) Object.assign(G.run.car, { x: race.x, y: race.y });
+      if (nearby(G.run.car) !== race) throw Error('Missed start ' + race.name);
+      UI.hud(G, .016);
+      document.getElementById('action').click();
+      await settle();
+      const { run } = G;
+      if (run.event !== race) throw Error('Failed to start ' + race.name);
+      for (let i = 0; i < 1800 && G.state === 'race'; i++) {
+        const car = run.car;
+        const e = angDiff(angle(car, run.target), car.a + .14 * car.w);
+        const v = Math.abs(e) > .24 ? 117 : Math.min(268, Math.sqrt(126 ** 2 + 460 * Math.max(0, distance(car, run.target) - 115)));
+        key('KeyA', e < -.06);
+        key('KeyD', e > .06);
+        key('KeyW', car.speed < v);
+        key('KeyS', car.speed > v + 10);
+        stepGame(8/120);
+      }
+      for (const code of ['KeyA','KeyD','KeyW','KeyS']) key(code, false);
+      if (!run.reward) throw Error('Stuck ' + race.name + ' at ' + run.gate);
+      results.push([run.gate, run.reward.place, run.hits, Save.d.credits]);
+      click('quit');
+      await settle();
+    }
+    for (const shop of [shops[1], shops[0]]) {
+      Object.assign(G.run.car, { x: shop.x, y: shop.y, a: -Math.PI/2 });
+      key('KeyW', true);
+      for (let i = 0; i < 75 && G.state === 'race'; i++) stepGame(1/60);
+      key('KeyW', false);
+      if (G.state !== 'paused') throw Error('Missed ' + shop.name);
+      if (shop === shops[1]) {
+        click('buy');
+        click('home');
+      } else {
+        click('next');
+        document.querySelectorAll('.swatch')[3].click();
+        click('switch');
+      }
+      await settle();
+    }
+    const id = G.run.car.spec.id;
+    Save.d = defaultSave();
+    Save.load();
+    const saved = [id, Save.d.car, Save.d.paint[id], Save.d.credits];
+    document.getElementById('action').click();
+    click('askSell');
+    click('cancel');
+    click('askSell');
+    click('sell');
+    const sold = [Save.d.car, Save.d.credits, Object.keys(Save.d.owned).length];
+    G.film = false;
+    return { results, saved, sold };
+  })()`);
+  assert.deepEqual(journey.results, [[5,1,0,3200], [6,1,0,8400], [9,1,0,16800]]);
+  assert.deepEqual(journey.saved, ['49_coupe', '49_coupe', 3, 13800]);
+  assert.deepEqual(journey.sold, ['mcla_vp_vw_golf_83', 15600, 1]);
+  console.log('PASS Chrome career, drive-in shops, buy, paint, switch, save and sell', journey);
+
   // Garage paint swatches: targets and selected-state semantics.
   await resetSave();
-  await cdp.evaluate(`UI.setTouch(true); UI.show('garage', 'title');`);
+  await cdp.evaluate(`(async()=>{ UI.setTouch(true); UI.enter((await import('./js/street.js')).shops[0]); })()`);
   const garage = await cdp.evaluate(`([...document.querySelectorAll('.swatch')].map(b => {
     const r = b.getBoundingClientRect();
     return { label: b.getAttribute('aria-label'), on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), w: +r.width.toFixed(1), h: +r.height.toFixed(1) };
@@ -349,14 +431,12 @@ try {
   // HUD at 320 with auto-accelerate off: no touch overlaps, no Reset/notes collision.
   await resetSave();
   await cdp.evaluate(`(() => {
-    Save.d.set.auto = 0; Save.d.seen.help = 1; Save.store();
+    Save.d.set.auto = 0; Save.d.intro = true; Save.store();
     UI.setTouch(true);
-    UI.startStage('fi1');
+    UI.show('title'); document.querySelector('[data-a=drive]').click();
   })()`);
   await cdp.waitFor(`window.__dbg.G.state === 'race' && document.getElementById('loading').hidden && !document.getElementById('hud').hidden`, 20000);
-  await cdp.evaluate(`(() => { window.__dbg.G.run.count = 0; __dbg.sim(2, 1); __dbg.tick(1 / 60); return true; })()`);
-  await cdp.waitFor(`document.querySelectorAll('#h-notes .pn').length > 0`, 10000);
-
+  await cdp.waitFor(`document.querySelector('#h-notes').textContent.includes('Harbor Run')`);
   const measureHud = () => cdp.evaluate(`(() => {
     const visible = el => {
       const r = el.getBoundingClientRect();
