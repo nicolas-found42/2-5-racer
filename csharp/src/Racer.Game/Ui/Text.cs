@@ -1,0 +1,143 @@
+using SkiaSharp;
+
+namespace Racer.Game.Ui;
+
+/// <summary>The three bundled families, by the weights the stylesheet asks for.</summary>
+public enum Face { Disp600, Disp800, Disp900, Body400, Body500, Body600, Body700, Pix }
+
+public enum Align { Left, Center, Right }
+
+/// <summary>Text drawing with the CSS features the menus lean on: letter-spacing, glyph fallback, wrapping, "normal" line height.</summary>
+public static class Text
+{
+    private static readonly Dictionary<Face, SKTypeface> Faces = [];
+    private static readonly Dictionary<(Face, float), SKFont> Fonts = [];
+    private static readonly Dictionary<int, SKTypeface?> Fallbacks = [];
+    private static readonly SKPaint Ink = new() { IsAntialias = true };
+
+    private static readonly Dictionary<Face, string> Files = new()
+    {
+        [Face.Disp600] = "sairaextracondensed_SairaExtraCondensed-SemiBold.ttf",
+        [Face.Disp800] = "sairaextracondensed_SairaExtraCondensed-ExtraBold.ttf",
+        [Face.Disp900] = "sairaextracondensed_SairaExtraCondensed-Black.ttf",
+        [Face.Body400] = "barlowsemicondensed_BarlowSemiCondensed-Regular.ttf",
+        [Face.Body500] = "barlowsemicondensed_BarlowSemiCondensed-Medium.ttf",
+        [Face.Body600] = "barlowsemicondensed_BarlowSemiCondensed-SemiBold.ttf",
+        [Face.Body700] = "barlowsemicondensed_BarlowSemiCondensed-Bold.ttf",
+        [Face.Pix] = "silkscreen_Silkscreen-Regular.ttf",
+    };
+
+    public static SKTypeface Typeface(Face f)
+    {
+        if (Faces.TryGetValue(f, out var t)) return t;
+        using var s = typeof(Text).Assembly.GetManifestResourceStream("fonts/" + Files[f])
+            ?? throw new FileNotFoundException("missing font " + Files[f]);
+        return Faces[f] = SKTypeface.FromStream(s) ?? SKTypeface.Default;
+    }
+
+    public static SKFont Font(Face f, float size, float skew = 0)
+    {
+        if (skew == 0 && Fonts.TryGetValue((f, size), out var hit)) return hit;
+        var font = new SKFont(Typeface(f), size) { Edging = SKFontEdging.SubpixelAntialias, Subpixel = true, SkewX = skew };
+        if (skew == 0) Fonts[(f, size)] = font;
+        return font;
+    }
+
+    /// <summary>The glyph's own face, or a system face that has it (arrows, quotes, ellipses).</summary>
+    private static SKTypeface PickFace(Face f, int cp)
+    {
+        var tf = Typeface(f);
+        if (cp < 0x80 || tf.ContainsGlyph(cp)) return tf;
+        if (!Fallbacks.TryGetValue(cp, out var fb))
+            Fallbacks[cp] = fb = SKFontManager.Default.MatchCharacter(cp);
+        return fb ?? tf;
+    }
+
+    private static List<(SKTypeface Tf, string Run)> Runs(Face f, string s)
+    {
+        var runs = new List<(SKTypeface, string)>();
+        var sb = new System.Text.StringBuilder();
+        SKTypeface? cur = null;
+        for (int i = 0; i < s.Length; i++)
+        {
+            int cp = char.ConvertToUtf32(s, i);
+            if (char.IsHighSurrogate(s[i])) i++;
+            var tf = PickFace(f, cp);
+            if (cur != null && !ReferenceEquals(tf, cur)) { runs.Add((cur, sb.ToString())); sb.Clear(); }
+            cur = tf; sb.Append(char.ConvertFromUtf32(cp));
+        }
+        if (cur != null) runs.Add((cur, sb.ToString()));
+        return runs;
+    }
+
+    private static SKFont RunFont(Face f, SKTypeface tf, float size, float skew)
+        => ReferenceEquals(tf, Typeface(f)) ? Font(f, size, skew) : new SKFont(tf, size) { Edging = SKFontEdging.SubpixelAntialias, Subpixel = true, SkewX = skew };
+
+    /// <summary>Width of the text, with `spacing` points after every character.</summary>
+    public static float Measure(string s, Face f, float size, float spacing = 0)
+    {
+        if (s.Length == 0) return 0;
+        float w = 0;
+        foreach (var (tf, run) in Runs(f, s))
+        {
+            var font = RunFont(f, tf, size, 0);
+            w += spacing == 0 ? font.MeasureText(run) : run.Sum(c => font.MeasureText(c.ToString()) + spacing);
+        }
+        return w;
+    }
+
+    public static void Draw(SKCanvas c, string s, float x, float baseline, Face f, float size, SKColor col, float spacing = 0, Align align = Align.Left, float skew = 0)
+    {
+        if (s.Length == 0) return;
+        float w = align == Align.Left ? 0 : Measure(s, f, size, spacing);
+        if (align == Align.Center) x -= (w - (spacing != 0 ? spacing : 0)) / 2; else if (align == Align.Right) x -= w;
+        Ink.Color = col;
+        foreach (var (tf, run) in Runs(f, s))
+        {
+            var font = RunFont(f, tf, size, skew);
+            if (spacing == 0) { c.DrawText(run, x, baseline, SKTextAlign.Left, font, Ink); x += font.MeasureText(run); continue; }
+            foreach (char ch in run)
+            {
+                string g = ch.ToString();
+                c.DrawText(g, x, baseline, SKTextAlign.Left, font, Ink);
+                x += font.MeasureText(g) + spacing;
+            }
+        }
+    }
+
+    /// <summary>CSS `line-height: normal` for the face at this size.</summary>
+    public static float LineHeight(Face f, float size)
+    {
+        var m = Font(f, size).Metrics;
+        return m.Descent - m.Ascent + m.Leading;
+    }
+
+    /// <summary>The baseline for a line of height `lineH` whose top is at `top`, the way CSS half-leading places it.</summary>
+    public static float Baseline(Face f, float size, float top, float lineH)
+    {
+        var m = Font(f, size).Metrics;
+        return top + (lineH - (m.Descent - m.Ascent)) / 2 - m.Ascent;
+    }
+
+    /// <summary>Baseline that vertically centres the face's ascent+descent on `cy`.</summary>
+    public static float BaselineCentered(Face f, float size, float cy)
+    {
+        var m = Font(f, size).Metrics;
+        return cy - (m.Ascent + m.Descent) / 2;
+    }
+
+    /// <summary>Greedy word wrap.</summary>
+    public static List<string> Wrap(string s, Face f, float size, float maxWidth)
+    {
+        var lines = new List<string>();
+        string line = "";
+        foreach (var word in s.Split(' '))
+        {
+            string t = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && Measure(t, f, size) > maxWidth) { lines.Add(line); line = word; }
+            else line = t;
+        }
+        if (line.Length > 0) lines.Add(line);
+        return lines;
+    }
+}

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MAX_LINES = 1000;
-const BINARY = /\.(bin|png|jpe?g|gif|webp|glb|woff2?|ico|mp3|ogg|wav)$/i;
+const BINARY = /\.(bin|png|jpe?g|gif|webp|glb|woff2?|ttf|icns|ico|mp3|ogg|wav)$/i;
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
