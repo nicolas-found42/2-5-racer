@@ -10,6 +10,8 @@ import {
   SHIRTS, SKINS, HAIRS, FLAGS, HOARD,
 } from './model_builders.js';
 
+export { FLAGS, HOARD } from './model_builders.js';
+
 export const MODEL_DEFS = {};
 export function def(name, o, build) { o.build = build; o.name = name; MODEL_DEFS[name] = o; }
 const _models = {};

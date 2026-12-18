@@ -106,6 +106,7 @@ export function renderChunk(W, cx, cy) {
   const cv = makeCanvas(S, S), ctx = cv.getContext('2d');
   const img = ctx.createImageData(S, S), data = img.data;
   const th = W.theme, tr = W.track, seed = W.seed;
+  // ===== SAMPLE GRID: precompute terrain samples at 8px intervals =====
   const G = 8, gn = Math.ceil(S / G) + 2;
   const hs = new Float32Array(gn * gn), pt = new Float32Array(gn * gn), lk = new Float32Array(gn * gn), fr = new Float32Array(gn * gn), ni = new Int32Array(gn * gn);
   let anyTrack = false;
@@ -125,6 +126,7 @@ export function renderChunk(W, cx, cy) {
   const startI = tr.startI, finishI = tr.finishI, splits = tr.splits;
   const jumps = tr.marks.filter(m => m.t === 'jump').map(m => m.i);
   const iceC = ROADS.ice.c;
+  // ===== PER-PIXEL RENDERING LOOP =====
   for (let py = 0; py < S; py++) {
     const wy = y0 + py, gyf = py / G, gy = gyf | 0, fy = gyf - gy;
     for (let px = 0; px < S; px++) {
@@ -136,7 +138,7 @@ export function renderChunk(W, cx, cy) {
       const frv = fr[k] * w00 + fr[k + 1] * w10 + fr[k2] * w01 + fr[k2 + 1] * w11;
       const hp = hash2(wx, wy, seed);
       const dth = BAYER[(wx & 3) | ((wy & 3) << 2)] / 16 - 0.47;
-      // --- track ---
+      // --- track distance ---
       let ad = 1e9, half = 0, ti = -1;
       if (anyTrack) {
         const n0 = ni[(fy > 0.5 ? k2 : k) + (fx > 0.5 ? 1 : 0)];
@@ -148,7 +150,7 @@ export function renderChunk(W, cx, cy) {
           ad = q.ad; ti = q.i; half = tr.w[ti];
         }
       }
-      // --- base ground ---
+      // --- base ground: color ramps, zones, fields, tufts ---
       let ramp = th.ground, zone = 0;
       if (frv + dth * 0.05 > forestThr + 0.03) { ramp = th.floor; zone = 1; }
       else if (ptv + dth * 0.04 > th.patch) { ramp = th.ground2; zone = 2; }
@@ -179,7 +181,7 @@ export function renderChunk(W, cx, cy) {
         if (zone === 0) { const v = ((wy + Math.sin(wx * 0.06 + ptv * 24) * 3.5 + ptv * 90) % 8 + 8) % 8; if (v < 1) col = tc1; else if (v < 2 && (hp & 1)) col = tc0; }
         else if ((hp & 255) < 10) col = 0x8a6444; else if (((hp >> 8) & 255) < 8) col = 0xe4c090;
       }
-      // --- lakes ---
+      // --- lakes: frozen ice or liquid water with shorelines ---
       let wet = 0;
       if (th.lake < 1) {
         const l = lk[k] * w00 + lk[k + 1] * w10 + lk[k2] * w01 + lk[k2 + 1] * w11 - (ad < 120 ? (120 - ad) / 120 * 0.5 : 0) - th.lake;
@@ -198,7 +200,7 @@ export function renderChunk(W, cx, cy) {
           } else col = l > -0.006 + dth * 0.004 ? th.shore[1] : (((hp & 7) < 4) ? th.shore[0] : col);
         }
       }
-      // --- rivers ---
+      // --- rivers: gorge cliffs or normal water ---
       let riv = -1e9, rvo = null;
       if (anyRiver) {
         riv = riverAt(W, wx, wy); rvo = W._rv;
@@ -216,7 +218,7 @@ export function renderChunk(W, cx, cy) {
           else col = riv > -3.5 + dth * 2 ? th.shore[1] : ((hp & 3) < 2 ? th.shore[0] : col);
         }
       }
-      // --- road ---
+      // --- road surface: tarmac, cobble, ice, gravel, dirt, sand, snow, mud, wood ---
       if (ti >= 0 && ad < half + 9) {
         const sid = tr.surf[ti], key = SURFS[sid].key, u = q.d, s = q.fi * STEP;
         const loose = sid === SURF.gravel || sid === SURF.dirt || sid === SURF.sand || sid === SURF.snow || sid === SURF.mud;
@@ -373,7 +375,7 @@ export function placeScenery(W) {
       if (rnd() < 0.05) { at(i + 2, side * (h + 36 + rnd() * 6)); add('gazebo' + ((rnd() * 3) | 0), P.x, P.y, P.a, {}); }
     }
   };
-  // start and finish
+  // ===== START/FINISH: arches, crowds, service park =====
   arch('arch_start', tr.startI); arch('arch_finish', tr.finishI);
   crowd(tr.startI - 34, tr.startI + 22, -1, 3); crowd(tr.startI - 34, tr.startI + 22, 1, 3);
   crowd(tr.finishI - 30, tr.finishI + 50, -1, 3); crowd(tr.finishI - 30, tr.finishI + 50, 1, 3);
@@ -385,12 +387,14 @@ export function placeScenery(W) {
     at(tr.finishI + 62, hw(tr.finishI) + 12); add('marshal_a', P.x, P.y, P.a, { anim: 1 }); mIdx('marshal_b');
     for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { at(tr.startI - 4 - k * 9, sd * (hw(tr.startI) + 3)); add('cone', P.x, P.y, 0, {}); }
   }
+  // ===== SPLIT POINTS: flags and marshals =====
   for (const si of tr.splits) {
     for (const sd of [-1, 1]) { at(si, sd * (hw(si) + 5)); add('cp_flag', P.x, P.y, P.a + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), { force: 1 }); }
     at(si - 3, hw(si) + 11); add('marshal_a', P.x, P.y, faceRoad(1, P.a), { anim: 1 }); mIdx('marshal_b');
   }
+  // ===== CROWD ZONES =====
   for (const z of tr.zones) if (z.t === 'crowd') { crowd(z.i0, z.i1, -1, 2); crowd(z.i0, z.i1, 1, 2); }
-  // marks
+  // ===== TRACK MARKS: jumps, bridges, fords, landmarks =====
   for (const m of tr.marks) {
     if (m.t === 'jump') for (const sd of [-1, 1]) { at(m.i - 16, sd * (hw(m.i) + 6)); add('caution', P.x, P.y, P.a + Math.PI / 2, {}); }
     if (m.t === 'bridge' || m.t === 'gorge') {
@@ -400,7 +404,7 @@ export function placeScenery(W) {
     if (m.t === 'ford') for (const sd of [-1, 1]) { at(m.i - 18, sd * (hw(m.i) + 6)); add('board', P.x, P.y, P.a + Math.PI / 2, {}); }
     if (m.t === 'land') { at(m.i, m.side * (hw(m.i) + m.off)); add(m.model, P.x, P.y, faceRoad(m.side, P.a), { force: 1 }); }
   }
-  // corners
+  // ===== CORNER MARKINGS: chevrons, tyres, tape, spectators =====
   const tarmac = W.country.surf === 'tarmac';
   for (const n of tr.notes) if (n.kind === 'turn') {
     const mid = (n.i + n.i1) / 2, out = -n.dir;
@@ -417,7 +421,7 @@ export function placeScenery(W) {
     }
     if (n.sev <= 4 && tarmac && rnd() < 0.5) { at(n.i - 6, out * (hw(n.i) + 3)); add('cone', P.x, P.y, 0, {}); at(n.i - 3, out * (hw(n.i) + 3)); add('cone', P.x, P.y, 0, {}); }
   }
-  // villages
+  // ===== VILLAGES: houses, fences, props, people =====
   for (const z of tr.zones) if (z.t === 'village') {
     for (const side of [-1, 1]) {
       let s = z.i0 * STEP + rnd() * 20;
@@ -442,13 +446,13 @@ export function placeScenery(W) {
       }
     }
   }
-  // biome scatter
+  // ===== BIOME SCATTER: forest, open, roadside =====
   const R = 520, F = th.forest, O = th.open, SD = th.side;
   const inVillage = (i) => { for (const z of tr.zones) if (z.t === 'village' && i >= z.i0 - 6 && i <= z.i1 + 6) return true; return false; };
   const inZone = (i) => { for (const z of tr.zones) if (i >= z.i0 - 10 && i <= z.i1 + 10) return true; return i < tr.startI + 30 || i > tr.finishI - 34; };
   const dry = (x, y, minEdge) => { if (W.rivers.length && riverAt(W, x, y) > -8) return false; trackQuery(tr, x, y, Q); if (Q.i >= 0 && Q.ad - tr.w[Q.i] < minEdge) return false; return lakeAt(W, x, y, Q.i >= 0 ? Q.ad : 1e9) < -0.012; };
   const group = (x, y, name, n, spread, ha) => { let c = 0; for (let k = 0; k < n * 3 && c < n; k++) { const gx = x + (rnd() - 0.5) * spread, gy = y + (rnd() - 0.5) * spread; if (dry(gx, gy, 20) && add(name, gx, gy, ha + (rnd() - 0.5) * 1.2, { space: 5 }) >= 0) c++; } };
-  // a long column on the move beside a straight: the migration, or a caravan
+  // ===== TREK COLUMNS: migrations and caravans =====
   W.spots = [];
   if (th.trek) {
     const T = th.trek, runs = []; let r0 = -1;
@@ -465,14 +469,14 @@ export function placeScenery(W) {
       if (T.lead) { const fi = back ? f0 - 3 : f0 + cols * T.gap / STEP + 3; at(fi, side * (hw(fi) + 26)); person(P.x, P.y, P.a + (back ? Math.PI : 0)); }
     }
   }
-  // herds near the road, so there is always something alive in view
+  // ===== HERDS: animals near the road =====
   if (th.herd && th.herdEvery) for (let fi = tr.startI + 16 + rnd() * th.herdEvery; fi < tr.finishI - 16; fi += th.herdEvery * (0.6 + rnd() * 0.8)) {
     if (inZone(fi)) continue;
     const side = rnd() < 0.5 ? -1 : 1, name = pick(th.herd), big = /elephant|rhino|giraffe|moose/.test(name);
     at(fi, side * (hw(fi) + 36 + rnd() * 90));
     group(P.x, P.y, name, big ? 2 + ((rnd() * 4) | 0) : 5 + ((rnd() * 8) | 0), big ? 90 : 64, rnd() * TAU);
   }
-  // camps: people round a fire with their cars or tents
+  // ===== CAMPS: people around campfires =====
   if (th.campEvery) for (let fi = tr.startI + 60 + rnd() * th.campEvery; fi < tr.finishI - 40; fi += th.campEvery * (0.7 + rnd() * 0.6)) {
     if (inZone(fi) || curvAt(fi) > 1 / 120) continue;
     const side = rnd() < 0.5 ? -1 : 1, list = th.camp || [['parked0', 1], ['parked1', 1], ['parked2', 1], ['parked3', 1], ['gazebo0', 1], ['gazebo1', 0.7]];
@@ -483,6 +487,7 @@ export function placeScenery(W) {
     for (let k = 0; k < n; k++) { const a = a0 + k * TAU / n + (rnd() - 0.5) * 0.5, r = 19 + rnd() * 7, px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r; if (dry(px, py, 22)) add(pick(list), px, py, a + Math.PI / 2 + (rnd() - 0.5) * 0.4, {}); }
     for (let k = 0; k < 5; k++) { const a = rnd() * TAU, r = 6 + rnd() * 4; person(cx + Math.cos(a) * r, cy + Math.sin(a) * r, a + Math.PI); }
   }
+  // ===== ROADSIDE SCATTER: main biome placement loop =====
   for (let fi = 2; fi < tr.n - 2; fi += 5) {
     const h = hw(fi), vil = inVillage(fi);
     for (let off = -R; off <= R; off += 20) {
@@ -530,7 +535,7 @@ export function placeScenery(W) {
       }
     }
   }
-  // freeze into typed arrays + grid
+  // ===== FINALIZE: freeze into typed arrays + spatial grid =====
   const n = W.ox.length;
   W.on = n;
   W.ox = Float32Array.from(W.ox); W.oy = Float32Array.from(W.oy); W.orot = Float32Array.from(W.orot); W.om = Int16Array.from(W.om);
