@@ -44,7 +44,22 @@ def get_car_metadata(code, game):
         return None
     catalog = json.loads(catalog_path.read_text())
     for entry in catalog:
-        if entry.get('code') == code and entry.get('game') == game:
+        entry_code = entry.get('code', '')
+        entry_game = entry.get('game', '')
+        if entry_game != game:
+            continue
+        # Direct match
+        if entry_code == code:
+            return entry
+        # GT1: catalog has GT_SIMULATION__A_A7R, manifest has _a-a7r
+        if game == 'gran-turismo':
+            # Extract raw from catalog code and compare
+            raw = entry_code.split('__')[-1] if '__' in entry_code else entry_code
+            raw_file = '_' + raw.replace('_', '-').lower()
+            if raw_file == code:
+                return entry
+        # MC3: catalog has MC3_VP_XXX
+        if game == 'midnight-club-3-remix' and code in entry_code:
             return entry
     return None
 
@@ -54,13 +69,21 @@ def map_physics_stats(meta):
     if not meta:
         return {'power': 1.0, 'top': 1.0, 'grip': 1.0, 'steer': 1.0, 'loose': 1.0, 'drive': 'rwd'}
     
-    bhp = meta.get('bhp', 200)
-    kg = meta.get('kg', 1200)
-    top_speed = float(meta.get('topSpeed', '200'))
-    agility = meta.get('agility', 0.5)
-    speed_rating = meta.get('speed', 0.5)
-    weight_rating = meta.get('weight', 0.5)
-    body_style = meta.get('bodyStyle', 'sedan')
+    def safe_float(v, default):
+        if v is None:
+            return default
+        try:
+            return float(v)
+        except (ValueError, TypeError):
+            return default
+    
+    bhp = safe_float(meta.get('bhp'), 200)
+    kg = safe_float(meta.get('kg'), 1200)
+    top_speed = safe_float(meta.get('topSpeed'), 200)
+    agility = safe_float(meta.get('agility'), 0.5)
+    speed_rating = safe_float(meta.get('speed'), 0.5)
+    weight_rating = safe_float(meta.get('weight'), 0.5)
+    body_style = meta.get('bodyStyle') or 'coupe'
     
     # Power-to-weight ratio
     pwr = bhp / kg if kg > 0 else 0.15
@@ -80,9 +103,9 @@ def map_physics_stats(meta):
     
     # Drivetrain from body style
     drive_map = {
-        'hatch': 'fwd', 'wagon': 'fwd', 'sedan': 'fwd',
+        'hatch': 'fwd', 'wagon': 'fwd', 'sedan': 'fwd', 'hatchback': 'fwd',
         'coupe': 'rwd', 'convertible': 'rwd',
-        'suv': 'awd', 'truck': 'awd', 'van': 'awd',
+        'suv': 'awd', 'truck': 'awd', 'van': 'awd', 'pickup': 'awd',
     }
     drive = drive_map.get(body_style.lower(), 'rwd')
     
@@ -112,18 +135,58 @@ def map_price(meta):
     return price_map.get(group, 8000)
 
 
+def find_glb_path(game, code):
+    """Find the GLB file path for a car based on game and code."""
+    base = CARMODELS_ROOT / 'dealership/public' / game
+    
+    # Try direct path first
+    direct = base / f'{code}.glb'
+    if direct.exists():
+        return direct
+    
+    # Game-specific path patterns
+    if game == 'gran-turismo':
+        p = base / 'simulation' / f'{code}.glb'
+        if p.exists():
+            return p
+    elif game == 'gran-turismo-4':
+        p = base / 'previews' / f'{code}.glb'
+        if p.exists():
+            return p
+    elif game == 'midnight-club-3-remix':
+        # Catalog code is MC3_VP_XXX, file is vp_xxx.glb in previews/
+        if code.startswith('MC3_VP_'):
+            fname = code.replace('MC3_VP_', 'vp_').lower() + '.glb'
+            p = base / 'previews' / fname
+            if p.exists():
+                return p
+        p = base / 'previews' / f'{code}.glb'
+        if p.exists():
+            return p
+    
+    # Try common subdirectories
+    for subdir in ['simulation', 'previews', 'native']:
+        p = base / subdir / f'{code}.glb'
+        if p.exists():
+            return p
+    
+    return None
+
+
+def js_escape(s):
+    """Escape a string for use in a JS single-quoted string literal."""
+    return s.replace('\\', '\\\\').replace("'", "\\'")
+
+
 def convert_car(car_spec):
     """Convert a single car and return its JS data + spec."""
     game = car_spec['game']
     code = car_spec['code']
     car_id = car_spec['id']
     
-    glb_path = CARMODELS_ROOT / f'dealership/public/{game}/{code}.glb'
-    if not glb_path.exists():
-        # Try simulation subdirectory for Gran Turismo
-        glb_path = CARMODELS_ROOT / f'dealership/public/{game}/simulation/{code}.glb'
-    if not glb_path.exists():
-        print(f'  Skipping {code}: GLB not found at {glb_path}')
+    glb_path = find_glb_path(game, code)
+    if glb_path is None or not glb_path.exists():
+        print(f'  Skipping {code}: GLB not found for {game}')
         return None
     
     L = car_spec.get('L', 26)
@@ -227,11 +290,11 @@ def generate_js_output(all_car_data, all_specs):
         "const IMPORTED_CAR_SPECS = [",
     ]
     for spec in all_specs:
-        paints_js = ', '.join(f"{{ name: '{p}' }}" for p in spec['paints'])
-        spec_lines.append(f"  {{ id: '{spec['id']}', name: '{spec['name']}', tag: '{spec['tag']}',")
-        spec_lines.append(f"    price: {spec['price']}, source: '{spec['source']}', code: '{spec['code']}',")
-        spec_lines.append(f"    power: {spec['power']}, top: {spec['top']}, grip: {spec['grip']}, steer: {spec['steer']}, loose: {spec['loose']}, drive: '{spec['drive']}',")
-        spec_lines.append(f"    voxelData: '{spec['voxelData']}', paints: [{paints_js}] }},")
+        paints_js = ', '.join(f"{{ name: '{js_escape(p)}' }}" for p in spec['paints'])
+        spec_lines.append(f"  {{ id: '{js_escape(spec['id'])}', name: '{js_escape(spec['name'])}', tag: '{js_escape(spec['tag'])}',")
+        spec_lines.append(f"    price: {spec['price']}, source: '{js_escape(spec['source'])}', code: '{js_escape(spec['code'])}',")
+        spec_lines.append(f"    power: {spec['power']}, top: {spec['top']}, grip: {spec['grip']}, steer: {spec['steer']}, loose: {spec['loose']}, drive: '{js_escape(spec['drive'])}',")
+        spec_lines.append(f"    voxelData: '{js_escape(spec['voxelData'])}', paints: [{paints_js}] }},")
     spec_lines.append("];")
     spec_lines.append("")
     
