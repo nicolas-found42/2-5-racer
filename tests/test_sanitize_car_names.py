@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Unit and catalog-level tests for tools/sanitize_car_names.py."""
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -66,6 +68,25 @@ class TestSanitizeCarNames(unittest.TestCase):
         self.assertEqual(specs['gt4_citr0003']['category'], 'sport')   # Citroen Xantia
         self.assertEqual(specs['gt4_niss0042']['category'], 'tuner')   # Nissan Exa
 
+    def test_catalog_row_format_round_trip(self):
+        specs = [{
+            'id': 'test_car', 'name': 'Test Car', 'category': 'sport', 'price': 1000,
+            'power': 1.1, 'top': 1.2, 'grip': 1.3, 'steer': 1.4,
+            'loose': 1.5, 'drive': 'awd',
+        }]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'cars_catalog.js'
+            scn.write_catalog(specs, path)
+            self.assertIn(
+                '  ["test_car", "Test Car", "sport", 1000, 1.1, 1.2, 1.3, 1.4, 1.5, "awd"],',
+                path.read_text(),
+            )
+            self.assertEqual(scn.load_catalog(path), specs)
+
+            # The loader also accepts the previous object-per-line format.
+            path.write_text('export const CAR_SPECS = [\n  ' + json.dumps(specs[0]) + ',\n];\n')
+            self.assertEqual(scn.load_catalog(path), specs)
+
     def test_committed_catalog_is_clean_and_idempotent(self):
         specs = scn.load_catalog()
         self.assertEqual(len(specs), 1262)
@@ -73,6 +94,10 @@ class TestSanitizeCarNames(unittest.TestCase):
         # Re-running sanitization on already-sanitized catalog is idempotent
         again = scn.sanitize_catalog(specs)
         self.assertEqual(again, specs)
+        with tempfile.TemporaryDirectory() as directory:
+            regenerated = Path(directory) / 'cars_catalog.js'
+            scn.write_catalog(again, regenerated)
+            self.assertEqual(regenerated.read_text(), scn.CATALOG_PATH.read_text())
 
 
 if __name__ == '__main__':
