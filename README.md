@@ -92,14 +92,14 @@ Every surface applies multipliers to lateral grip, traction, drag and bumpiness;
 - A crest crossed fast enough launches the car; the buggy flies farther. Landing squashes the body and shakes the camera.
 - Contact with scenery costs speed and counts as a hit. Light objects such as snow poles and snowmen are knocked away.
 
-The starter car is front-wheel drive. The [Cars](#cars) table lists every car's drivetrain, price and character; [Cars and the garage](#cars-and-the-garage) explains buying and paint. Your stage times feed [Medals, credits and the championship](#medals-credits-and-the-championship).
+The starter car is a rear-wheel-drive classic coupe. The [Cars](#cars) table lists every car's drivetrain, price and character; [Cars and the garage](#cars-and-the-garage) explains buying and paint. Your stage times feed [Medals, credits and the championship](#medals-credits-and-the-championship).
 
 <details>
 <summary>Simulation details</summary>
 
 - The physics runs at a fixed 120 Hz. The picture blends the last two physics steps so motion stays smooth at any screen rate.
 - A robot driver (`botDrive`) sets the par times used for medals and drives the attract-mode race behind the title screen.
-- The attract race uses the Kestrel RS on the next unlocked stage.
+- The attract race uses the Ford GT on the next unlocked stage.
 - Resetting the car moves it a short way back along the road from its current track position.
 
 </details>
@@ -128,11 +128,11 @@ The results screen shows the effect of a run as soon as it ends. Credits go to [
 
 ### Cars and the garage
 
-The starter car is free and slow, and the credits from stages need somewhere to go.
+The starter car is free, and the credits from stages need somewhere to go.
 
-There are seventy-seven cars. Each has a price, a drivetrain (FWD, RWD or AWD), stats shown as bars in the Garage (power, top speed, grip, steering, loose ground) and a set of paint schemes. The [Cars](#cars) table lists every car with its drivetrain, price and character. Each car scales the [handling model](#how-the-car-handles) through its stats.
+There are seventy-one cars, all imported from the [carmodels](../carmodels) repository. Each has a price, a drivetrain (FWD, RWD or AWD), stats shown as bars in the Garage (power, top speed, grip, steering, loose ground) and a set of paint schemes. The [Cars](#cars) table lists every car with its drivetrain, price and character. Each car scales the [handling model](#how-the-car-handles) through its stats.
 
-The Garage browses the car list, previews a repaint live, buys a car with credits and selects the car to drive. Paint is remembered per car, and the starter Pikku 1300 is owned from the start. For example, with enough credits for the [Volpe GT](#cars), open the Garage, select it, pick a swatch and choose **Buy**.
+The Garage browses the car list, previews a repaint live, buys a car with credits and selects the car to drive. Paint is remembered per car, and the starter Ford '49 is owned from the start. For example, with enough credits for the [Cobra](#cars), open the Garage, select it, pick a swatch and choose **Buy**.
 
 Credits come from [Medals, credits and the championship](#medals-credits-and-the-championship); paint and ownership are kept by [Saving progress](#saving-progress).
 
@@ -204,18 +204,9 @@ Seven rallies, three stages each. Each rally has one home surface; a stage can c
 
 Prices are in credits. Every car has five paint schemes and the same five stats (power, top speed, grip, steering, loose ground). See [Cars and the garage](#cars-and-the-garage). Source: `11_cars.js`.
 
-The game includes 6 original cars and 71 imported cars from the [carmodels](../carmodels) repository (Ford Racing 2, Gran Turismo, Gran Turismo 4, and Midnight Club 3). Open the [art gallery](#open-the-art-gallery) with `#gallery:car` to browse all cars and paints.
+The game includes 71 cars imported from the [carmodels](../carmodels) repository (Ford Racing 2, Gran Turismo, Gran Turismo 4, and Midnight Club 3), converted at 2x resolution with true 1:1 real-world proportions. Open the [art gallery](#open-the-art-gallery) with `#gallery:car` to browse all cars and paints.
 
-| Car | Drive | Price | Character |
-| --- | --- | --- | --- |
-| Pikku 1300 | FWD | 0 (starter) | Front-drive hatch. Light, honest, hard to upset. |
-| Volpe GT | RWD | 3,500 | Rear-drive coupe. Loves to go sideways. |
-| Tundra 4x4 | AWD | 8,000 | Tall, heavy, unstoppable on loose ground. |
-| Dune Hopper | RWD | 12,000 | Long-travel buggy. Floats over sand and bumps. |
-| Kestrel RS | AWD | 15,000 | All-wheel-drive rally weapon. Grip everywhere. |
-| Sabre S4 | AWD | 26,000 | Mid-engined monster. Enormous power, tiny margin. |
-
-**Imported cars by source:**
+**Cars by source:**
 
 | Source Game | Count | Examples |
 | --- | ---: | --- |
