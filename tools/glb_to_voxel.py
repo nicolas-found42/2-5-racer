@@ -727,12 +727,20 @@ def rasterize_triangles(triangles, grid, precision=0.1):
 def sample_colors(triangles, grid):
     """Sample texture colors for each voxel and build color palette.
 
-    For each voxel, find which triangle contributed it, sample the texture
-    at the triangle's UV centroid, and store the color.
+    For each voxel, collect ALL overlapping triangles, then pick the one
+    whose normal points most outward (away from the model center). This
+    ensures exterior body colors win over interior colors (floor pans,
+    chassis, seats).
+
     Returns: (palette, color_map) where color_map maps voxel index to palette index
     """
-    # Build a map from voxel index to contributing triangle
-    voxel_tri = {}
+    # Compute model center for outward direction reference
+    center_x = grid.sx / 2.0
+    center_y = grid.sy / 2.0
+    center_z = grid.sz / 2.0
+
+    # Build a map from voxel index to list of (tri_idx, outward_dot)
+    voxel_tris = {}
     for tri_idx, tri in enumerate(triangles):
         verts = tri["verts"]
         min_x = min(v[0] for v in verts)
@@ -747,14 +755,28 @@ def sample_colors(triangles, grid):
         y1 = min(grid.sy - 1, int(math.ceil(max_y)))
         z0 = max(0, int(math.floor(min_z)))
         z1 = min(grid.sz - 1, int(math.ceil(max_z)))
+        nx, ny, nz = tri["normal"]
         for z in range(z0, z1 + 1):
             for y in range(y0, y1 + 1):
                 for x in range(x0, x1 + 1):
                     center = (x + 0.5, y + 0.5, z + 0.5)
                     if tri_box_overlap(center, (0.5, 0.5, 0.5), verts):
                         idx = grid.index(x, y, z)
-                        if idx not in voxel_tri:
-                            voxel_tri[idx] = tri_idx
+                        # Outward direction from model center to voxel
+                        ox = (x + 0.5) - center_x
+                        oy = (y + 0.5) - center_y
+                        oz = (z + 0.5) - center_z
+                        olen = math.sqrt(ox * ox + oy * oy + oz * oz) or 1.0
+                        dot = (nx * ox + ny * oy + nz * oz) / olen
+                        if idx not in voxel_tris:
+                            voxel_tris[idx] = []
+                        voxel_tris[idx].append((tri_idx, dot))
+
+    # For each voxel, pick the triangle with the highest outward dot product
+    voxel_tri = {}
+    for idx, candidates in voxel_tris.items():
+        best_tri = max(candidates, key=lambda c: c[1])
+        voxel_tri[idx] = best_tri[0]
 
     # Sample colors
     raw_colors = []
@@ -774,7 +796,6 @@ def sample_colors(triangles, grid):
             cr = (colors[0][0] + colors[1][0] + colors[2][0]) / 3
             cg = (colors[0][1] + colors[1][1] + colors[2][1]) / 3
             cb = (colors[0][2] + colors[1][2] + colors[2][2]) / 3
-            # Convert from linear to sRGB approximation
             r = int(min(255, max(0, r * cr)))
             g = int(min(255, max(0, g * cg)))
             b = int(min(255, max(0, b * cb)))
@@ -800,6 +821,95 @@ def sample_colors(triangles, grid):
         color_map[idx] = nearest_color(color, palette)
 
     return palette, color_map
+
+
+def fill_interior(grid):
+    """Fill hollow interior columns to prevent see-through artifacts.
+
+    For each (x, y) column, find the min and max z of solid voxels and
+    fill everything between them. The game renders voxels as flat slices,
+    so interior voxels are never visible but prevent seeing through gaps.
+    """
+    filled = 0
+    for y in range(grid.sy):
+        for x in range(grid.sx):
+            col_solid_z = [z for z in range(grid.sz) if grid.flags[grid.index(x, y, z)] > 0]
+            if not col_solid_z:
+                continue
+            z_min = min(col_solid_z)
+            z_max = max(col_solid_z)
+            # Find the color of the topmost solid voxel in this column
+            top_idx = grid.index(x, y, z_max)
+            top_color = grid.colors[top_idx]
+            top_flag = grid.flags[top_idx]
+            for z in range(z_min, z_max + 1):
+                idx = grid.index(x, y, z)
+                if grid.flags[idx] == 0:
+                    grid.flags[idx] = 1  # solid
+                    grid.colors[idx] = top_color
+                    filled += 1
+    return filled
+
+
+def identify_body_accent_colors(palette, color_map, grid):
+    """Identify which palette indices are 'body' and 'accent' colors.
+
+    Body = the most frequently used saturated color (the car's main paint).
+    Accent = the second most frequent saturated color (stripes, trim).
+
+    Returns: (body_indices, accent_indices) as sets of palette indices.
+    """
+    from collections import Counter
+
+    # Count palette usage weighted by saturation
+    usage = Counter()
+    for idx in range(len(grid.flags)):
+        if grid.flags[idx] == 0:
+            continue
+        ci = grid.colors[idx]
+        if ci < len(palette):
+            usage[ci] += 1
+
+    def saturation(rgb):
+        return max(rgb) - min(rgb)
+
+    # Sort palette indices by (usage * saturation) descending
+    scored = []
+    for ci, count in usage.items():
+        if ci >= len(palette):
+            continue
+        sat = saturation(palette[ci])
+        # Skip near-black (tires) and near-white (highlights)
+        r, g, b = palette[ci]
+        if max(r, g, b) < 30:
+            continue
+        if min(r, g, b) > 230 and sat < 20:
+            continue
+        scored.append((count * (1 + sat / 255.0), ci))
+
+    scored.sort(reverse=True)
+
+    body_indices = set()
+    accent_indices = set()
+    if scored:
+        body_idx = scored[0][1]
+        body_rgb = palette[body_idx]
+        body_indices.add(body_idx)
+        # Also include palette entries very close to the body color
+        for ci in range(len(palette)):
+            if ci == body_idx:
+                continue
+            r, g, b = palette[ci]
+            br, bg, bb = body_rgb
+            dist = abs(r - br) + abs(g - bg) + abs(b - bb)
+            if dist < 40:
+                body_indices.add(ci)
+    if len(scored) > 1:
+        accent_idx = scored[1][1]
+        if accent_idx not in body_indices:
+            accent_indices.add(accent_idx)
+
+    return body_indices, accent_indices
 
 
 def classify_voxels(grid, color_map, palette):
@@ -866,6 +976,14 @@ def convert_glb_to_voxel(input_path, output_path, voxels_per_meter=VOXELS_PER_ME
     print("Classifying voxels...")
     classify_voxels(grid, color_map, palette)
 
+    print("Filling interior holes...")
+    filled = fill_interior(grid)
+    print(f"  Filled {filled} interior voxels")
+
+    print("Identifying body/accent colors...")
+    body_indices, accent_indices = identify_body_accent_colors(palette, color_map, grid)
+    print(f"  Body palette indices: {sorted(body_indices)}, accent: {sorted(accent_indices)}")
+
     print("Encoding RLE data...")
     rle_data = grid.to_rle()
     print(f"  RLE data: {len(rle_data) // 3} runs")
@@ -880,13 +998,15 @@ def convert_glb_to_voxel(input_path, output_path, voxels_per_meter=VOXELS_PER_ME
         "const IMPORTED_CARS = {};",
         "",
     ]
-   
+
     # Car ID from filename
     car_id = Path(input_path).stem.lower().replace('_', '_')
-    
+
     js_lines.append(f"IMPORTED_CARS['{car_id}'] = {{")
     js_lines.append(f"  sx: {target_sx}, sy: {target_sy}, sz: {target_sz},")
     js_lines.append(f"  palette: [{', '.join(f'0x{r:02x}{g:02x}{b:02x}' for r, g, b in palette)}],")
+    js_lines.append(f"  body: [{', '.join(str(i) for i in sorted(body_indices))}],")
+    js_lines.append(f"  acc: [{', '.join(str(i) for i in sorted(accent_indices))}],")
     js_lines.append(f"  data: [{', '.join(str(v) for v in rle_data)}],")
     js_lines.append("};")
     js_lines.append("")
