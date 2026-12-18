@@ -71,7 +71,7 @@ const Audio2 = (() => {
     const car = run.car, t = ac.currentTime, quiet = G.state !== 'race';
     const gainM = quiet ? (G.state === 'attract' ? 0.25 : 0) : 1;
     const sp = car.spec, rpm = car.rpm;
-    const base = (sp.id === 'sabre' ? 62 : sp.id === 'tundra' ? 46 : sp.id === 'hopper' ? 70 : sp.id === 'pikku' ? 66 : 56);
+    const base = (sp.drive === 'awd' ? 52 : sp.drive === 'fwd' ? 62 : 56);
     const f = base * (1 + rpm * 2.3) * (car.shiftT > 0 ? 0.9 : 1);
     o1.frequency.setTargetAtTime(f, t, 0.03); o2.frequency.setTargetAtTime(f * 0.5, t, 0.03); o3.frequency.setTargetAtTime(f * 1.505, t, 0.03);
     engFilt.frequency.setTargetAtTime(260 + rpm * 1500 + car.thr * 900, t, 0.05);

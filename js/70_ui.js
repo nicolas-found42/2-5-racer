@@ -76,7 +76,7 @@ const UI = (() => {
     title() {
       const ns = nextStage(), mc = medalCount(), drove = Object.keys(Save.d.best).length;
       return '<section class="screen clear" id="s-title"><div class="logo"><h1>2-5-racer</h1><div class="dust"><i></i><i></i><i></i><i></i><span class="plate">RALLY</span></div>' +
-        '<p>Seven countries, twenty-one stages, six cars. Every tree, house and car is a stack of flat pixel slices.</p></div>' +
+        '<p>Seven countries, twenty-one stages, ' + CARS.length + ' cars. Every tree, house and car is a stack of flat pixel slices.</p></div>' +
         '<div class="tmenu"><button class="btn go" data-a="drive" data-v="' + ns.id + '">' + (drove ? 'Continue' : 'Start rally') + '<small>SS' + (ns.si + 1) + ' ' + ns.name + ' · ' + ns.country.name + '</small></button>' +
         '<div class="row"><button class="btn sm" data-a="rallies">Rallies</button><button class="btn sm" data-a="garage">Garage</button><button class="btn sm" data-a="settings">Settings</button></div>' +
         '<div class="tstat"><span><b>' + drove + '</b>/21 stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">This browser is blocking saves</span>') + '</div></div></section>';
@@ -224,7 +224,7 @@ const UI = (() => {
     $('h-reset').hidden = !touchMode;
   }
   function toAttract() {
-    G.attract = true; G.run = makeRun(G.W, 'kestrel', 0); G.ghost = null; G.ghostRec = null; G.state = 'attract'; debris.length = 0; results = null;
+    G.attract = true; G.run = makeRun(G.W, ATTRACT_CAR, 0); G.ghost = null; G.ghostRec = null; G.state = 'attract'; debris.length = 0; results = null;
     $('hud').hidden = true;
   }
   function startStage(id) {
@@ -409,7 +409,7 @@ const UI = (() => {
     show('title');
     Save.initCloud(() => { applySettings(); if (screen === 'title') show('title'); else toast('Progress loaded from your account'); });
     const ns = nextStage();
-    loadStage(ns.id, 'kestrel', 0, { attract: true, quiet: true }).then(() => { G.W.bakedAll = true; });
+    loadStage(ns.id, ATTRACT_CAR, 0, { attract: true, quiet: true }).then(() => { G.W.bakedAll = true; });
   };
   U.show = show; U.startStage = startStage; U.isTouch = () => touchMode; U.setTouch = (v) => { touchMode = v; applySettings(); };
   return U;

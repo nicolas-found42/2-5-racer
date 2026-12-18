@@ -130,11 +130,11 @@ if (!location.hash.startsWith('#gallery')) boot();
 // hooks for the test scripts
 window.__dbg = {
   G,
-  tick(dt) { if (G.W && G.run) { if (G.state === 'race' || G.state === 'attract') stepGame(dt); renderFrame(G, dt); } if (hasUI) UI.hud(G, dt); }, load: (s, c, p, o) => loadStage(s, c || 'pikku', p || 0, o),
+  tick(dt) { if (G.W && G.run) { if (G.state === 'race' || G.state === 'attract') stepGame(dt); renderFrame(G, dt); } if (hasUI) UI.hud(G, dt); }, load: (s, c, p, o) => loadStage(s, c || STARTER_CAR, p || 0, o),
   sim(sec, bot) { const run = G.run, inp = G.input; const n = Math.round(sec * 120); for (let i = 0; i < n; i++) { if (bot !== false) botDrive(run, bot || 0.9, inp); if (run.state === 'count') run.count = 0; stepRun(run, inp, FX); if (i % 2 === 0) { carEffects(G, 1 / 60); stepParticles(1 / 60); stepDebris(1 / 60); updateCam(run, 1 / 60, false); } } },
   // a clumsy player: on/off steering and pedals, late reactions, for difficulty checks
   digital(stageId, carId, skill, lag) {
-    const run = makeRun(buildWorld(STAGE_BY_ID[stageId]), carId || 'pikku', 0), b = { steer: 0, thr: 0, brk: 0, hb: false }, inp = { steer: 0, thr: 0, brk: 0, hb: false }, q = [];
+    const run = makeRun(buildWorld(STAGE_BY_ID[stageId]), carId || STARTER_CAR, 0), b = { steer: 0, thr: 0, brk: 0, hb: false }, inp = { steer: 0, thr: 0, brk: 0, hb: false }, q = [];
     let n = 0, stuck = 0; run.botLag = lag / 120;
     while (run.state !== 'done' && n < 120 * 300) {
       botDrive(run, skill, b); const dith = 0.12 + 0.88 * Math.abs(((n / 18) % 1) * 2 - 1); q.push([Math.abs(b.steer) > dith ? sign(b.steer) : 0, b.brk > 0.3 ? 1 : 0]); // taps at about 7 a second

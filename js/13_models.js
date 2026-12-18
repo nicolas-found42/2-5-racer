@@ -292,7 +292,14 @@ def('service', { N: 48, col: [11, 9] }, () => { // service awning with tool ches
   v.box(3, 3, 0, 9, 6, 5, 0xd9372e); v.box(15, 13, 0, 21, 17, 4, 0x3a3a42); v.cyl(17, 5, 0, 3, 2.5, 0x16161b);
   return v;
 });
-[0x7c8794, 0xb33a30, 0x2f5fa8, 0xd8d2c0, 0x3d6b4a].forEach((c, i) => def('parked' + i, { N: 48, col: [13, 6.5] }, () => buildCarVox(CARS[i % 2 ? 1 : 0], { body: c, acc: c, style: 'none' }, { lamps: false })));
+[0x7c8794, 0xb33a30, 0x2f5fa8, 0xd8d2c0, 0x3d6b4a].forEach((c, i) => {
+  const parkedIds = ['49_coupe', 'cobra', 'crown_victoria', 'explorer', 'f150'];
+  const id = parkedIds[i % parkedIds.length];
+  def('parked' + i, { N: 48, col: [20, 10] }, () => {
+    const sp = CAR_BY_ID[id];
+    return buildImportedCarVox(IMPORTED_CARS[sp.voxelData], 0, true);
+  });
+});
 function vFlag(bands, vertical, dot) {
   const v = new Vox(2, 11, 24);
   v.box(0, 0, 0, 1, 1, 24, 0xd8d8de);
