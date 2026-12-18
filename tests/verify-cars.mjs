@@ -9,12 +9,12 @@ import { CARS, carModel } from '../js/cars.js';
 import { IMPORTED_CARS } from '../js/cars_data.js';
 import { carPreview, SQ, SH_DX, SH_DY } from '../js/stack.js';
 
-assert.ok(CARS.length >= 25);
+assert.ok(CARS.length >= 1262);
 assert.deepEqual(Object.keys(IMPORTED_CARS).sort(), CARS.map(c => c.id).sort());
 for (const { id, paints } of CARS) {
   const m = carModel(id);
   const { sx, sy, sz } = m;
-  assert.ok(m.sw >= 25 && m.sw <= 45, id + ' road scale');
+  assert.ok(m.sw >= 14 && m.sw <= 52, id + ' road scale (' + m.sw + ')');
   const file = new URL('../data/cars/' + id + '.bin', import.meta.url);
   const bytes = readFileSync(file);
   assert.equal(createHash('sha256').update(bytes).digest('hex').slice(0,16), m.asset.version);

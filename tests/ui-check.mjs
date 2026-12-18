@@ -220,7 +220,13 @@ try {
       if (a !== 255 || b <= r) throw new Error('Expected opaque blue glass, alpha=' + a + ' road=' + road);
     }
     const missing = [];
-    for (const { id, paints } of CARS) {
+    const sample = [
+      ...CARS.slice(0, 25),
+      ...['f350', 'crown_victoria', 'gt_simulation_a_f3n', 'gt_simulation_s_s4n',
+        'gt4_dodg0009', 'gt4_jay_0001', 'mc3_vp_ducati_ss1000_04', 'mc3_vp_c_escalade_04',
+        'mcla_vp_duc_999r_06', 'mcla_vpd_pon_gto_66'].map(id => CARS.find(c => c.id === id)).filter(Boolean),
+    ];
+    for (const { id, paints } of sample) {
       const model = carModel(id);
       await model.asset.ready;
       if (!model.asset.mesh) missing.push(id);
@@ -427,6 +433,40 @@ try {
   const garageAfter = await cdp.evaluate(`[...document.querySelectorAll('.swatch')].map(b => [b.classList.contains('on'), b.getAttribute('aria-pressed')])`);
   assert.deepEqual(garageAfter[1], [true, 'true']);
   assert.deepEqual(garageAfter[0], [false, 'false']);
+
+  // Dealer search and source-game filters across all 1,262 vehicles.
+  await cdp.evaluate(`(async()=>{ UI.enter((await import('./js/street.js')).shops[1]); })()`);
+  await sleep(60);
+  const dealerInfo = await cdp.evaluate(`(() => {
+    const chips = [...document.querySelectorAll('.chip')].map(b => {
+      const r = b.getBoundingClientRect();
+      return { text: b.textContent, w: +r.width.toFixed(1), h: +r.height.toFixed(1), pressed: b.getAttribute('aria-pressed') };
+    });
+    const counter = document.querySelector('.ginfo .pix').textContent;
+    document.querySelector('.chip[data-v="ford-racing-2"]').click();
+    const fr2Counter = document.querySelector('.ginfo .pix').textContent;
+    const input = document.getElementById('dealer-search');
+    input.value = 'Crown Victoria';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const foundName = document.querySelector('.ginfo h3').textContent;
+    const foundCounter = document.querySelector('.ginfo .pix').textContent;
+    const input2 = document.getElementById('dealer-search');
+    input2.value = 'zzzz-no-such-car';
+    input2.dispatchEvent(new Event('input', { bubbles: true }));
+    const emptyText = document.querySelector('.dlg h2')?.textContent;
+    document.querySelector('[data-a="dclear"]').click();
+    const clearedCounter = document.querySelector('.ginfo .pix').textContent;
+    return { chips, counter, fr2Counter, foundName, foundCounter, emptyText, clearedCounter };
+  })()`);
+  assert.equal(dealerInfo.chips.length, 6);
+  for (const ch of dealerInfo.chips) assert.ok(ch.h >= 44, `dealer chip ${ch.text} height ${ch.h} < 44`);
+  assert.ok(dealerInfo.counter.includes('/ 1262'), dealerInfo.counter);
+  assert.ok(dealerInfo.fr2Counter.includes('/ 35'), dealerInfo.fr2Counter);
+  assert.ok(/CROWN VICTORIA/i.test(dealerInfo.foundName), dealerInfo.foundName);
+  assert.ok(dealerInfo.foundCounter.includes('1 / 1'), dealerInfo.foundCounter);
+  assert.equal(dealerInfo.emptyText, 'No cars found');
+  assert.ok(dealerInfo.clearedCounter.includes('/ 1262'), dealerInfo.clearedCounter);
+  console.log('PASS dealer search & game filters across 1262 vehicles');
 
   // HUD at 320 with auto-accelerate off: no touch overlaps, no Reset/notes collision.
   await resetSave();

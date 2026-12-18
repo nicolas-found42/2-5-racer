@@ -71,6 +71,13 @@ button:focus-visible,.swatch:focus-visible{outline:3px solid var(--sun);outline-
 .swatch{width:44px;height:44px;border-radius:3px;border:3px solid transparent;box-sizing:border-box;position:relative;overflow:hidden}
 .swatch i{position:absolute;right:0;bottom:0;width:45%;height:45%}
 .swatch.on{border-color:var(--paper)}
+.dbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#dealer-search{flex:1 1 200px;min-height:44px;padding:8px 12px;border-radius:4px;border:2px solid var(--line);background:rgba(27,30,40,.9);color:var(--paper);font:600 16px var(--body);box-sizing:border-box}
+#dealer-search::placeholder{color:var(--mute)}
+#dealer-search:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.dchips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:44px;padding:0 12px;border-radius:4px;border:2px solid var(--line);background:rgba(27,30,40,.86);font-family:var(--pix);font-size:12px;text-transform:uppercase;color:var(--paper)}
+.chip.on{background:var(--paper);border-color:var(--paper);color:#15171c}
 
 /* settings */
 .set{display:flex;flex-direction:column;gap:2px;max-width:620px;margin:0 auto;width:100%}
