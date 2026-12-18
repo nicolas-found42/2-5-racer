@@ -727,22 +727,69 @@ def rasterize_triangles(triangles, grid, precision=0.1):
 def sample_colors(triangles, grid):
     """Sample texture colors for each voxel and build color palette.
 
-    For each voxel, collect ALL overlapping triangles, then pick the one
-    whose normal points most outward (away from the model center). This
-    ensures exterior body colors win over interior colors (floor pans,
-    chassis, seats).
+    Uses area-weighted max triangle selection (obj2voxel technique):
+    when multiple triangles overlap a voxel, the one with the largest
+    area wins. This deterministically prefers dominant body panels over
+    small highlight/decal/interior triangles, eliminating white patches
+    and color noise.
+
+    UV sampling uses barycentric interpolation at the voxel center
+    projected onto the triangle plane, giving spatially coherent colors.
 
     Returns: (palette, color_map) where color_map maps voxel index to palette index
     """
-    # Compute model center for outward direction reference
-    center_x = grid.sx / 2.0
-    center_y = grid.sy / 2.0
-    center_z = grid.sz / 2.0
 
-    # Build a map from voxel index to list of (tri_idx, outward_dot)
+    def tri_area(verts):
+        """Compute triangle area via cross product."""
+        ax = verts[1][0] - verts[0][0]
+        ay = verts[1][1] - verts[0][1]
+        az = verts[1][2] - verts[0][2]
+        bx = verts[2][0] - verts[0][0]
+        by = verts[2][1] - verts[0][1]
+        bz = verts[2][2] - verts[0][2]
+        cx = ay * bz - az * by
+        cy = az * bx - ax * bz
+        cz = ax * by - ay * bx
+        return 0.5 * math.sqrt(cx * cx + cy * cy + cz * cz)
+
+    def barycentric_uv(verts, uvs, point):
+        """Compute barycentric coordinates of point projected onto triangle,
+        then interpolate UV. Returns (u, v) or None if projection fails."""
+        v0 = verts[0]
+        v1 = verts[1]
+        v2 = verts[2]
+        # Triangle edges
+        e0x, e0y, e0z = v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]
+        e1x, e1y, e1z = v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]
+        # Vector from v0 to point
+        px, py, pz = point[0] - v0[0], point[1] - v0[1], point[2] - v0[2]
+        # Compute dot products
+        d00 = e0x * e0x + e0y * e0y + e0z * e0z
+        d01 = e0x * e1x + e0y * e1y + e0z * e1z
+        d11 = e1x * e1x + e1y * e1y + e1z * e1z
+        d20 = px * e0x + py * e0y + pz * e0z
+        d21 = px * e1x + py * e1y + pz * e1z
+        denom = d00 * d11 - d01 * d01
+        if abs(denom) < 1e-12:
+            return None
+        v = (d11 * d20 - d01 * d21) / denom
+        w = (d00 * d21 - d01 * d20) / denom
+        u = 1.0 - v - w
+        # Interpolate UV
+        tu = u * uvs[0][0] + v * uvs[1][0] + w * uvs[2][0]
+        tv = u * uvs[0][1] + v * uvs[1][1] + w * uvs[2][1]
+        return (tu, tv)
+
+    # Precompute triangle areas
+    tri_areas = [tri_area(t["verts"]) for t in triangles]
+
+    # Build a map from voxel index to list of (tri_idx, area)
     voxel_tris = {}
     for tri_idx, tri in enumerate(triangles):
         verts = tri["verts"]
+        area = tri_areas[tri_idx]
+        if area < 1e-12:
+            continue
         min_x = min(v[0] for v in verts)
         max_x = max(v[0] for v in verts)
         min_y = min(v[1] for v in verts)
@@ -755,30 +802,23 @@ def sample_colors(triangles, grid):
         y1 = min(grid.sy - 1, int(math.ceil(max_y)))
         z0 = max(0, int(math.floor(min_z)))
         z1 = min(grid.sz - 1, int(math.ceil(max_z)))
-        nx, ny, nz = tri["normal"]
         for z in range(z0, z1 + 1):
             for y in range(y0, y1 + 1):
                 for x in range(x0, x1 + 1):
                     center = (x + 0.5, y + 0.5, z + 0.5)
                     if tri_box_overlap(center, (0.5, 0.5, 0.5), verts):
                         idx = grid.index(x, y, z)
-                        # Outward direction from model center to voxel
-                        ox = (x + 0.5) - center_x
-                        oy = (y + 0.5) - center_y
-                        oz = (z + 0.5) - center_z
-                        olen = math.sqrt(ox * ox + oy * oy + oz * oz) or 1.0
-                        dot = (nx * ox + ny * oy + nz * oz) / olen
                         if idx not in voxel_tris:
                             voxel_tris[idx] = []
-                        voxel_tris[idx].append((tri_idx, dot))
+                        voxel_tris[idx].append((tri_idx, area))
 
-    # For each voxel, pick the triangle with the highest outward dot product
+    # For each voxel, pick the triangle with the largest area (obj2voxel max mode)
     voxel_tri = {}
     for idx, candidates in voxel_tris.items():
         best_tri = max(candidates, key=lambda c: c[1])
         voxel_tri[idx] = best_tri[0]
 
-    # Sample colors
+    # Sample colors using barycentric UV at voxel center
     raw_colors = []
     voxel_colors = {}
     for idx, tri_idx in voxel_tri.items():
@@ -786,12 +826,25 @@ def sample_colors(triangles, grid):
         pixels = tri["pixels"]
         uvs = tri["uvs"]
         colors = tri["colors"]
+        verts = tri["verts"]
+
+        # Compute voxel center from index
+        x = idx % grid.sx
+        y = (idx // grid.sx) % grid.sy
+        z = idx // (grid.sx * grid.sy)
+        center = (x + 0.5, y + 0.5, z + 0.5)
+
         if pixels:
             w, h, rgba = pixels
-            # Sample at UV centroid
-            u = (uvs[0][0] + uvs[1][0] + uvs[2][0]) / 3
-            v = (uvs[0][1] + uvs[1][1] + uvs[2][1]) / 3
-            r, g, b = sample_texture(rgba, w, h, u, v)
+            # Barycentric UV at voxel center projected onto triangle
+            uv_result = barycentric_uv(verts, uvs, center)
+            if uv_result is not None:
+                r, g, b = sample_texture(rgba, w, h, uv_result[0], uv_result[1])
+            else:
+                # Fallback: centroid UV
+                cu = (uvs[0][0] + uvs[1][0] + uvs[2][0]) / 3
+                cv = (uvs[0][1] + uvs[1][1] + uvs[2][1]) / 3
+                r, g, b = sample_texture(rgba, w, h, cu, cv)
             # Multiply by vertex colors (average)
             cr = (colors[0][0] + colors[1][0] + colors[2][0]) / 3
             cg = (colors[0][1] + colors[1][1] + colors[2][1]) / 3
@@ -810,8 +863,8 @@ def sample_colors(triangles, grid):
         raw_colors.append((r, g, b))
         voxel_colors[idx] = (r, g, b)
 
-    # Quantize with Median Cut
-    palette = median_cut(raw_colors, 24)
+    # Quantize with Median Cut — 48 colors for less banding
+    palette = median_cut(raw_colors, 48)
     if not palette:
         palette = [(128, 128, 128)]
 
@@ -827,9 +880,10 @@ def fill_interior(grid):
     """Fill hollow interior columns to prevent see-through artifacts.
 
     For each (x, y) column, find the min and max z of solid voxels and
-    fill everything between them. The game renders voxels as flat slices,
-    so interior voxels are never visible but prevent seeing through gaps.
+    fill everything between them. Interior voxels get the majority color
+    of their horizontal neighbors to avoid vertical color streaks.
     """
+    from collections import Counter
     filled = 0
     for y in range(grid.sy):
         for x in range(grid.sx):
@@ -838,17 +892,139 @@ def fill_interior(grid):
                 continue
             z_min = min(col_solid_z)
             z_max = max(col_solid_z)
-            # Find the color of the topmost solid voxel in this column
-            top_idx = grid.index(x, y, z_max)
-            top_color = grid.colors[top_idx]
-            top_flag = grid.flags[top_idx]
             for z in range(z_min, z_max + 1):
                 idx = grid.index(x, y, z)
                 if grid.flags[idx] == 0:
+                    # Majority vote of solid horizontal neighbors at this z
+                    neighbor_colors = Counter()
+                    for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
+                        nx, ny = x + dx, y + dy
+                        if 0 <= nx < grid.sx and 0 <= ny < grid.sy:
+                            ni = grid.index(nx, ny, z)
+                            if grid.flags[ni] > 0:
+                                neighbor_colors[grid.colors[ni]] += 1
+                    if neighbor_colors:
+                        color = neighbor_colors.most_common(1)[0][0]
+                    else:
+                        # Fallback: use nearest solid voxel in column
+                        color = grid.colors[grid.index(x, y, z_max)]
                     grid.flags[idx] = 1  # solid
-                    grid.colors[idx] = top_color
+                    grid.colors[idx] = color
                     filled += 1
     return filled
+
+
+def flood_fill_cavities(grid):
+    """Fill enclosed air pockets that column-fill misses.
+
+    Flood-fills empty space from the grid border (6-connectivity).
+    Any empty voxel not reached is an enclosed cavity and gets filled
+    with the majority color of its solid neighbors.
+
+    Returns number of cavity voxels filled.
+    """
+    from collections import Counter, deque
+
+    total = grid.sx * grid.sy * grid.sz
+    visited = bytearray(total)
+    queue = deque()
+
+    # Seed from all border voxels that are empty
+    for x in range(grid.sx):
+        for y in range(grid.sy):
+            for z in (0, grid.sz - 1):
+                idx = grid.index(x, y, z)
+                if grid.flags[idx] == 0 and not visited[idx]:
+                    visited[idx] = 1
+                    queue.append((x, y, z))
+    for x in range(grid.sx):
+        for z in range(grid.sz):
+            for y in (0, grid.sy - 1):
+                idx = grid.index(x, y, z)
+                if grid.flags[idx] == 0 and not visited[idx]:
+                    visited[idx] = 1
+                    queue.append((x, y, z))
+    for y in range(grid.sy):
+        for z in range(grid.sz):
+            for x in (0, grid.sx - 1):
+                idx = grid.index(x, y, z)
+                if grid.flags[idx] == 0 and not visited[idx]:
+                    visited[idx] = 1
+                    queue.append((x, y, z))
+
+    # BFS through empty space
+    while queue:
+        x, y, z = queue.popleft()
+        for dx, dy, dz in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]:
+            nx, ny, nz = x + dx, y + dy, z + dz
+            if 0 <= nx < grid.sx and 0 <= ny < grid.sy and 0 <= nz < grid.sz:
+                ni = grid.index(nx, ny, nz)
+                if grid.flags[ni] == 0 and not visited[ni]:
+                    visited[ni] = 1
+                    queue.append((nx, ny, nz))
+
+    # Fill unvisited empty voxels (enclosed cavities)
+    filled = 0
+    for z in range(grid.sz):
+        for y in range(grid.sy):
+            for x in range(grid.sx):
+                idx = grid.index(x, y, z)
+                if grid.flags[idx] == 0 and not visited[idx]:
+                    # Majority color of solid neighbors
+                    neighbor_colors = Counter()
+                    for dx, dy, dz in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]:
+                        nx, ny, nz = x + dx, y + dy, z + dz
+                        if 0 <= nx < grid.sx and 0 <= ny < grid.sy and 0 <= nz < grid.sz:
+                            ni = grid.index(nx, ny, nz)
+                            if grid.flags[ni] > 0:
+                                neighbor_colors[grid.colors[ni]] += 1
+                    if neighbor_colors:
+                        grid.colors[idx] = neighbor_colors.most_common(1)[0][0]
+                    grid.flags[idx] = 1
+                    filled += 1
+    return filled
+
+
+def mode_filter_colors(grid, passes=1):
+    """Post-quantization mode filter to de-noise surfaces.
+
+    For each surface voxel, if its color differs from the majority of
+    its 6 face-neighbors, replace it with the majority color.
+    Reduces isolated off-color voxels (pixelation/noise).
+
+    Returns number of voxels changed.
+    """
+    from collections import Counter
+
+    changed = 0
+    for _ in range(passes):
+        updates = []
+        for z in range(grid.sz):
+            for y in range(grid.sy):
+                for x in range(grid.sx):
+                    idx = grid.index(x, y, z)
+                    if grid.flags[idx] == 0:
+                        continue
+                    # Count neighbor colors
+                    neighbor_colors = Counter()
+                    for dx, dy, dz in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]:
+                        nx, ny, nz = x + dx, y + dy, z + dz
+                        if 0 <= nx < grid.sx and 0 <= ny < grid.sy and 0 <= nz < grid.sz:
+                            ni = grid.index(nx, ny, nz)
+                            if grid.flags[ni] > 0:
+                                neighbor_colors[grid.colors[ni]] += 1
+                    if not neighbor_colors:
+                        continue
+                    majority_color, majority_count = neighbor_colors.most_common(1)[0]
+                    # Only change if strong majority (4+ of 6 neighbors agree)
+                    # and current color is in the minority
+                    if majority_count >= 4 and grid.colors[idx] != majority_color:
+                        if neighbor_colors.get(grid.colors[idx], 0) <= 1:
+                            updates.append((idx, majority_color))
+        for idx, color in updates:
+            grid.colors[idx] = color
+            changed += 1
+    return changed
 
 
 def identify_body_accent_colors(palette, color_map, grid):

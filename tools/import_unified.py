@@ -22,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from glb_to_voxel import (
     read_glb, extract_geometry, transform_coordinates, compute_bounds,
     scale_to_grid, VoxelGrid, rasterize_triangles, sample_colors,
-    classify_voxels, fill_interior, identify_body_accent_colors,
+    classify_voxels, fill_interior, flood_fill_cavities, mode_filter_colors,
+    identify_body_accent_colors,
     VOXELS_PER_METER,
 )
 from fr3d_parser import (
@@ -129,18 +130,20 @@ def convert_fr3d_car(path, car_id):
 
     triangles, L, W, H = scale_to_grid(triangles, bounds, VOXELS_PER_METER)
     grid = VoxelGrid(L, W, H)
-    rasterize_triangles(triangles, grid, precision=0.1)
+    rasterize_triangles(triangles, grid, precision=0.02)
     palette, color_map = sample_colors(triangles, grid)
 
     # Use fr3d material-based classification (more accurate)
     classify_fr3d_materials(grid, color_map, palette, triangles)
 
     filled = fill_interior(grid)
+    cavities = flood_fill_cavities(grid)
+    denoised = mode_filter_colors(grid, passes=1)
     body_indices, accent_indices = identify_body_accent_colors(palette, color_map, grid)
     rle_data = grid.to_rle()
 
     solid = sum(1 for f in grid.flags if f > 0)
-    print(f'    {L}x{W}x{H}, {solid} voxels (+{filled} filled), {len(palette)} colors')
+    print(f'    {L}x{W}x{H}, {solid} voxels (+{filled} filled, +{cavities} cavities, {denoised} denoised), {len(palette)} colors')
     print(f'    body: {sorted(body_indices)}, acc: {sorted(accent_indices)}')
 
     return {
@@ -163,15 +166,17 @@ def convert_glb_car(path, car_id):
 
     triangles, L, W, H = scale_to_grid(triangles, bounds, VOXELS_PER_METER)
     grid = VoxelGrid(L, W, H)
-    rasterize_triangles(triangles, grid, precision=0.1)
+    rasterize_triangles(triangles, grid, precision=0.02)
     palette, color_map = sample_colors(triangles, grid)
     classify_voxels(grid, color_map, palette)
     filled = fill_interior(grid)
+    cavities = flood_fill_cavities(grid)
+    denoised = mode_filter_colors(grid, passes=1)
     body_indices, accent_indices = identify_body_accent_colors(palette, color_map, grid)
     rle_data = grid.to_rle()
 
     solid = sum(1 for f in grid.flags if f > 0)
-    print(f'    {L}x{W}x{H}, {solid} voxels (+{filled} filled), {len(palette)} colors')
+    print(f'    {L}x{W}x{H}, {solid} voxels (+{filled} filled, +{cavities} cavities, {denoised} denoised), {len(palette)} colors')
     print(f'    body: {sorted(body_indices)}, acc: {sorted(accent_indices)}')
 
     return {
