@@ -130,7 +130,7 @@ def convert_fr3d_car(path, car_id):
 
     triangles, L, W, H = scale_to_grid(triangles, bounds, VOXELS_PER_METER)
     grid = VoxelGrid(L, W, H)
-    rasterize_triangles(triangles, grid, precision=0.02)
+    rasterize_triangles(triangles, grid, precision=0.01)
     palette, color_map = sample_colors(triangles, grid)
 
     # Use fr3d material-based classification (more accurate)
@@ -166,7 +166,7 @@ def convert_glb_car(path, car_id):
 
     triangles, L, W, H = scale_to_grid(triangles, bounds, VOXELS_PER_METER)
     grid = VoxelGrid(L, W, H)
-    rasterize_triangles(triangles, grid, precision=0.02)
+    rasterize_triangles(triangles, grid, precision=0.01)
     palette, color_map = sample_colors(triangles, grid)
     classify_voxels(grid, color_map, palette)
     filled = fill_interior(grid)

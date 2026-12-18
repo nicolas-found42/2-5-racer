@@ -648,7 +648,7 @@ def compute_bounds(triangles):
     return (min_x, max_x, min_y, max_y, min_z, max_z)
 
 
-VOXELS_PER_METER = 12  # 2x the original cars' ~6 v/m resolution
+VOXELS_PER_METER = 24  # 4x the original cars' ~6 v/m resolution (2x linear = 4x side-view detail)
 
 
 def scale_to_grid(triangles, bounds, voxels_per_meter=VOXELS_PER_METER):
@@ -863,8 +863,8 @@ def sample_colors(triangles, grid):
         raw_colors.append((r, g, b))
         voxel_colors[idx] = (r, g, b)
 
-    # Quantize with Median Cut — 48 colors for less banding
-    palette = median_cut(raw_colors, 48)
+    # Quantize with Median Cut — 64 colors for less banding at higher resolution
+    palette = median_cut(raw_colors, 64)
     if not palette:
         palette = [(128, 128, 128)]
 
