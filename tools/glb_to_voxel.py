@@ -241,12 +241,37 @@ def decode_png(data):
     return width, height, bytes(pixels)
 
 
-def sample_texture(pixels, width, height, u, v):
-    """Sample texture at UV coordinate (with repeat wrapping)."""
+def sample_texture(pixels, width, height, u, v, radius=2):
+    """Sample texture at UV coordinate with neighborhood averaging.
+
+    Averages a (2*radius+1)² box of texels around the sample point.
+    This simulates mipmapping and eliminates high-frequency noise
+    (stippling) from point-sampling large textures at high voxel
+    resolutions. radius=0 gives original point sampling.
+
+    Returns (r, g, b, a) — alpha is included so callers can alpha-blend
+    semi-transparent textures (e.g. fr3d livery decals) with a base color.
+    """
     px = min(width - 1, max(0, int((u % 1.0) * width)))
     py = min(height - 1, max(0, int((v % 1.0) * height)))
-    offset = (py * width + px) * 4
-    return pixels[offset], pixels[offset + 1], pixels[offset + 2]
+
+    if radius <= 0:
+        offset = (py * width + px) * 4
+        return pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]
+
+    r_total = g_total = b_total = a_total = 0
+    count = 0
+    for dy in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            nx = min(width - 1, max(0, px + dx))
+            ny = min(height - 1, max(0, py + dy))
+            offset = (ny * width + nx) * 4
+            r_total += pixels[offset]
+            g_total += pixels[offset + 1]
+            b_total += pixels[offset + 2]
+            a_total += pixels[offset + 3]
+            count += 1
+    return r_total // count, g_total // count, b_total // count, a_total // count
 
 
 # =============================================================================
@@ -839,12 +864,34 @@ def sample_colors(triangles, grid):
             # Barycentric UV at voxel center projected onto triangle
             uv_result = barycentric_uv(verts, uvs, center)
             if uv_result is not None:
-                r, g, b = sample_texture(rgba, w, h, uv_result[0], uv_result[1])
+                r, g, b, a = sample_texture(rgba, w, h, uv_result[0], uv_result[1])
             else:
                 # Fallback: centroid UV
                 cu = (uvs[0][0] + uvs[1][0] + uvs[2][0]) / 3
                 cv = (uvs[0][1] + uvs[1][1] + uvs[2][1]) / 3
-                r, g, b = sample_texture(rgba, w, h, cu, cv)
+                r, g, b, a = sample_texture(rgba, w, h, cu, cv)
+            # Alpha-blend or luminance-modulate with blend_color if present.
+            # fr3d livery textures are grayscale detail/AO maps: bright texels
+            # are specular/edge highlights, not white paint. Using luminance
+            # to modulate the body paint color eliminates white speckle noise
+            # while preserving panel lines, vents, and wear detail.
+            blend = tri.get("blend_color")
+            if blend is not None:
+                max_c = max(r, g, b)
+                min_c = min(r, g, b)
+                saturation = max_c - min_c
+                if saturation < 40:
+                    # Near-gray texel: modulate body color by luminance
+                    lum = (r + g + b) / (3.0 * 255.0)
+                    r = int(blend[0] * 255 * lum)
+                    g = int(blend[1] * 255 * lum)
+                    b = int(blend[2] * 255 * lum)
+                else:
+                    # Saturated texel: alpha-blend as a color decal
+                    alpha = a / 255.0
+                    r = int(r * alpha + blend[0] * 255 * (1 - alpha))
+                    g = int(g * alpha + blend[1] * 255 * (1 - alpha))
+                    b = int(b * alpha + blend[2] * 255 * (1 - alpha))
             # Multiply by vertex colors (average)
             cr = (colors[0][0] + colors[1][0] + colors[2][0]) / 3
             cg = (colors[0][1] + colors[1][1] + colors[2][1]) / 3
@@ -985,6 +1032,41 @@ def flood_fill_cavities(grid):
     return filled
 
 
+def fill_surface_holes(grid):
+    """Fill surface pinholes: empty voxels with 5+ solid 6-neighbors.
+
+    These are rasterization gaps where near-horizontal triangles pass
+    between voxel centers, leaving single-voxel holes on roofs, hoods,
+    and floors. Each hole has exactly one exposed face (+z or -z) and
+    five solid neighbors. Filling with the majority neighbor color
+    eliminates visible dark pinholes without affecting intentional
+    openings (grilles, wheel wells) which have more exposed faces.
+
+    Returns number of holes filled.
+    """
+    from collections import Counter
+
+    filled = 0
+    for z in range(1, grid.sz - 1):
+        for y in range(1, grid.sy - 1):
+            for x in range(1, grid.sx - 1):
+                idx = grid.index(x, y, z)
+                if grid.flags[idx] > 0:
+                    continue
+                neighbor_colors = Counter()
+                solid_count = 0
+                for dx, dy, dz in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]:
+                    ni = grid.index(x + dx, y + dy, z + dz)
+                    if grid.flags[ni] > 0:
+                        solid_count += 1
+                        neighbor_colors[grid.colors[ni]] += 1
+                if solid_count >= 5 and neighbor_colors:
+                    grid.flags[idx] = 1
+                    grid.colors[idx] = neighbor_colors.most_common(1)[0][0]
+                    filled += 1
+    return filled
+
+
 def mode_filter_colors(grid, passes=1):
     """Post-quantization mode filter to de-noise surfaces.
 
@@ -1030,21 +1112,41 @@ def mode_filter_colors(grid, passes=1):
 def identify_body_accent_colors(palette, color_map, grid):
     """Identify which palette indices are 'body' and 'accent' colors.
 
-    Body = the most frequently used saturated color (the car's main paint).
-    Accent = the second most frequent saturated color (stripes, trim).
+    Body = the most frequently used saturated color on SURFACE voxels
+    (the car's main paint). Accent = the second most frequent.
+
+    Only surface voxels (those with at least one empty 6-neighbor) are
+    counted. Interior voxels filled by fill_interior/flood_fill_cavities
+    inherit neighbor colors and would otherwise dilute the vote with
+    dark trim/interior colors.
 
     Returns: (body_indices, accent_indices) as sets of palette indices.
     """
     from collections import Counter
 
-    # Count palette usage weighted by saturation
+    # Count palette usage on surface voxels only
     usage = Counter()
-    for idx in range(len(grid.flags)):
-        if grid.flags[idx] == 0:
-            continue
-        ci = grid.colors[idx]
-        if ci < len(palette):
-            usage[ci] += 1
+    for z in range(grid.sz):
+        for y in range(grid.sy):
+            for x in range(grid.sx):
+                idx = grid.index(x, y, z)
+                if grid.flags[idx] == 0:
+                    continue
+                # Check if this is a surface voxel (has an empty neighbor)
+                is_surface = False
+                for dx, dy, dz in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]:
+                    nx, ny, nz = x + dx, y + dy, z + dz
+                    if not (0 <= nx < grid.sx and 0 <= ny < grid.sy and 0 <= nz < grid.sz):
+                        is_surface = True
+                        break
+                    if grid.flags[grid.index(nx, ny, nz)] == 0:
+                        is_surface = True
+                        break
+                if not is_surface:
+                    continue
+                ci = grid.colors[idx]
+                if ci < len(palette):
+                    usage[ci] += 1
 
     def saturation(rgb):
         return max(rgb) - min(rgb)
