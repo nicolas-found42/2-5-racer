@@ -31,7 +31,8 @@ from pathlib import Path
 
 # Add tools dir to path for glb_to_voxel import
 sys.path.insert(0, str(Path(__file__).parent))
-from glb_to_voxel import convert_glb_to_voxel, read_glb, extract_geometry, transform_coordinates, compute_bounds
+from glb_geometry import read_glb, extract_geometry, transform_coordinates, compute_bounds
+from glb_to_voxel import convert_glb_to_voxel
 
 CARMODELS_ROOT = Path('/Users/nicolas/Documents/github/carmodels')
 RACER_ROOT = Path(__file__).parent.parent
@@ -199,11 +200,10 @@ def convert_car(car_spec):
     bounds = compute_bounds(triangles)
 
     # Import the full conversion
-    from glb_to_voxel import (
-        scale_to_grid, VoxelGrid, rasterize_triangles,
-        sample_colors, classify_voxels, fill_interior,
-        identify_body_accent_colors, VOXELS_PER_METER
-    )
+    from glb_geometry import scale_to_grid, VOXELS_PER_METER
+    from voxel_cleanup import fill_interior
+    from voxel_colors import sample_colors, classify_voxels, identify_body_accent_colors
+    from voxel_grid import VoxelGrid, rasterize_triangles
 
     triangles, L, W, H = scale_to_grid(triangles, bounds, VOXELS_PER_METER)
     grid = VoxelGrid(L, W, H)

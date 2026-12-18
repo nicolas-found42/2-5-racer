@@ -490,7 +490,7 @@ def classify_fr3d_materials(grid, color_map, palette, triangles):
         z0 = max(0, int(math.floor(min_z)))
         z1 = min(grid.sz - 1, int(math.ceil(max_z)))
 
-        from glb_to_voxel import tri_box_overlap
+        from voxel_grid import tri_box_overlap
         for z in range(z0, z1 + 1):
             for y in range(y0, y1 + 1):
                 for x in range(x0, x1 + 1):
