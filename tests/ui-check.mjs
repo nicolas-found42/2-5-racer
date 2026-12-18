@@ -1,0 +1,347 @@
+#!/usr/bin/env node
+// Headless Chrome checks for responsive UI layout, touch targets, accessible toggle state, and HUD collisions.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+};
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function startStatic() {
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(url.pathname);
+      if (rel === '/') rel = '/index.html';
+      const file = path.resolve(ROOT, `.${rel}`);
+      if (!file.startsWith(ROOT + path.sep)) throw new Error('outside root');
+      const body = await fs.readFile(file);
+      res.writeHead(200, {
+        'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+        'Cache-Control': 'no-store',
+      });
+      res.end(body);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('not found');
+    }
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
+  });
+}
+
+async function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const port = s.address().port;
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+async function findChrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try { await fs.access(candidate); return candidate; } catch {}
+  }
+  throw new Error('Chrome/Chromium not found; set CHROME_PATH');
+}
+
+class CDP {
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 0;
+    this.pending = new Map();
+    this.errors = [];
+    ws.onmessage = event => {
+      const msg = JSON.parse(event.data);
+      if (msg.id && this.pending.has(msg.id)) {
+        const p = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        clearTimeout(p.timer);
+        if (msg.error) p.reject(new Error(msg.error.message));
+        else p.resolve(msg.result);
+      } else if (msg.method === 'Runtime.exceptionThrown') {
+        this.errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+      }
+    };
+  }
+  send(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = ++this.nextId;
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`CDP timeout: ${method}`));
+      }, 30000);
+      this.pending.set(id, { resolve, reject, timer });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async evaluate(expression, timeout = 30000) {
+    const result = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, timeout });
+    if (result.exceptionDetails) {
+      throw new Error(`page eval failed: ${result.exceptionDetails.exception?.description || result.exceptionDetails.text}`);
+    }
+    return result.result.value;
+  }
+  async viewport(width, height, mobile) {
+    await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+    await sleep(120);
+  }
+  async waitFor(expression, timeout = 20000) {
+    const started = Date.now();
+    while (Date.now() - started < timeout) {
+      try {
+        if (await this.evaluate(`(() => { try { return !!(${expression}); } catch { return false; } })()`)) return;
+      } catch {}
+      await sleep(100);
+    }
+    throw new Error(`timeout waiting for: ${expression}`);
+  }
+  close() {
+    try { this.ws.close(); } catch {}
+  }
+}
+
+async function stopChild(child) {
+  if (!child || child.exitCode !== null) return;
+  await new Promise(resolve => {
+    const timer = setTimeout(() => { child.kill('SIGKILL'); resolve(); }, 3000);
+    child.once('exit', () => { clearTimeout(timer); resolve(); });
+    child.kill('SIGTERM');
+  });
+}
+
+let staticServer;
+let chrome;
+let cdp;
+let profileDir;
+const stopStatic = () => new Promise(resolve => staticServer ? staticServer.server.close(() => resolve()) : resolve());
+
+try {
+  staticServer = await startStatic();
+  const url = `http://127.0.0.1:${staticServer.port}/index.html`;
+  const chromePath = await findChrome();
+  const cdpPort = await freePort();
+  profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'racer-ui-chrome-'));
+  let chromeErr = '';
+  chrome = spawn(chromePath, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--disable-extensions', '--disable-background-networking', '--disable-sync',
+    '--mute-audio', '--hide-scrollbars',
+    `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profileDir}`, 'about:blank',
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  chrome.stderr.setEncoding('utf8');
+  chrome.stderr.on('data', d => { chromeErr += d; });
+
+  let pageTarget;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 10000 && !pageTarget) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
+      pageTarget = list.find(t => t.type === 'page' && t.webSocketDebuggerUrl);
+    } catch {}
+    if (!pageTarget) await sleep(100);
+  }
+  assert.ok(pageTarget, `Chrome did not expose a page target: ${chromeErr.slice(0, 500)}`);
+
+  const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  cdp = new CDP(ws);
+  await cdp.send('Runtime.enable');
+  await cdp.send('Page.enable');
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await cdp.send('Page.navigate', { url });
+  await cdp.waitFor('window.__dbg && __dbg.G && __dbg.G.state === "attract"', 20000);
+  await cdp.evaluate('Promise.race([document.fonts.ready.then(() => true), new Promise(r => setTimeout(() => r(true), 4000))])');
+
+  const resetSave = () => cdp.evaluate(`(() => { localStorage.clear(); Save.d = defaultSave(); Save.store(); return true; })()`);
+  const dialogRect = () => cdp.evaluate(`(() => {
+    const el = document.querySelector('.dlg');
+    const r = el.getBoundingClientRect();
+    return { l: +r.left.toFixed(1), r: +r.right.toFixed(1), w: +r.width.toFixed(1), vw: innerWidth };
+  })()`);
+  const assertDialog = (rect, label) => {
+    assert.ok(rect.l >= -0.5, `${label}: left ${rect.l} is outside viewport`);
+    assert.ok(rect.r <= rect.vw + 0.5, `${label}: right ${rect.r} exceeds viewport ${rect.vw}`);
+    assert.ok(Math.abs(rect.l - (rect.vw - rect.r)) <= 1.5, `${label}: not centered (left ${rect.l}, right inset ${(rect.vw - rect.r).toFixed(1)})`);
+  };
+
+  // Title branding fits at 320 and 390.
+  for (const [w, h] of [[320, 568], [390, 844]]) {
+    await resetSave();
+    await cdp.viewport(w, h, true);
+    await cdp.evaluate(`UI.setTouch(true); UI.show('title');`);
+    const title = await cdp.evaluate(`(() => {
+      const box = sel => { const r = document.querySelector(sel).getBoundingClientRect(); return { l: +r.left.toFixed(1), r: +r.right.toFixed(1), w: +r.width.toFixed(1), vw: innerWidth }; };
+      return { plate: box('.logo .plate'), h1: box('.logo h1'), dust: box('.logo .dust') };
+    })()`);
+    assert.ok(title.plate.r <= title.plate.vw + 0.5, `title ${w}: RALLY plate right ${title.plate.r} > ${title.plate.vw}`);
+    assert.ok(title.plate.l >= -0.5, `title ${w}: RALLY plate left ${title.plate.l} < 0`);
+    assert.ok(title.h1.r <= title.h1.vw + 0.5, `title ${w}: wordmark right ${title.h1.r} > ${title.h1.vw}`);
+    assert.ok(title.dust.r <= title.dust.vw + 0.5, `title ${w}: dust right ${title.dust.r} > ${title.dust.vw}`);
+    assert.ok(title.dust.l >= -0.5, `title ${w}: dust left ${title.dust.l} < 0`);
+  }
+
+  // Help and Pause dialogs stay inside and centered on mobile widths.
+  for (const [w, h] of [[390, 844], [320, 568]]) {
+    await cdp.viewport(w, h, true);
+    await cdp.evaluate(`UI.setTouch(true); UI.show('help', 'fi1');`);
+    assertDialog(await dialogRect(), `help dialog ${w}`);
+  }
+
+  // Settings Camera row, aria-pressed states, and minimum touch targets.
+  for (const [w, h] of [[390, 844], [320, 568]]) {
+    await resetSave();
+    await cdp.viewport(w, h, true);
+    await cdp.evaluate(`UI.setTouch(true); UI.show('settings', 'title');`);
+    const s = await cdp.evaluate(`(() => {
+      const opt = [...document.querySelectorAll('.opt')].find(o => o.querySelector('b')?.innerText === 'Camera');
+      const div = opt.querySelector(':scope > div:first-child');
+      const span = div.querySelector('span');
+      const seg = opt.querySelector('.seg');
+      const segR = seg.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll('.opt .seg button, .opt .btn.sm')].map(b => {
+        const r = b.getBoundingClientRect();
+        return { text: (b.innerText || '').trim(), w: +r.width.toFixed(1), h: +r.height.toFixed(1) };
+      });
+      const pressed = [...document.querySelectorAll('.opt .seg button')].map(b => ({
+        k: b.dataset.k, v: b.dataset.v, on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'),
+      }));
+      return {
+        divW: +div.getBoundingClientRect().width.toFixed(1),
+        spanW: +span.getBoundingClientRect().width.toFixed(1),
+        lines: span.getClientRects().length,
+        segL: +segR.left.toFixed(1), segR: +segR.right.toFixed(1), vw: innerWidth,
+        buttons, pressed,
+      };
+    })()`);
+    assert.ok(s.divW >= 200, `settings ${w}: Camera description column ${s.divW}px < 200px`);
+    assert.ok(s.spanW >= 200, `settings ${w}: Camera description text width ${s.spanW}px < 200px`);
+    assert.ok(s.lines <= 3, `settings ${w}: Camera description wraps to ${s.lines} lines`);
+    assert.ok(s.segL >= -0.5 && s.segR <= s.vw + 0.5, `settings ${w}: Camera segmented control overflows (${s.segL}..${s.segR} / ${s.vw})`);
+    for (const b of s.buttons) {
+      assert.ok(b.w >= 44 && b.h >= 44, `settings ${w}: "${b.text}" target is ${b.w}x${b.h}, below 44x44`);
+    }
+    assert.ok(s.pressed.some(b => b.pressed === 'true'), `settings ${w}: no aria-pressed=true segment found`);
+    for (const b of s.pressed) {
+      assert.equal(b.pressed, String(b.on), `settings ${w}: ${b.k}=${b.v} aria-pressed=${b.pressed} does not match selected=${b.on}`);
+    }
+  }
+  // Toggling a setting updates aria-pressed.
+  await cdp.viewport(390, 844, true);
+  await resetSave();
+  await cdp.evaluate(`UI.setTouch(true); UI.show('settings', 'title');`);
+  await cdp.evaluate(`document.querySelector('.opt .seg button[data-k="music"][data-v="0"]').click()`);
+  await sleep(60);
+  const musicPressed = await cdp.evaluate(`[...document.querySelectorAll('.opt .seg button[data-k="music"]')].map(b => [b.dataset.v, b.getAttribute('aria-pressed')])`);
+  assert.deepEqual(musicPressed, [['1', 'false'], ['0', 'true']]);
+
+  // Garage paint swatches: targets and selected-state semantics.
+  await resetSave();
+  await cdp.evaluate(`UI.setTouch(true); UI.show('garage', 'title');`);
+  const garage = await cdp.evaluate(`([...document.querySelectorAll('.swatch')].map(b => {
+    const r = b.getBoundingClientRect();
+    return { label: b.getAttribute('aria-label'), on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), w: +r.width.toFixed(1), h: +r.height.toFixed(1) };
+  }))`);
+  assert.equal(garage.length, 5);
+  for (const sw of garage) {
+    assert.ok(sw.w >= 44 && sw.h >= 44, `garage: ${sw.label} is ${sw.w}x${sw.h}, below 44x44`);
+    assert.equal(sw.pressed, String(sw.on), `garage: ${sw.label} aria-pressed=${sw.pressed}, selected=${sw.on}`);
+  }
+  assert.equal(garage.filter(s => s.pressed === 'true').length, 1);
+  await cdp.evaluate(`document.querySelectorAll('.swatch')[1].click()`);
+  await sleep(60);
+  const garageAfter = await cdp.evaluate(`[...document.querySelectorAll('.swatch')].map(b => [b.classList.contains('on'), b.getAttribute('aria-pressed')])`);
+  assert.deepEqual(garageAfter[1], [true, 'true']);
+  assert.deepEqual(garageAfter[0], [false, 'false']);
+
+  // HUD at 320 with auto-accelerate off: no touch overlaps, no Reset/notes collision.
+  await resetSave();
+  await cdp.evaluate(`(() => {
+    Save.d.set.auto = 0; Save.d.seen.help = 1; Save.store();
+    UI.setTouch(true);
+    UI.startStage('fi1');
+  })()`);
+  await cdp.waitFor(`window.__dbg.G.state === 'race' && document.getElementById('loading').hidden && !document.getElementById('hud').hidden`, 20000);
+  await cdp.evaluate(`(() => { window.__dbg.G.run.count = 0; __dbg.sim(2, 1); __dbg.tick(1 / 60); return true; })()`);
+  await cdp.waitFor(`document.querySelectorAll('#h-notes .pn').length > 0`, 10000);
+
+  const measureHud = () => cdp.evaluate(`(() => {
+    const visible = el => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none' && !el.closest('[hidden]');
+    };
+    const rect = el => {
+      const r = el.getBoundingClientRect();
+      return { l: +r.left.toFixed(1), r: +r.right.toFixed(1), t: +r.top.toFixed(1), b: +r.bottom.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1) };
+    };
+    const pads = [...document.querySelectorAll('#touch .tb')].filter(visible).map(el => ({ id: el.id, ...rect(el) }));
+    const overlaps = [];
+    for (let i = 0; i < pads.length; i++) {
+      for (let j = i + 1; j < pads.length; j++) {
+        const a = pads[i], b = pads[j];
+        const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+        const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        if (ox > 0.5 && oy > 0.5) overlaps.push([a.id, b.id, +ox.toFixed(1), +oy.toFixed(1)]);
+      }
+    }
+    const reset = rect(document.getElementById('h-reset'));
+    const notes = rect(document.getElementById('h-notes'));
+    const collides = Math.min(reset.r, notes.r) - Math.max(reset.l, notes.l) > 0.5 &&
+      Math.min(reset.b, notes.b) - Math.max(reset.t, notes.t) > 0.5;
+    return { vw: innerWidth, vh: innerHeight, pads, overlaps, reset, notes, collides };
+  })()`);
+  for (const [w, h] of [[320, 568], [350, 568], [390, 844], [568, 320]]) {
+    await cdp.viewport(w, h, true);
+    await sleep(200);
+    const hud = await measureHud();
+    assert.equal(hud.pads.length, 5, `hud ${w}: expected 5 touch pads with auto=off, saw ${hud.pads.length}`);
+    for (const p of hud.pads) {
+      assert.ok(p.l >= -0.5 && p.r <= hud.vw + 0.5 && p.t >= -0.5 && p.b <= hud.vh + 0.5,
+        `hud ${w}: ${p.id} outside viewport (${p.l},${p.t}..${p.r},${p.b} / ${hud.vw}x${hud.vh})`);
+      assert.ok(p.w >= 44 && p.h >= 44, `hud ${w}: ${p.id} is ${p.w}x${p.h}, below 44x44`);
+    }
+    assert.deepEqual(hud.overlaps, [], `hud ${w}: overlapping touch pads ${JSON.stringify(hud.overlaps)}`);
+    assert.equal(hud.collides, false, `hud ${w}: Reset ${JSON.stringify(hud.reset)} overlaps notes ${JSON.stringify(hud.notes)}`);
+    assert.ok(hud.reset.h >= 44, `hud ${w}: Reset height ${hud.reset.h} < 44`);
+  }
+
+  // Pause dialog inside viewport while a stage is active.
+  await cdp.viewport(320, 568, true);
+  await cdp.evaluate(`document.getElementById('h-pause').click(); true`);
+  await cdp.waitFor(`document.getElementById('ui').innerText.toLowerCase().includes('paused')`, 5000);
+  const pauseRect = await dialogRect();
+  assertDialog(pauseRect, 'pause dialog 320');
+  assert.equal(cdp.errors.length, 0, `page errors: ${cdp.errors.join(' | ')}`);
+
+  console.log('PASS ui-check: title fit, dialogs, settings wrapping, 44px targets, aria-pressed, HUD touch layout');
+} finally {
+  cdp?.close();
+  await stopChild(chrome);
+  await stopStatic();
+  if (profileDir) await fs.rm(profileDir, { recursive: true, force: true });
+}
