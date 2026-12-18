@@ -74,7 +74,7 @@ button:focus-visible,.swatch:focus-visible{outline:3px solid var(--sun);outline-
 .tstat b{color:var(--paper);font-family:var(--disp);font-size:17px;font-weight:800}
 /* The hero is the same 3D car mesh the city draws, so it must upscale nearest-neighbour
    like #game. The soft drop-shadow is gone: the canvas already paints a pixel shadow. */
-#hero{position:absolute;right:4%;top:50%;width:min(52vw,84vh);transform:translateY(-50%);pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges}
+#hero{position:absolute;right:6%;top:56%;width:min(34vw,58vh);transform:translateY(-50%);pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges}
 
 /* ---- garage ---- */
 .gar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:center;min-height:90%;align-content:center}
