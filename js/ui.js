@@ -7,7 +7,7 @@ import { COUNTRIES, STAGES, STAGE_BY_ID, RIVALS, TOD } from './countries.js';
 import { CARS, CAR_BY_ID, STARTER_CAR, ATTRACT_CAR, carModel } from './cars.js';
 import { PARS } from './pars.js';
 import { getModel, MODEL_DEFS, FLAGS } from './models.js';
-import { bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive, SQ } from './stack.js';
+import { bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive, carPreview, SQ } from './stack.js';
 import { buildWorld, CS, chunkKey, getChunk } from './world.js';
 import { makeRun, resetCar, stepRun, botDrive, softenSteer, packGhost, unpackGhost, DT } from './sim.js';
 import { resizeView, updateCam, renderFrame, carEffects, spawnP, stepParticles, stepDebris, initWeather, dustCol } from './render.js';
@@ -64,9 +64,10 @@ export const UI = (() => {
   }
   function drawCar(cv, id, paint, a) {
     const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
-    const m = carModel(id, paint), x = cv.width / 2, y = cv.height * 0.66;
-    c.globalAlpha = 0.3; drawStackShadowLive(c, m, x, y, a, 0); c.globalAlpha = 1;
-    drawStackLive(c, m, x, y, a);
+    const m = carModel(id, paint);
+    const { x, y, scale } = carPreview(m, cv.width, cv.height);
+    c.globalAlpha = 0.3; drawStackShadowLive(c, m, x, y, a, 0, scale); c.globalAlpha = 1;
+    drawStackLive(c, m, x, y, a, { scale });
   }
 
   // ----- screens -----
@@ -129,7 +130,7 @@ export const UI = (() => {
       if (from) { garageFrom = from; garageIdx = Math.max(0, CARS.findIndex(c => c.id === Save.d.car)); }
       const c = CARS[garageIdx], owned = !!Save.d.owned[c.id], cur = Save.d.car === c.id, p = Save.d.paint[c.id] || 0;
       const st = (label, v) => '<div class="stat"><span>' + label + '</span><div class="tr"><i style="width:' + Math.round(clamp(v, 0.05, 1) * 100) + '%"></i></div></div>';
-      return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : 'title') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><button class="arr" data-a="gprev" aria-label="Previous car">' + ICON_BACK + '</button><canvas id="turn" width="96" height="72"></canvas><button class="arr" data-a="gnext" aria-label="Next car">' + ICON_FWD + '</button></div>' +
+      return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : 'title') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><button class="arr" data-a="gprev" aria-label="Previous car">' + ICON_BACK + '</button><canvas id="turn" width="240" height="180"></canvas><button class="arr" data-a="gnext" aria-label="Next car">' + ICON_FWD + '</button></div>' +
         '<div class="ginfo"><span class="pix" style="color:var(--hot)">' + (garageIdx + 1) + ' / ' + CARS.length + ' · ' + ({ fwd: 'Front-wheel drive', rwd: 'Rear-wheel drive', awd: 'All-wheel drive' })[c.drive] + '</span><h3>' + c.name + '</h3><p>' + c.tag + '</p>' +
         st('Power', (c.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47) +
         '<div class="sw">' + c.paints.map((pt, i) => '<button class="swatch' + (i === p ? ' on' : '') + '" data-a="paint" data-v="' + i + '" aria-label="Paint ' + (i + 1) + '" aria-pressed="' + (i === p) + '" style="background:' + cssCol(pt.body) + '"><i style="background:' + cssCol(pt.acc) + '"></i></button>').join('') + '</div>' +

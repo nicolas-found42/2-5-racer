@@ -178,6 +178,12 @@ try {
   await cdp.waitFor('window.__dbg && __dbg.G && __dbg.G.state === "attract"', 20000);
   await cdp.evaluate('Promise.race([document.fonts.ready.then(() => true), new Promise(r => setTimeout(() => r(true), 4000))])');
 
+  // Bind the game's ES modules only in this isolated test page.
+  await cdp.evaluate(`(async () => {
+    const { Save, defaultSave } = await import('./js/career.js');
+    const { UI } = await import('./js/ui.js');
+    Object.assign(window, { Save, defaultSave, UI });
+  })()`);
   const resetSave = () => cdp.evaluate(`(() => { localStorage.clear(); Save.d = defaultSave(); Save.store(); return true; })()`);
   const dialogRect = () => cdp.evaluate(`(() => {
     const el = document.querySelector('.dlg');

@@ -6,8 +6,6 @@
 //   knock true when the car can send it flying
 import { Vox } from './vox.js';
 import { TAU, clamp, lerp, hashf, hash2, mulberry32, shadeCol, mixCol, makeCanvas, smooth, fbm, vnoise } from './util.js';
-import { CAR_BY_ID, buildImportedCarVox } from './cars.js';
-import { IMPORTED_CARS } from './cars_data.js';
 
 
 // colour helpers for builders

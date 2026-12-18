@@ -36,7 +36,7 @@ from fr3d_parser import (
 )
 
 CARMODELS_ROOT = Path('/Users/nicolas/Documents/github/carmodels')
-FRANKENRACE_ROOT = Path('/Users/nicolas/Documents/github/frankenrace')
+FRANKENRACE_ROOT = Path(__file__).resolve().parents[2] / 'frankenrace'
 RACER_ROOT = Path(__file__).parent.parent
 
 CARS_PER_GAME = 5

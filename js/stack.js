@@ -1,11 +1,9 @@
 
 // ---------- sprite stacking ----------
 // Every slice is turned by the same angle, squashed vertically (the camera tilt),
-// then lifted one pixel per level. Scenery is baked once per angle into an atlas;
+// then lifted according to its height. Scenery is baked once per angle into an atlas;
 // cars are stacked live every frame so they can roll, pitch and jump.
 import { TAU, makeCanvas } from './util.js';
-import { V } from './state.js';
-
 
 export const SQ = 0.72;
 export const OUTLINE = [22, 20, 34];
@@ -26,6 +24,10 @@ export function bakeModel(m, N) {
   for (let i = 0; i < N; i++) {
     const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
     const ox = (i % cols) * cw + ax, oy = Math.floor(i / cols) * ch + ay;
+    if (m.cells) {
+      drawStackLive(ctx, m, ox, oy, a, { outline: false });
+      continue;
+    }
     for (let k = 0; k < n; k++) {
       ctx.setTransform(c, s * SQ, -s, c * SQ, ox, oy - k);
       ctx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
@@ -50,8 +52,12 @@ export function bakeModel(m, N) {
   // shadow atlas: the silhouettes pushed sideways as they rise
   let shadow = null;
   if (m.shadow !== false) {
-    const sil = makeCanvas(strip.width, strip.height), sx = sil.getContext('2d');
-    sx.drawImage(strip, 0, 0); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = '#000'; sx.fillRect(0, 0, sil.width, sil.height);
+    let sil;
+    if (strip) {
+      sil = makeCanvas(strip.width, strip.height);
+      const sx = sil.getContext('2d');
+      sx.drawImage(strip, 0, 0); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = '#000'; sx.fillRect(0, 0, sil.width, sil.height);
+    }
     const ext = Math.ceil(n * SH_DX) + 1, exty = Math.ceil(n * SH_DY) + 1;
     const scw = 2 * R + 2 + ext, sch = Math.ceil(2 * R * SQ) + 2 + exty;
     const sax = R + 1, say = Math.ceil(R * SQ) + 1;
@@ -62,6 +68,10 @@ export function bakeModel(m, N) {
     for (let i = 0; i < N; i++) {
       const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
       const ox = (i % scols) * scw + sax, oy = Math.floor(i / scols) * sch + say;
+      if (m.cells) {
+        drawStackShadowLive(c2, m, ox, oy, a);
+        continue;
+      }
       for (let k = 0; k < n; k += step) {
         c2.setTransform(c, s * SQ, -s, c * SQ, ox + Math.round(k * SH_DX), oy + Math.round(k * SH_DY));
         c2.drawImage(sil, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
@@ -87,62 +97,81 @@ export function drawBakedShadow(ctx, m, sx, sy, ang) {
   ctx.drawImage(s.atlas, (i % s.cols) * s.cw, ((i / s.cols) | 0) * s.ch, s.cw, s.ch, Math.round(sx) - s.ax, Math.round(sy) - s.ay, s.cw, s.ch);
 }
 
-// live stack with outline, for things that turn smoothly
-// Canvas size is computed per-model from strip dimensions + slice count.
-// Larger models (2x resolution imports) get proportionally larger canvases.
-const _stackCanvases = {};
-export function getStackCanvas(m) {
-  const key = m.sw + 'x' + m.sh + 'x' + m.n;
-  if (_stackCanvases[key]) return _stackCanvases[key];
-  // Half-diagonal of a slice + stack height + shadow offset + outline margin
-  const halfDiag = Math.ceil(Math.hypot(m.sw, m.sh) / 2);
-  const cw = Math.max(96, halfDiag * 2 + Math.ceil(m.n * SH_DX) + 8);
-  const ch = Math.max(96, halfDiag * 2 + m.n + Math.ceil(m.n * SH_DY) + 8);
-  const cx = Math.ceil(cw / 2), cy = Math.ceil(ch * 0.62);
-  const scr = makeCanvas(cw, ch), scrx = scr.getContext('2d');
-  const sil = makeCanvas(cw, ch), silx = sil.getContext('2d');
-  _stackCanvases[key] = { scr, scrx, sil, silx, cw, ch, cx, cy };
-  return _stackCanvases[key];
+// Project only occupied surface cells, in slice order. Each cell covers
+// neighbouring samples to seal diagonal cracks before the final downsample.
+const UP = Math.sqrt(1 - SQ * SQ);
+// Fit the whole turn, including antennae and the displaced shadow. Cache
+// the extrema once per shell so changing paint cannot shift the preview.
+const bounds = new WeakMap();
+export function carPreview(m, width, height) {
+  const { cells, sx, sy } = m;
+  if (!bounds.has(cells)) {
+    let top = 0, bottom = 0, side = 0;
+    for (let i = 0; i < cells.length; i += 4) {
+      const r = Math.hypot(cells[i] - (sx - 1) / 2, cells[i + 1] - (sy - 1) / 2);
+      const z = cells[i + 2];
+      top = Math.max(top, r * SQ + z * UP);
+      bottom = Math.max(bottom, r * SQ + z * SH_DY);
+      side = Math.max(side, r + z * SH_DX);
+    }
+    bounds.set(cells, { top, bottom, side });
+  }
+  const { top, bottom, side } = bounds.get(cells);
+  const scale = .9 * Math.min(width / (2 * side + 4), height / (top + bottom + 4));
+  return { x: width / 2, y: (height + (top - bottom) * scale) / 2, scale };
 }
-export function drawStackLive(ctx, m, sx, sy, ang, o) {
-  o = o || {};
-  const { sw, sh, n, strip } = m;
-  const { scr: _scr, scrx: _scrx, sil: _sil, silx: _silx, cw, ch, cx, cy } = getStackCanvas(m);
+
+let scratch;
+function project(m, ang, shadow, { roll = 0, pitch = 0, spread = 1 }) {
+  const { sx, sy, sz, colors, cells } = m;
+  const required = 2 * Math.ceil(Math.hypot(sx, sy) / 2 + sz + 3);
+  if (!scratch || scratch.size < required) {
+    const size = required;
+    const canvas = makeCanvas(size, size), ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(size, size);
+    scratch = { canvas, ctx, image, size, pixels: new Uint32Array(image.data.buffer) };
+  }
+  const { canvas, ctx, image, pixels, size } = scratch;
+  pixels.fill(0);
   const c = Math.cos(ang), s = Math.sin(ang);
-  const roll = o.roll || 0, pitch = o.pitch || 0, sc = o.scale || 1;
-  _scrx.setTransform(1, 0, 0, 1, 0, 0); _scrx.clearRect(0, 0, cw, ch); _scrx.imageSmoothingEnabled = false;
-  for (let k = 0; k < n; k++) {
-    // roll shifts upper slices across the car, pitch along it
-    const lx = pitch * k, ly = roll * k;
-    const ox = lx * c - ly * s, oy = (lx * s + ly * c) * SQ;
-    _scrx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, cx + ox, cy - k * (o.spread || 1) + oy);
-    _scrx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
+  const zx = shadow ? SH_DX : pitch * c - roll * s;
+  const zy = shadow ? SH_DY : (pitch * s + roll * c) * SQ - UP * spread;
+  for (let i = 0; i < cells.length; i += 4) {
+    const x = cells[i] - (sx - 1) / 2, y = cells[i + 1] - (sy - 1) / 2, z = cells[i + 2];
+    const u = (size / 2 + x * c - y * s + z * zx) | 0;
+    const v = (size / 2 + (x * s + y * c) * SQ + z * zy) | 0;
+    const j = u + v * size - size - 1;
+    const color = shadow ? 0xff000000 : colors[cells[i + 3]];
+    pixels[j] = pixels[j + 1] = pixels[j + size] = pixels[j + size + 1] = color;
   }
-  const X = Math.round(sx) - cx, Y = Math.round(sy) - cy;
-  if (o.silhouette) {
-    _silx.globalCompositeOperation = 'copy'; _silx.drawImage(_scr, 0, 0);
-    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = o.silhouette; _silx.fillRect(0, 0, cw, ch);
-    ctx.drawImage(_sil, X, Y);
-    return;
-  }
-  if (o.outline !== false) {
-    _silx.globalCompositeOperation = 'copy'; _silx.drawImage(_scr, 0, 0);
-    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = OUTLINE_CSS; _silx.fillRect(0, 0, cw, ch);
-    ctx.drawImage(_sil, X - 1, Y); ctx.drawImage(_sil, X + 1, Y); ctx.drawImage(_sil, X, Y - 1); ctx.drawImage(_sil, X, Y + 1);
-  }
-  ctx.drawImage(_scr, X, Y);
+  ctx.putImageData(image, 0, 0);
+  return canvas;
 }
-export function drawStackShadowLive(ctx, m, sx, sy, ang, lift) {
-  const { sw, sh, n } = m;
-  if (!m.sil) {
-    m.sil = makeCanvas(m.strip.width, m.strip.height); const x = m.sil.getContext('2d');
-    x.drawImage(m.strip, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#000'; x.fillRect(0, 0, m.sil.width, m.sil.height);
+
+export function drawStackLive(ctx, m, sx, sy, ang, options = {}) {
+  const sprite = project(m, ang, false, options);
+  const size = sprite.width * (options.scale || m.worldScale);
+  const x = Math.round(sx) - size / 2, y = Math.round(sy) - size / 2;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  if (options.outline !== false) {
+    const layer = sprite.getContext('2d');
+    layer.globalCompositeOperation = 'source-in';
+    layer.fillStyle = OUTLINE_CSS;
+    layer.fillRect(0, 0, sprite.width, sprite.height);
+    layer.globalCompositeOperation = 'source-over';
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      ctx.drawImage(sprite, x + dx, y + dy, size, size);
+    }
+    layer.putImageData(scratch.image, 0, 0);
   }
-  const c = Math.cos(ang), s = Math.sin(ang);
-  lift = lift || 0;
-  for (let k = 0; k < n; k += 2) {
-    ctx.setTransform(c, s * SQ, -s, c * SQ, Math.round(sx + (k + lift) * SH_DX), Math.round(sy + (k + lift) * SH_DY));
-    ctx.drawImage(m.sil, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
-  }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(sprite, x, y, size, size);
+  ctx.restore();
+}
+
+export function drawStackShadowLive(ctx, m, sx, sy, ang, lift = 0, scale = m.worldScale) {
+  const sprite = project(m, ang, true, {});
+  const size = sprite.width * scale;
+  ctx.drawImage(sprite, Math.round(sx + lift * SH_DX) - size / 2, Math.round(sy + lift * SH_DY) - size / 2, size, size);
 }

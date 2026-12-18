@@ -1,8 +1,7 @@
 // Model registry and definitions. Builders are in model_builders.js.
 import { Vox } from './vox.js';
 import { TAU, clamp, lerp, hashf, hash2, mulberry32, shadeCol, mixCol, makeCanvas, smooth, fbm, vnoise } from './util.js';
-import { CAR_BY_ID, buildImportedCarVox } from './cars.js';
-import { IMPORTED_CARS } from './cars_data.js';
+import { carModel } from './cars.js';
 import {
   speck, leaf,
   vConifer, vBroad, vBare, vPalm, vAcacia, vRock, vBush, vGrass,
@@ -22,7 +21,7 @@ export function getModel(name, night) {
   let m = _models[key];
   if (!m) {
     const v = d.build(!!night);
-    m = v.toModel({ grain: d.grain || 0 });
+    m = v.cells ? v : v.toModel({ grain: d.grain || 0 });
     m.name = name; m.def = d; m.outline = d.outline; m.shadow = d.shadow;
     m.h = m.n; m.col = d.col || 0; m.knock = !!d.knock; m.Nang = d.N || 48;
     _models[key] = m;
@@ -86,13 +85,8 @@ def('service', { N: 48, col: [11, 9] }, () => { // service awning with tool ches
   v.box(3, 3, 0, 9, 6, 5, 0xd9372e); v.box(15, 13, 0, 21, 17, 4, 0x3a3a42); v.cyl(17, 5, 0, 3, 2.5, 0x16161b);
   return v;
 });
-[0x7c8794, 0xb33a30, 0x2f5fa8, 0xd8d2c0, 0x3d6b4a].forEach((c, i) => {
-  const parkedIds = ['49_coupe', 'cobra', 'ford_gt', 'focus_wrc', 'f150'];
-  const id = parkedIds[i % parkedIds.length];
-  def('parked' + i, { N: 48, col: [20, 10] }, () => {
-    const sp = CAR_BY_ID[id];
-    return buildImportedCarVox(IMPORTED_CARS[sp.voxelData], 0, true, sp);
-  });
+['49_coupe', 'cobra', 'ford_gt', 'focus_wrc', 'f150'].forEach((id, i) => {
+  def('parked' + i, { N: 48, col: [20, 10] }, () => ({ ...carModel(id, 0) }));
 });
 for (const k in FLAGS) def('flag_' + k, { N: 32, col: 1 }, () => vFlag(FLAGS[k][0], FLAGS[k][1], FLAGS[k][2]));
 def('fence', { N: 48, col: [8, 1], knock: false }, () => { const v = new Vox(16, 1, 6); for (const x of [0, 5, 10, 15]) v.box(x, 0, 0, x + 1, 1, 6, 0x7a5a3c); v.box(0, 0, 2, 16, 1, 3, 0x93704a); v.box(0, 0, 4, 16, 1, 5, 0x93704a); return v; });
