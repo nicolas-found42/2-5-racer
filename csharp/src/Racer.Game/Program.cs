@@ -1,0 +1,18 @@
+using Racer.Game.Platform;
+
+// racer --icon out.png                           the app icon
+// racer --shots <dir> [--size WxH] [--dpr N]   headless, silent screenshots of the real screens
+// racer                                         the game
+var a = args.ToList();
+string? Opt(string name) { int i = a.IndexOf(name); return i >= 0 && i + 1 < a.Count ? a[i + 1] : null; }
+if (a.Contains("--icon")) return Icon.Write(Opt("--icon")!);
+if (a.Contains("--shots"))
+{
+    var size = (Opt("--size") ?? "1440x900").Split('x');
+    return Shots.Run(Opt("--shots")!, float.Parse(size[0]), float.Parse(size[1]), float.Parse(Opt("--dpr") ?? "2"));
+}
+// RACER_MUTE=1 or --mute never opens an audio device; --frames N and --capture file.png let a run with SDL's dummy drivers prove the loop
+bool muted = a.Contains("--mute") || Environment.GetEnvironmentVariable("RACER_MUTE") == "1";
+int frames = int.Parse(Opt("--frames") ?? "0");
+float? rd = Opt("--render-dpr") is { } r ? float.Parse(r) : null;
+return Window.Run(frames, Opt("--capture"), muted, rd);

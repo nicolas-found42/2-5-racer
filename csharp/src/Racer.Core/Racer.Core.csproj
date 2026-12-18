@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Racer.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/catalog.json" LogicalName="catalog.json" />
+    <EmbeddedResource Include="Assets/scenery.bin" LogicalName="scenery.bin" />
+  </ItemGroup>
+
+</Project>

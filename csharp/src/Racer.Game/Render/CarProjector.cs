@@ -1,0 +1,200 @@
+using Racer.Core;
+using SkiaSharp;
+
+namespace Racer.Game.Render;
+
+public struct ProjectOptions
+{
+    public double Roll, Pitch, Spread = 1, Scale, Dark;
+    public ProjectOptions() { }
+}
+
+/// <summary>
+/// Orthographic software rasterizer for car sprites (js/car_mesh.js projectMesh). Coverage and visibility are
+/// resolved at three times the sprite resolution, then filtered down. This is the browser's own fallback path;
+/// the WebGL path is not ported.
+/// </summary>
+public static class CarProjector
+{
+    private const int Ss = 3;
+    private sealed class Target
+    {
+        public required SKBitmap Bitmap;
+        public required byte[] Samples;
+        public required float[] Depth;
+    }
+    private static readonly Dictionary<int, Target> Targets = [];
+    private static float[] _projected = [];
+
+    /// <summary>Renders the car into a shared bitmap of width*width pixels. The result is only valid until the next call of the same size.</summary>
+    public static SKBitmap Project(CarModel m, CarMeshData mesh, double ang, ProjectOptions o, double sq)
+    {
+        var v = mesh.Vertices; var indices = mesh.Indices; var palette = mesh.Palette; var atlas = mesh.Atlas;
+        double scale = o.Scale > 0 ? o.Scale : m.WorldScale;
+        double ss = Ss * scale;
+        double radius = Sim.Hypot(m.Sx, m.Sy) / 2 + m.Sz;
+        int width = (int)(Math.Ceiling((radius * scale + 1) / 16) * 32);
+        int size = width * Ss;
+        Target t;
+        lock (Targets)
+        {
+            if (!Targets.TryGetValue(width, out t!))
+                Targets[width] = t = new Target { Bitmap = Pixels.Make(width, width), Samples = new byte[size * size * 4], Depth = new float[size * size] };
+        }
+        var pixels = t.Samples; var depth = t.Depth;
+        Array.Clear(pixels); Array.Fill(depth, float.NegativeInfinity);
+        double up = Math.Sqrt(1 - sq * sq), c = Math.Cos(ang), s = Math.Sin(ang);
+        if (_projected.Length < v.Length) _projected = new float[v.Length];
+        var pr = _projected;
+        double left = size, top = size, right = 0, bottom = 0;
+        for (int i = 0; i < v.Length; i += 13)
+        {
+            double z = v[i + 2], x = v[i] - m.Sx / 2.0 + o.Pitch * z, y = v[i + 1] - m.Sy / 2.0 + o.Roll * z;
+            double across = x * s + y * c;
+            pr[i] = (float)(size / 2.0 + ss * (x * c - y * s));
+            pr[i + 1] = (float)(size / 2.0 + ss * (across * sq - z * up * o.Spread));
+            pr[i + 2] = (float)(across * up + z * sq * o.Spread);
+            double nx = v[i + 10] * c - v[i + 11] * s, ny = v[i + 10] * s + v[i + 11] * c, nz = v[i + 12];
+            double light = Math.Max(0, -.35 * nx - .38 * ny + .86 * nz);
+            double eye = ny * up + nz * sq;
+            double horizon = Math.Min(1, Math.Max(0, (2 * eye * nz - sq + .16) / .66));
+            double sky = horizon * horizon * (3 - 2 * horizon);
+            double sun = Math.Pow(Math.Max(0, 2 * eye * (-.35 * nx - .38 * ny + .86 * nz) + .38 * up - .86 * sq), 32);
+            pr[i + 5] = (float)(sky * (1 - o.Dark * .85));
+            pr[i + 3] = (float)(.73 + .36 * light);
+            pr[i + 4] = (float)(v[i + 8] / 255 * (22 * sun + 7 * sky) * (1 - o.Dark * .7));
+            left = Math.Min(left, pr[i]); right = Math.Max(right, pr[i]);
+            top = Math.Min(top, pr[i + 1]); bottom = Math.Max(bottom, pr[i + 1]);
+        }
+        var tint = m.Tint;
+        for (int tri = 0; tri < indices.Length; tri += 3)
+        {
+            int a = indices[tri] * 13, b = indices[tri + 1] * 13, d = indices[tri + 2] * 13;
+            double ax = pr[a], ay = pr[a + 1];
+            double bx = pr[b] - ax, by = pr[b + 1] - ay, dx = pr[d] - ax, dy = pr[d + 1] - ay;
+            double det = bx * dy - by * dx;
+            if (Math.Abs(det) < 1e-8) continue;
+            int x0 = (int)Math.Ceiling(ax + Math.Min(0, Math.Min(bx, dx)) - .5), y0 = (int)Math.Ceiling(ay + Math.Min(0, Math.Min(by, dy)) - .5);
+            double x1 = ax + Math.Max(0, Math.Max(bx, dx)) - .5, y1 = ay + Math.Max(0, Math.Max(by, dy)) - .5;
+            // The high bit marks paintable faces. Zero means untextured in the low bits, 127 is opaque glass,
+            // and other values encode alpha cutoff + 1.
+            int flags = (int)v[a + 9], mode = flags & 127;
+            for (int y = Math.Max(0, y0); y <= y1 && y < size; y++)
+                for (int x = Math.Max(0, x0); x <= x1 && x < size; x++)
+                {
+                    double px = x + .5 - ax, py = y + .5 - ay;
+                    double wb = (px * dy - py * dx) / det, wd = (py * bx - px * by) / det, wa = 1 - wb - wd;
+                    if (Math.Min(wa, Math.Min(wb, wd)) < -1e-7) continue;
+                    int j = x + size * y;
+                    double z = pr[a + 2] * wa + pr[b + 2] * wb + pr[d + 2] * wd;
+                    // Stable order for coincident front and back faces despite float32 rounding.
+                    if (z <= depth[j] + .0001) continue;
+                    int texel = 0;
+                    if (mode != 0 && mode != 127)
+                    {
+                        int u = (int)(v[a + 3] * wa + v[b + 3] * wb + v[d + 3] * wd), w = (int)(v[a + 4] * wa + v[b + 4] * wb + v[d + 4] * wd);
+                        texel = atlas[(w & 1023) * 1024 + (u & 1023)] * 4;
+                        if (palette[texel + 3] < mode - 1) continue;
+                    }
+                    depth[j] = (float)z;
+                    double gloss = pr[a + 4] * wa + pr[b + 4] * wb + pr[d + 4] * wd;
+                    double light = pr[a + 3] * wa + pr[b + 3] * wb + pr[d + 3] * wd;
+                    int offset = j * 4;
+                    bool glass = mode == 127;
+                    double sky = glass ? pr[a + 5] * wa + pr[b + 5] * wb + pr[d + 5] * wd : 0;
+                    for (int ch = 0; ch < 3; ch++)
+                    {
+                        int k = 5 + ch;
+                        double tn = v[a + k] * wa + v[b + k] * wb + v[d + k] * wd;
+                        pixels[offset + ch] = Pixels.Clamp8(gloss + sky * (.045 + .05 * ch) * 255 + light * tn * (mode != 0 && !glass ? palette[texel + ch] / 255.0 : 1));
+                    }
+                    pixels[offset + 3] = 255;
+                    if (flags >= 128 && m.Paint != 0)
+                    {
+                        double r = pixels[offset], g = pixels[offset + 1], bl = pixels[offset + 2];
+                        double max = Math.Max(r, Math.Max(g, bl));
+                        if (max > tint[3] && Math.Max(Math.Abs(r / max - tint[0]), Math.Max(Math.Abs(g / max - tint[1]), Math.Abs(bl / max - tint[2]))) < .3)
+                        {
+                            double lt = .38 + (.3 * r + .59 * g + .11 * bl) / 255;
+                            pixels[offset] = Pixels.Clamp8((m.Paint >> 16) * lt);
+                            pixels[offset + 1] = Pixels.Clamp8(((m.Paint >> 8) & 255) * lt);
+                            pixels[offset + 2] = Pixels.Clamp8((m.Paint & 255) * lt);
+                        }
+                    }
+                }
+        }
+        Resolve(pixels, width, t.Bitmap, Math.Max(1, (int)Math.Floor(left / Ss) - 1), Math.Max(1, (int)Math.Floor(top / Ss) - 1),
+            Math.Min(width - 2, (int)Math.Ceiling(right / Ss)), Math.Min(width - 2, (int)Math.Ceiling(bottom / Ss)));
+        return t.Bitmap;
+    }
+
+    /// <summary>A one-pixel tent filter smooths changes in coverage as a narrow strip moves across the sample grid.</summary>
+    private static void Resolve(byte[] samples, int size, SKBitmap target, int left, int top, int right, int bottom)
+    {
+        var outPx = target.GetPixelSpan();
+        outPx.Clear();
+        int stride = size * Ss;
+        for (int y = top; y <= bottom; y++)
+            for (int x = left; x <= right; x++)
+            {
+                double r = 0, g = 0, b = 0, weight = 0;
+                int center = ((y * Ss + 1) * stride + x * Ss + 1) * 4;
+                for (int row = -2; row <= 2; row++)
+                {
+                    int p = center + row * stride * 4 - 8;
+                    for (int col = -2; col <= 2; col++, p += 4)
+                    {
+                        if (samples[p + 3] == 0) continue;
+                        int w = (3 - Math.Abs(row)) * (3 - Math.Abs(col));
+                        weight += w; r += samples[p] * w; g += samples[p + 1] * w; b += samples[p + 2] * w;
+                    }
+                }
+                if (weight == 0) continue;
+                Pixels.Put(outPx, (y * size + x) * 4, Pixels.Clamp8(r / weight), Pixels.Clamp8(g / weight), Pixels.Clamp8(b / weight), Pixels.Clamp8(255 * weight / 81));
+            }
+    }
+
+    private static SKBitmap? _shadow;
+    /// <summary>The car's voxel footprint pushed sideways as it rises, drawn black (js/stack.js projectShadow). Returns a square bitmap.</summary>
+    public static SKBitmap ProjectShadow(CarModel m, CarMeshData mesh, double ang)
+    {
+        int required = 2 * (int)Math.Ceiling(Sim.Hypot(m.Sx, m.Sy) / 2 + m.Sz + 3);
+        if (_shadow == null || _shadow.Width < required) { _shadow?.Dispose(); _shadow = Pixels.Make(required, required); }
+        int size = _shadow.Width;
+        var px = _shadow.GetPixelSpan();
+        px.Clear();
+        double c = Math.Cos(ang), s = Math.Sin(ang);
+        var cells = mesh.Cells;
+        for (int i = 0; i < cells.Length; i += 3)
+        {
+            double x = cells[i] - (m.Sx - 1) / 2.0, y = cells[i + 1] - (m.Sy - 1) / 2.0, z = cells[i + 2];
+            int u = Mathx.ToInt32(size / 2.0 + x * c - y * s + z * Stack.ShDx);
+            int vv = Mathx.ToInt32(size / 2.0 + (x * s + y * c) * Stack.Sq + z * Stack.ShDy);
+            int j = u + vv * size - size - 1;
+            foreach (int k in new[] { j, j + 1, j + size, j + size + 1 })
+                if (k >= 0 && k < size * size) { px[k * 4 + 3] = 255; }
+        }
+        return _shadow;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CarMeshData, double[]> Bounds = new();
+    /// <summary>Where to centre and how big to draw the car so the whole turn, with antennae and shadow, fits the box.</summary>
+    public static (double X, double Y, double Scale) Preview(CarModel m, CarMeshData mesh, double width, double height)
+    {
+        var b = Bounds.GetValue(mesh, _ =>
+        {
+            double up = Math.Sqrt(1 - Stack.Sq * Stack.Sq), top = 0, bottom = 0, side = 0;
+            var cells = mesh.Cells;
+            for (int i = 0; i < cells.Length; i += 3)
+            {
+                double r = Sim.Hypot(cells[i] - (m.Sx - 1) / 2.0, cells[i + 1] - (m.Sy - 1) / 2.0), z = cells[i + 2];
+                top = Math.Max(top, r * Stack.Sq + z * up);
+                bottom = Math.Max(bottom, r * Stack.Sq + z * Stack.ShDy);
+                side = Math.Max(side, r + z * Stack.ShDx);
+            }
+            return [top, bottom, side];
+        });
+        double scale = .9 * Math.Min(width / (2 * b[2] + 4), height / (b[0] + b[1] + 4));
+        return (width / 2, (height + (b[0] - b[1]) * scale) / 2, scale);
+    }
+}
