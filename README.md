@@ -204,7 +204,7 @@ Seven rallies, three stages each. Each rally has one home surface; a stage can c
 
 Prices are in credits. Every car has five paint schemes and the same five stats (power, top speed, grip, steering, loose ground). See [Cars and the garage](#cars-and-the-garage). Source: `11_cars.js`.
 
-The game includes 25 cars imported from the [frankenrace](../frankenrace) (.fr3d) and [carmodels](../carmodels) (.glb) repositories, converted at 2x resolution with true 1:1 real-world proportions. Open the [art gallery](#open-the-art-gallery) with `#gallery:car` to browse all cars and paints.
+The game includes 25 cars imported from the [frankenrace](../frankenrace) (.fr3d) and [carmodels](../carmodels) (.glb) repositories, converted at 24 voxels/meter (4x the original hand-crafted cars' resolution) with true 1:1 real-world proportions. Open the [art gallery](#open-the-art-gallery) with `#gallery:car` to browse all cars and paints.
 
 **Cars by source (5 per game):**
 

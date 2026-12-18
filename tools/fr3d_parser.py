@@ -146,12 +146,26 @@ def fr3d_to_triangles(car_data):
     The pivot offset must be added to get world-space positions.
     Body (node 0) vertices are already in world space.
 
+    LIVERY (kind 11) triangles get a `blend_color` field set to the body
+    paint color. The voxelizer alpha-blends the livery texture with this
+    color, so transparent texels show body paint and opaque texels show
+    the decal — matching how the original renderer composites them.
+
     Returns list of dicts with: verts, normal, uvs, colors, pixels, part, material_kind
     """
     vertices = car_data["vertices"]
     indices = car_data["indices"]
     textures = car_data["textures"]
     nodes = car_data["nodes"]
+
+    # Find body paint color from PAINT material vertices for livery blending
+    body_paint = None
+    for v in vertices:
+        if v["material_kind"] == MAT_PAINT:
+            body_paint = (v["color"][0] / 255.0, v["color"][1] / 255.0, v["color"][2] / 255.0)
+            break
+    if body_paint is None:
+        body_paint = (0.5, 0.5, 0.5)  # fallback mid-gray
 
     # Build node_id -> part mapping
     # 0 = body, 1-4 = wheels, 5-8 = calipers, 9 = wing, 10 = windscreen
@@ -232,6 +246,7 @@ def fr3d_to_triangles(car_data):
         # Override vertex colors for materials that rely on environment
         # reflections in the original renderer. In our flat voxel pipeline
         # these become white patches, so substitute fixed metallic colors.
+        blend_color = None
         if mat_kind == MAT_CHROME:
             # Chrome: medium blue-gray metallic (was near-white 0.82)
             c0 = c1 = c2 = (0.30, 0.32, 0.38)
@@ -244,6 +259,34 @@ def fr3d_to_triangles(car_data):
             # Alloy rim: medium silver-gray
             c0 = c1 = c2 = (0.45, 0.45, 0.48)
             pixels = None
+        elif mat_kind == MAT_GLASS:
+            # Glass: dark blue-gray tint (was near-white 0.90)
+            # Real car glass is dark tinted, not white
+            c0 = c1 = c2 = (0.13, 0.16, 0.22)
+            pixels = None
+        elif mat_kind == MAT_HEADLAMP:
+            # Headlights: warm white-yellow, emissive
+            c0 = c1 = c2 = (1.0, 0.95, 0.75)
+            pixels = None
+        elif mat_kind == MAT_TAILLIGHT:
+            # Taillights: red, emissive
+            c0 = c1 = c2 = (0.85, 0.08, 0.06)
+            pixels = None
+        elif mat_kind == MAT_REVERSE:
+            # Reverse lights: white, emissive
+            c0 = c1 = c2 = (0.95, 0.95, 0.90)
+            pixels = None
+        elif mat_kind == MAT_LIVERY:
+            # Livery: keep original vertex colors — they encode brightness
+            # variants (e.g. 230=bright decal, 71=dark panel gap, 255=full).
+            # Set blend_color so the voxelizer alpha-blends the texture
+            # with the body paint color instead of replacing it.
+            blend_color = body_paint
+        elif mat_kind == MAT_REFLECTOR:
+            # Headlamp reflector: chrome-like surface behind the bulb.
+            # Use a bright metallic color since it's meant to reflect light.
+            c0 = c1 = c2 = (0.70, 0.70, 0.75)
+            pixels = None
 
         triangles.append({
             "verts": (pos0, pos1, pos2),
@@ -253,6 +296,7 @@ def fr3d_to_triangles(car_data):
             "pixels": pixels,
             "part": part,
             "material_kind": mat_kind,
+            "blend_color": blend_color,
         })
 
     return triangles
