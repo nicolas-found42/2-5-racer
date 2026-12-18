@@ -183,86 +183,95 @@ def convert_car(car_spec):
     game = car_spec['game']
     code = car_spec['code']
     car_id = car_spec['id']
-    
+
     glb_path = find_glb_path(game, code)
     if glb_path is None or not glb_path.exists():
         print(f'  Skipping {code}: GLB not found for {game}')
         return None
-    
+
     print(f'  Converting {code} ({game})...')
-    
+
     # Run conversion
     data = glb_path.read_bytes()
     doc, binary = read_glb(data)
     triangles = extract_geometry(doc, binary)
     triangles = transform_coordinates(triangles)
     bounds = compute_bounds(triangles)
-    
+
     # Import the full conversion
     from glb_to_voxel import (
-        scale_to_grid, VoxelGrid, rasterize_triangles, 
-        sample_colors, classify_voxels, VOXELS_PER_METER
+        scale_to_grid, VoxelGrid, rasterize_triangles,
+        sample_colors, classify_voxels, fill_interior,
+        identify_body_accent_colors, VOXELS_PER_METER
     )
-    
+
     triangles, L, W, H = scale_to_grid(triangles, bounds, VOXELS_PER_METER)
     grid = VoxelGrid(L, W, H)
     rasterize_triangles(triangles, grid, precision=0.1)
     palette, color_map = sample_colors(triangles, grid)
     classify_voxels(grid, color_map, palette)
+    filled = fill_interior(grid)
+    body_indices, accent_indices = identify_body_accent_colors(palette, color_map, grid)
     rle_data = grid.to_rle()
-    
+
     solid_count = sum(1 for f in grid.flags if f > 0)
-    print(f'    {L}x{W}x{H} grid, {solid_count} voxels, {len(palette)} colors, {len(rle_data)//3} RLE runs')
-    
-    # Generate paint schemes with body/acc colors for the garage UI.
-    # Extract dominant colors from the palette: most saturated = body, contrasting = accent.
+    print(f'    {L}x{W}x{H} grid, {solid_count} voxels (+{filled} filled), {len(palette)} colors, {len(rle_data)//3} RLE runs')
+    print(f'    body indices: {sorted(body_indices)}, accent indices: {sorted(accent_indices)}')
+
+    # Generate paint schemes. Each paint remaps body/accent palette indices
+    # to new colors. The remap dict maps palette_index -> new_hex_color.
     def rgb_to_hex(rgb):
         r, g, b = rgb
         return (r << 16) | (g << 8) | b
 
-    def color_saturation(rgb):
-        r, g, b = rgb
-        return max(r, g, b) - min(r, g, b)
+    def hex_to_rgb(h):
+        return ((h >> 16) & 255, (h >> 8) & 255, h & 255)
 
-    # Sort palette by saturation to find body (most saturated) and accent colors
-    sorted_by_sat = sorted(palette, key=color_saturation, reverse=True)
-    body_color = rgb_to_hex(sorted_by_sat[0]) if sorted_by_sat else 0x888888
-    acc_color = rgb_to_hex(sorted_by_sat[1]) if len(sorted_by_sat) > 1 else 0xffffff
+    # Get the original body/accent colors from the palette
+    body_color = rgb_to_hex(palette[sorted(body_indices)[0]]) if body_indices else 0x888888
+    acc_color = rgb_to_hex(palette[sorted(accent_indices)[0]]) if accent_indices else 0xffffff
 
-    # Generate 5 paint variants with different body colors
-    # Each variant hue-shifts the body color while keeping the accent
     import colorsys
+
     def hue_shift(hex_color, shift):
-        r = ((hex_color >> 16) & 255) / 255.0
-        g = ((hex_color >> 8) & 255) / 255.0
-        b = (hex_color & 255) / 255.0
-        h, s, v = colorsys.rgb_to_hsv(r, g, b)
+        r, g, b = hex_to_rgb(hex_color)
+        h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
         h = (h + shift) % 1.0
         r2, g2, b2 = colorsys.hsv_to_rgb(h, s, v)
         return (int(r2 * 255) << 16) | (int(g2 * 255) << 8) | int(b2 * 255)
 
+    def make_remap(body_hex, acc_hex):
+        """Build a remap dict: palette_index -> new_hex_color."""
+        remap = {}
+        for idx in body_indices:
+            remap[idx] = body_hex
+        for idx in accent_indices:
+            remap[idx] = acc_hex
+        return remap
+
     paints = [
         {'name': 'Factory', 'body': body_color, 'acc': acc_color, 'remap': {}},
-        {'name': 'Rally', 'body': hue_shift(body_color, 0.0), 'acc': 0xf0ede4, 'remap': {}},
-        {'name': 'Midnight', 'body': 0x1d1d24, 'acc': acc_color, 'remap': {}},
-        {'name': 'Sunset', 'body': hue_shift(body_color, 0.08), 'acc': 0xf6c42d, 'remap': {}},
-        {'name': 'Mint', 'body': 0x3fa66b, 'acc': 0xf0ede4, 'remap': {}},
+        {'name': 'Rally', 'body': body_color, 'acc': 0xf0ede4, 'remap': make_remap(body_color, 0xf0ede4)},
+        {'name': 'Midnight', 'body': 0x1d1d24, 'acc': acc_color, 'remap': make_remap(0x1d1d24, acc_color)},
+        {'name': 'Sunset', 'body': hue_shift(body_color, 0.08), 'acc': 0xf6c42d, 'remap': make_remap(hue_shift(body_color, 0.08), 0xf6c42d)},
+        {'name': 'Mint', 'body': 0x3fa66b, 'acc': 0xf0ede4, 'remap': make_remap(0x3fa66b, 0xf0ede4)},
     ]
-    
+
     # Get metadata for physics stats
     meta = get_car_metadata(code, game)
     stats = map_physics_stats(meta)
     price = car_spec.get('price') or map_price(meta)
     name = car_spec.get('name') or (meta.get('name') if meta else code)
     tag = car_spec.get('tag') or (meta.get('bodyStyle', 'Race car') if meta else 'Imported race car')
-    
+
     car_data = {
         'sx': L, 'sy': W, 'sz': H,
         'palette': palette,
+        'body': sorted(body_indices),
+        'acc': sorted(accent_indices),
         'data': rle_data,
-        'paints': paints,
     }
-    
+
     car_spec_out = {
         'id': car_id,
         'name': name,
@@ -272,9 +281,9 @@ def convert_car(car_spec):
         'code': code,
         **stats,
         'voxelData': car_id,
-        'paints': paints,  # Full paint objects with body/acc colors
+        'paints': paints,
     }
-    
+
     return car_data, car_spec_out
 
 
@@ -288,22 +297,26 @@ def generate_js_output(all_car_data, all_specs):
         "const IMPORTED_CARS = {};",
         "",
     ]
-    
+
     for car_id, data in all_car_data.items():
         palette_str = ', '.join(f'0x{r:02x}{g:02x}{b:02x}' for r, g, b in data['palette'])
         data_str = ', '.join(str(v) for v in data['data'])
+        body_str = ', '.join(str(i) for i in data.get('body', []))
+        acc_str = ', '.join(str(i) for i in data.get('acc', []))
         lines.append(f"IMPORTED_CARS['{car_id}'] = {{")
         lines.append(f"  sx: {data['sx']}, sy: {data['sy']}, sz: {data['sz']},")
         lines.append(f"  palette: [{palette_str}],")
+        lines.append(f"  body: [{body_str}],")
+        lines.append(f"  acc: [{acc_str}],")
         lines.append(f"  data: [{data_str}],")
         lines.append("};")
         lines.append("")
-    
+
     output = '\n'.join(lines)
     output_path = RACER_ROOT / 'js/cars_imported.js'
     output_path.write_text(output)
     print(f'\nWrote {output_path} ({len(output)} bytes, {len(all_car_data)} cars)')
-    
+
     # Also generate spec entries for 11_cars.js
     spec_lines = [
         "",
@@ -312,7 +325,7 @@ def generate_js_output(all_car_data, all_specs):
     ]
     for spec in all_specs:
         paints_js = ', '.join(
-            f"{{ name: '{js_escape(p['name'])}', body: 0x{p['body']:06x}, acc: 0x{p['acc']:06x} }}"
+            f"{{ name: '{js_escape(p['name'])}', body: 0x{p['body']:06x}, acc: 0x{p['acc']:06x}, remap: {{{', '.join(f'{k}: 0x{v:06x}' for k, v in p.get('remap', {}).items())}}} }}"
             for p in spec['paints']
         )
         spec_lines.append(f"  {{ id: '{js_escape(spec['id'])}', name: '{js_escape(spec['name'])}', tag: '{js_escape(spec['tag'])}',")
@@ -321,7 +334,7 @@ def generate_js_output(all_car_data, all_specs):
         spec_lines.append(f"    voxelData: '{js_escape(spec['voxelData'])}', paints: [{paints_js}] }},")
     spec_lines.append("];")
     spec_lines.append("")
-    
+
     spec_output = '\n'.join(spec_lines)
     spec_path = RACER_ROOT / 'tools/imported_specs.js.txt'
     spec_path.write_text(spec_output)

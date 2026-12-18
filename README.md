@@ -204,16 +204,17 @@ Seven rallies, three stages each. Each rally has one home surface; a stage can c
 
 Prices are in credits. Every car has five paint schemes and the same five stats (power, top speed, grip, steering, loose ground). See [Cars and the garage](#cars-and-the-garage). Source: `11_cars.js`.
 
-The game includes 71 cars imported from the [carmodels](../carmodels) repository (Ford Racing 2, Gran Turismo, Gran Turismo 4, and Midnight Club 3), converted at 2x resolution with true 1:1 real-world proportions. Open the [art gallery](#open-the-art-gallery) with `#gallery:car` to browse all cars and paints.
+The game includes 25 cars imported from the [frankenrace](../frankenrace) (.fr3d) and [carmodels](../carmodels) (.glb) repositories, converted at 2x resolution with true 1:1 real-world proportions. Open the [art gallery](#open-the-art-gallery) with `#gallery:car` to browse all cars and paints.
 
-**Cars by source:**
+**Cars by source (5 per game):**
 
 | Source Game | Count | Examples |
 | --- | ---: | --- |
-| Ford Racing 2 | 33 | Ford GT, Mustang, F-150, Taurus, Thunderbird, Explorer |
-| Gran Turismo | 15 | RX-7, Demio, Eunos Roadster, Cosmo |
-| Gran Turismo 4 | 15 | Acura NSX, Alfa Romeo, Audi, BMW, Mercedes |
-| Midnight Club 3 | 8 | Nissan 350Z, Bel Air, Corvette, Charger |
+| Ford Racing 2 | 5 | Ford 49, SVT Cobra, Ford GT, Focus WRC, F-150 |
+| Gran Turismo | 5 | RX-7, Eunos Roadster, NSX, Camaro Z28, Viper GTS-R |
+| Gran Turismo 4 | 5 | AC 427, Alfa Romeo GTA, Arta Garaiya, BMW 120i, Ford GT |
+| Midnight Club 3 | 5 | Nissan 350Z, Charger 69, Bel Air 57, Skyline R34, Corvette 68 |
+| Midnight Club LA | 5 | Audi R8, Camaro SS 69, Lamborghini Miura, Mitsubishi Eclipse, VW Golf GTI |
 
 ### Surfaces
 
