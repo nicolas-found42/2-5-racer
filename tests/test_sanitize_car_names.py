@@ -57,6 +57,15 @@ class TestSanitizeCarNames(unittest.TestCase):
         self.assertEqual(out[0]['name'], "Ducati 999R '06")
         self.assertEqual(out[0]['category'], 'bike')
 
+    def test_word_boundary_categories_and_pontiac_gto_disambiguation(self):
+        specs = {s['id']: s for s in scn.load_catalog()}
+        self.assertEqual(specs['mc3_vp_gto_68']['name'], "Pontiac GTO '68")
+        self.assertEqual(specs['mc3_vp_gto_70']['name'], "Pontiac GTO '70")
+        self.assertEqual(specs['gt4_niss0113']['category'], 'exotic')  # Xanavi Hiroto GT-R (JGTC)
+        self.assertEqual(specs['gt4_niss0024']['category'], 'exotic')  # Xanavi NISMO GT-R (JGTC)
+        self.assertEqual(specs['gt4_citr0003']['category'], 'sport')   # Citroen Xantia
+        self.assertEqual(specs['gt4_niss0042']['category'], 'tuner')   # Nissan Exa
+
     def test_committed_catalog_is_clean_and_idempotent(self):
         specs = scn.load_catalog()
         self.assertEqual(len(specs), 1262)

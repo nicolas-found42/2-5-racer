@@ -65,6 +65,11 @@ CODE_OVERRIDES = {
     'mc3_vp_wcc_eldiablo_r_03': "West Coast Choppers El Diablo Rigid '03",
     'mc3_vp_wcc_eldiablo_st_00': "West Coast Choppers El Diablo Softail '00",
     'mc3_vp_skully_01': "Chopper Skully '01",
+    'mc3_vp_gto_68': "Pontiac GTO '68",
+    'mc3_vp_gto_70': "Pontiac GTO '70",
+    'mc3_vp_h2_03': "Hummer H2 '03",
+    'mc3_vp_d_fx45_05': "Infiniti FX45 '05",
+    'lightning_svt': 'Ford SVT F-150 Lightning',
     'gt4_org_0001': "Formula GP '04",
     'gt4_hond0020': "Honda HSC Concept '03",
     'gt4_ruf_0005': "RUF CTR Yellowbird '87",
@@ -313,6 +318,14 @@ def sanitize_single_name(car_id: str, raw_name: str, by_id: dict[str, dict]) -> 
     return re.sub(r'\s+', ' ', name).strip()
 
 
+def _has_any(text: str, terms: tuple[str, ...]) -> bool:
+    """Match category terms on word boundaries so short tokens never substring-match."""
+    for term in terms:
+        if re.search(r'(?<![a-z0-9])' + re.escape(term) + r'(?![a-z0-9])', text):
+            return True
+    return False
+
+
 def classify_category(spec: dict, clean_name: str) -> str:
     """Assign an in-universe street-racing dealership category."""
     low = clean_name.lower()
@@ -321,57 +334,60 @@ def classify_category(spec: dict, clean_name: str) -> str:
     top = spec.get('top', 1.0)
 
     # 1. Bikes & choppers
-    if any(k in low for k in ('ducati', 'kawasaki', 'aprilia', 'chopper', 'ninja', '999r', '1098', 'ss1000', 'monster s4r', 'el diablo', 'mille', 'skully')) or 'bike' in cid:
+    if _has_any(low, (
+        'ducati', 'kawasaki', 'aprilia', 'chopper', 'choppers', 'ninja',
+        '999r', '1098', 'ss1000', 'monster s4r', 'el diablo', 'mille', 'skully',
+    )) or 'bike' in cid:
         return 'bike'
 
     # 2. Trucks, pickups, SUVs, vans
-    if any(k in low for k in (
-        'f-100', 'f-150', 'f-250', 'f-350', 'ram 1500', 'ram ', 'yukon', 'escalade',
+    if _has_any(low, (
+        'f-100', 'f-150', 'f-250', 'f-350', 'ram 1500', 'ram', 'yukon', 'escalade',
         'explorer', 'range rover', 'tahoe', 'silverado', 'suburban', 'hummer', 'h2',
         'pickup', 'truck', 'power stroke', 'element', 'cr-v', 'rav4', 'forester',
         'pajero', 'land cruiser', 'patrol', 'midget', 'ssr', 'syclone', 'typhoon',
         'el camino', 'lightning', 'tacoma', 'tundra', 'cheyenne', 'range stormer',
-        'crossfire' if False else 'fx45', 'cube', 'odyssey', 'stepwgn', 'bB', 'xa', 'xb',
+        'fx45', 'cube', 'odyssey', 'stepwgn', 'bb', 'xa', 'xb',
     )):
         return 'truck'
 
     # 3. Exotics, supercars, racecars, concepts
-    if any(k in low for k in (
+    if _has_any(low, (
         'lamborghini', 'ferrari', 'pagani', 'mclaren', 'saleen s7', 'ford gt', 'gt40',
         'audi r8', 'viper', 'tvr', 'ruf', 'lotus', 'aston martin', 'xj220', 'cien',
-        'sixteen', 'concept', 'race mod', 'lm ', ' lm', 'jgtc', 'dtm', 'wrc', 'rally',
+        'sixteen', 'concept', 'race mod', 'lm', 'jgtc', 'dtm', 'wrc', 'rally',
         'gt1', 'gt2', 'gt3', 'lmp', 'chaparral', 'auto union', 'nike one', 'tank car',
         'pescarolo', 'minolta', 'sauber', 'bentley speed', 'pennzoil', 'castrol',
-        'calsonic', 'loctite', 'xanavi', 'motul', 'takata', 'arta ', 'woodone',
+        'calsonic', 'loctite', 'xanavi', 'motul', 'takata', 'arta', 'woodone',
         'au cerumo', 'esso', 'denso', 'raybrig', 'mobil 1', 'cusco', 'amuse',
-        'hks ', 'spoon ', 'mugen ', 'nismo ', 'mine\'s', 'tommykaira', 'garaiya',
+        'hks', 'spoon', 'mugen', 'nismo', "mine's", 'tommykaira', 'garaiya',
         'speed 12', 'cerbera', 'tuscan', 'zonda', 'murcielago', 'gallardo', 'miura',
-        'enzo', 'f1 ', 'formula', 'touring car', 'race car', 'super touring',
+        'enzo', 'f1', 'formula', 'touring car', 'race car', 'super touring',
     )) or (power >= 1.18 and top >= 1.08):
         return 'exotic'
 
     # 4. Muscle & American classics
-    if any(k in low for k in (
+    if _has_any(low, (
         'mustang', 'camaro', 'charger', 'challenger', 'corvette', 'gto', 'chevelle',
         'gran torino', 'bel air', 'cobra', 'trans am', 'firebird', 'impala', 'malibu',
         'monte carlo', 'grand national', 'gnx', 'riviera', 'thunderbird', 'boss 302',
         'shelby', 'cuda', 'barracuda', 'road runner', 'superbird', 'hemi', 'nova',
         'buick', 'pontiac', 'plymouth', 'oldsmobile', 'mercury', 'lincoln',
-        'crown victoria', 'caprice', '300c', 'ac 427', 'ford \'49', 'forty-nine',
+        'crown victoria', 'caprice', '300c', 'ac 427', "ford '49", 'forty-nine',
         'taurus', 'saleen', 'falcon', 'commodore', 'monaro', 'hsv',
     )):
         return 'muscle'
 
     # 5. Tuners & JDM / hot hatches / sport compacts
-    if any(k in low for k in (
+    if _has_any(low, (
         'skyline', 'supra', 'rx-7', 'rx-8', 'mx-5', 'roadster', 'miata', 'nsx',
         'civic', 'integra', 'prelude', 's2000', 'cr-x', 'accord', 'impreza', 'wrx',
         'lancer', 'evolution', 'eclipse', '3000gt', 'fto', 'galant', '350z', '300zx',
         '240sx', '180sx', '280z', 'silvia', 'fairlady', 'ae86', 'trueno', 'levin',
         'celica', 'mr2', 'mr-s', 'soarer', 'chaser', 'altezza', 'golf', 'scirocco',
-        'focus', 'cobalt', 'srt-4', 'neon', 'mini ', 'cooper', 'vitz', 'yaris',
+        'focus', 'cobalt', 'srt-4', 'neon', 'mini', 'cooper', 'vitz', 'yaris',
         'demio', 'cuore', 'sirion', 'copen', 'move', 'mira', 'alto', 'cappuccino',
-        'beat', 'az-1', 'rsx', 'integra', 'crx', 'starlet', 'corolla', 'sprinter',
+        'beat', 'az-1', 'rsx', 'crx', 'starlet', 'corolla', 'sprinter',
         'pulsar', 'march', 'micra', 'fit', 'jazz', 'swift', 'colt', 'mirage',
         'subaru', 'mazda', 'honda', 'nissan', 'toyota', 'mitsubishi', 'suzuki',
         'daihatsu', 'acura',
