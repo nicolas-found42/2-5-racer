@@ -142,6 +142,10 @@ def read_fr3d_car(path):
 def fr3d_to_triangles(car_data):
     """Convert parsed fr3d data to triangle list compatible with glb_to_voxel pipeline.
 
+    Wheel and caliper nodes (1-8) have vertices centered at their pivot.
+    The pivot offset must be added to get world-space positions.
+    Body (node 0) vertices are already in world space.
+
     Returns list of dicts with: verts, normal, uvs, colors, pixels, part, material_kind
     """
     vertices = car_data["vertices"]
@@ -164,12 +168,17 @@ def fr3d_to_triangles(car_data):
             return "glass"
         return "body"
 
-    # Build index range -> part mapping from nodes
+    # Build index range -> (part, pivot_offset) mapping from nodes
+    # Nodes 1-8 (wheels + calipers) have pivot-relative vertices that need offsetting
     index_part = {}
+    index_pivot = {}
     for node in nodes:
         part = node_to_part(node["node_id"])
+        needs_offset = 1 <= node["node_id"] <= 8  # wheels and calipers
+        pivot = node["pivot"] if needs_offset else (0.0, 0.0, 0.0)
         for i in range(node["first_index"], node["first_index"] + node["index_count"]):
             index_part[i] = part
+            index_pivot[i] = pivot
 
     triangles = []
     for t in range(0, len(indices), 3):
@@ -180,6 +189,14 @@ def fr3d_to_triangles(car_data):
         v0 = vertices[i0]
         v1 = vertices[i1]
         v2 = vertices[i2]
+
+        # Apply pivot offset for wheel/caliper nodes
+        pivot = index_pivot.get(t, (0.0, 0.0, 0.0))
+        px, py, pz = pivot
+
+        pos0 = (v0["pos"][0] + px, v0["pos"][1] + py, v0["pos"][2] + pz)
+        pos1 = (v1["pos"][0] + px, v1["pos"][1] + py, v1["pos"][2] + pz)
+        pos2 = (v2["pos"][0] + px, v2["pos"][1] + py, v2["pos"][2] + pz)
 
         # Use the first vertex's material for the whole triangle
         mat_kind = v0["material_kind"]
@@ -212,8 +229,24 @@ def fr3d_to_triangles(car_data):
         c1 = (v1["color"][0] / 255.0, v1["color"][1] / 255.0, v1["color"][2] / 255.0)
         c2 = (v2["color"][0] / 255.0, v2["color"][1] / 255.0, v2["color"][2] / 255.0)
 
+        # Override vertex colors for materials that rely on environment
+        # reflections in the original renderer. In our flat voxel pipeline
+        # these become white patches, so substitute fixed metallic colors.
+        if mat_kind == MAT_CHROME:
+            # Chrome: medium blue-gray metallic (was near-white 0.82)
+            c0 = c1 = c2 = (0.30, 0.32, 0.38)
+            pixels = None  # Chrome has no texture; use solid color
+        elif mat_kind == MAT_TRIM:
+            # Dark trim: dark gray (was light gray 0.82)
+            c0 = c1 = c2 = (0.12, 0.12, 0.14)
+            pixels = None
+        elif mat_kind == MAT_RIM:
+            # Alloy rim: medium silver-gray
+            c0 = c1 = c2 = (0.45, 0.45, 0.48)
+            pixels = None
+
         triangles.append({
-            "verts": (v0["pos"], v1["pos"], v2["pos"]),
+            "verts": (pos0, pos1, pos2),
             "normal": fn,
             "uvs": (v0["uv"], v1["uv"], v2["uv"]),
             "colors": (c0, c1, c2),
