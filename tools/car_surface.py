@@ -229,7 +229,7 @@ GAME_ORDER = [
 
 # Keep starter car stats and original curated names/prices stable.
 SPEC_OVERRIDES = {
-    'mcla_vp_vw_golf_83': dict(price=2000, power=0.86, top=0.84, grip=1.1, steer=1.08, loose=1.0, drive='fwd'),
+    'mcla_vp_vw_golf_83': dict(price=2000, power=0.86, top=0.84, grip=1.1, steer=1.08, drive='fwd'),
 }
 
 
@@ -253,7 +253,7 @@ def _num(v):
 
 def _derive_spec(entry, cm_entry, game_stats, game_prices, curated_names):
     game, slug = entry['id'].split('/', 1)
-    base = dict(game_stats.get(game, {'power': 1.0, 'top': 1.0, 'grip': 1.0, 'steer': 1.0, 'loose': 1.0, 'drive': 'rwd'}))
+    base = dict(game_stats.get(game, {'power': 1.0, 'top': 1.0, 'grip': 1.0, 'steer': 1.0, 'drive': 'rwd'}))
     price = game_prices.get(game, 8000)
 
     if slug in curated_names:
@@ -316,7 +316,7 @@ def _derive_spec(entry, cm_entry, game_stats, game_prices, curated_names):
         perf_mult = 0.65 + (power - 0.84) * 1.1 + (top - 0.84) * 0.9
         price = int(round((price * _clamp(perf_mult, 0.55, 1.65)) / 500.0) * 500)
         price = max(2000, min(25000, price))
-        spec = dict(price=price, power=power, top=top, grip=grip, steer=steer, loose=1.0, drive=drive)
+        spec = dict(price=price, power=power, top=top, grip=grip, steer=steer, drive=drive)
 
     if slug in SPEC_OVERRIDES:
         spec.update(SPEC_OVERRIDES[slug])
@@ -332,7 +332,6 @@ def _derive_spec(entry, cm_entry, game_stats, game_prices, curated_names):
         'top': spec['top'],
         'grip': spec['grip'],
         'steer': spec['steer'],
-        'loose': spec['loose'],
         'drive': spec['drive'],
     }
 
