@@ -1,0 +1,68 @@
+{
+  "cars": [
+    {
+      "game": "ford-racing-2",
+      "code": "FOCUS_WRC",
+      "id": "focus_wrc",
+      "name": "Focus WRC",
+      "tag": "World Rally Championship winner. All-wheel drive, grip everywhere.",
+      "L": 28, "W": 14, "H": 12
+    },
+    {
+      "game": "ford-racing-2",
+      "code": "COBRA",
+      "id": "cobra",
+      "name": "Cobra",
+      "tag": "American muscle. Rear-drive, loves to go sideways.",
+      "L": 28, "W": 14, "H": 11
+    },
+    {
+      "game": "ford-racing-2",
+      "code": "FORD_GT",
+      "id": "ford_gt",
+      "name": "Ford GT",
+      "tag": "Mid-engined supercar. Enormous power, tiny margin.",
+      "L": 29, "W": 14, "H": 11
+    },
+    {
+      "game": "ford-racing-2",
+      "code": "GRAN_TORINO",
+      "id": "gran_torino",
+      "name": "Gran Torino",
+      "tag": "Classic American sedan. Heavy, planted, honest.",
+      "L": 30, "W": 14, "H": 12
+    },
+    {
+      "game": "gran-turismo",
+      "code": "_a-a7r",
+      "id": "alpha_a7r",
+      "name": "Alpha A7R",
+      "tag": "Japanese sports coupe. Balanced and precise.",
+      "L": 26, "W": 13, "H": 11
+    },
+    {
+      "game": "ford-racing-2",
+      "code": "EXPLORER",
+      "id": "explorer",
+      "name": "Explorer",
+      "tag": "SUV. Tall, heavy, unstoppable on loose ground.",
+      "L": 28, "W": 15, "H": 14
+    },
+    {
+      "game": "ford-racing-2",
+      "code": "F150",
+      "id": "f150",
+      "name": "F-150",
+      "tag": "Pickup truck. Built for rough terrain.",
+      "L": 30, "W": 15, "H": 13
+    },
+    {
+      "game": "ford-racing-2",
+      "code": "CROWN_VICTORIA",
+      "id": "crown_vic",
+      "name": "Crown Victoria",
+      "tag": "Full-size sedan. Smooth and stable.",
+      "L": 30, "W": 14, "H": 12
+    }
+  ]
+}
