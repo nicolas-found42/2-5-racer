@@ -16,25 +16,37 @@ The [Frankenrace catalog](https://github.com/nicolas-found42/frankenrace/blob/9a
 
 [The runtime generator](../tools/car_surface.py) keeps 18 local FR3Ds. It exports the stock GLBs of the Ford GT, Focus WRC, NSX, 350Z, Charger, Skyline and Corvette to temporary FR3Ds without donor substitution. This also resolves the brown windscreen seen on the substitute 350Z. The [Ford transform](https://github.com/nicolas-found42/frankenrace/blob/9a3901ae181a6fce17d2bfd1d04f64130e7ae8e6/tools/carmodels/export_cars_3d.py#L966-L974) preserves the nose. In [Canvas](../js/stack.js), positive Y points down. With the nose facing right, the driver's right is down, so FR3D coordinates become (X, Z, Y).
 
-The [source shader](https://github.com/nicolas-found42/frankenrace/blob/9a3901ae181a6fce17d2bfd1d04f64130e7ae8e6/crates/frankenrace-render3d/src/shaders.wgsl#L791-L840) treats kind 11 as textured and uses vertex alpha to select cutout thresholds. The bake applies these tests before depth selection on five orthographic projections, samples at three times the grid density on each axis and averages visible samples per cell. It uses source normals for fixed lighting. It approximates tint in display space, omits normal and roughness maps, and uses opaque glass. Live reflections and small lettering remain different from the [source renderer](https://github.com/nicolas-found42/frankenrace/blob/9a3901ae181a6fce17d2bfd1d04f64130e7ae8e6/crates/frankenrace-render3d/src/shaders.wgsl#L945-L1007). For an alternative GLB reader, the [Khronos material specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#materials) describes linear factors, vertex colors and alpha handling.
+The [source shader](https://github.com/nicolas-found42/frankenrace/blob/9a3901ae181a6fce17d2bfd1d04f64130e7ae8e6/crates/frankenrace-render3d/src/shaders.wgsl#L791-L840) treats kind 11 as textured and uses vertex alpha to select cutout thresholds. The generator uses five depth-tested projections to bake the shell for shadows, bounds and a load-failure fallback. The main renderer applies the cutout tests to individual fragments before writing depth. It uses source normals for fixed lighting. It approximates tint in display space, omits normal and roughness maps, and uses opaque glass. Live reflections and small lettering remain different from the [source renderer](https://github.com/nicolas-found42/frankenrace/blob/9a3901ae181a6fce17d2bfd1d04f64130e7ae8e6/crates/frankenrace-render3d/src/shaders.wgsl#L945-L1007). For an alternative GLB reader, the [Khronos material specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#materials) describes linear factors, vertex colors and alpha handling.
 
-[Paint variants](../js/cars.js) use separate palette ranges for panels and trim. Textured panels share artwork with some windows and logos, so the generator limits repainting to shades close to the dominant upper-body color. Similar-colored details can still be tinted. The [road scale](../js/ui.js) is 7.5 game pixels per metre. The model density controls detail independently of that scale.
+[Paint variants](../js/cars.js) use panel flags on mesh vertices and separate palette ranges on the fallback shell. Textured panels share artwork with some windows and logos, so the generator limits repainting to shades close to the dominant upper-body color. Similar-colored details can still be tinted. The [road scale](../js/ui.js) is 7.5 game pixels per metre. The model density controls detail independently of that scale.
+
+## Why the wiper trim broke up
+
+At [7e7e6d6](https://github.com/nicolas-found42/2-5-racer/blob/7e7e6d6fba79115f792553963bd9bfaf0c304fbc/js/stack.js#L124-L159), a thin sliver of chrome could color a whole surface cell. The live renderer stamped each cell across a 2 × 2 square in height order. At an oblique angle this alternately buried and enlarged the edge. More cells per metre still left bright flecks. The same mechanism affected the stripes and roll bar.
+
+![Source triangles, first pass with bright specks and the corrected AC 427](car-fidelity/trim.png)
+
+The AC 427 crops use the same 45° camera, Factory paint, 36 pixels per metre and no outline. In a 240 × 180 frame centered at (120, 117), the [browser test](../tests/ui-check.mjs) follows nine columns below the windshield. Peak red along the grey trim ranged from 52 to 72 in the reference, 38 to 171 in the first pass and 46 to 67 after the fix. Red distinguishes the trim from the blue glass. The check catches both lost trim and exaggerated highlights.
+
+[Object Space EWA Surface Splatting](https://cgl.ethz.ch/Downloads/Publications/Papers/2002/p_Ren02.pdf) and [High-Quality Surface Splatting on Today’s GPUs](https://www.cs.umd.edu/~zwicker/publications/HighQualitySurfaceSplatting-PBG05.pdf) describe separating visibility from filtering overlapping samples. Weighted surface samples still fragmented this edge in trials. Since the source triangles are available, [the live renderer](../js/car_mesh.js) projects them directly. It keeps the nearest visible material at each point of a 3 × 3 grid per pixel, breaks depth ties in source order and applies a tent filter across neighboring samples. It uses the same code for every model.
+
+Each car has one gzip-compressed mesh shared by its paints. It contains indexed, fixed-point positions and UVs, vertex lighting, material flags and a 1024 × 1024 indexed texture. For models above 30,000 triangles the exporter retains faces seen at 24 headings to reduce CPU cost. Hidden faces can be missing at unusual angles. A failed fetch or unsupported decompression falls back to the coarser shell for that session.
 
 ## Comparison at 45 degrees
 
-The rows follow garage order. The reference projects the selected triangles directly with a depth buffer at three samples per axis per output pixel. It shares the bake's material and lighting approximations. It checks geometric and sampling losses independently of the voxel projection, but cannot validate the source shader itself.
+The rows follow garage order. The reference projects the selected triangles directly with a depth buffer at three samples per axis per output pixel. It shares the bake's material and lighting approximations. It uses the original full-resolution texture and uncompressed geometry. This comparison cannot validate the source shader itself.
 
 ![Stock source triangles at 36 pixels per metre](car-fidelity/source.png)
 
-Both game sheets use Chrome, Factory paint, no outline, zero roll and pitch, and 24 pixels per metre. To reproduce, draw each [carModel](../js/cars.js) with [drawStackLive](../js/stack.js) at π/4 in a 160 × 120 cell centered at (80, 78). Use scale 1 at 4073470 and 24/36 for the new bake. Check the GT stripes, Focus logos, pickup bed and glazing.
+Both game sheets use Chrome, Factory paint, no outline, zero roll and pitch, and 24 pixels per metre. To reproduce, draw each [carModel](../js/cars.js) with [drawStackLive](../js/stack.js) at π/4 in a 160 × 120 cell centered at (80, 78). Use scale 1 at 4073470. For the new renderer, await `model.asset.ready`, confirm `model.asset.mesh` is present and use scale 24/36. Check the GT stripes, Focus logos, pickup bed and glazing.
 
 ![Game rendering at 4073470](car-fidelity/before.png)
 
-![Game rendering with the new surface bake](car-fidelity/after.png)
+![Game rendering with depth-tested triangles](car-fidelity/after.png)
 
 ## Regeneration
 
-Run from the project root with sibling checkouts of [frankenrace](https://github.com/nicolas-found42/frankenrace/tree/9a3901ae181a6fce17d2bfd1d04f64130e7ae8e6) including its local assets and [carmodels](https://github.com/nicolas-found42/carmodels/tree/f3f1181859b27f1aabb773cc15b183b1f8abe9f2) including the dealership catalog and GLBs. These are offline inputs only. The earlier importer and feedback script still describe the legacy RLE format.
+Run from the project root with sibling checkouts of [frankenrace](https://github.com/nicolas-found42/frankenrace/tree/9a3901ae181a6fce17d2bfd1d04f64130e7ae8e6) including its local assets and [carmodels](https://github.com/nicolas-found42/carmodels/tree/f3f1181859b27f1aabb773cc15b183b1f8abe9f2) including the dealership catalog and GLBs. These are offline inputs only. Add future IDs to `CURATED_PICKS` and the matching game specs, then regenerate and ship both `js/cars_data.js` and `data/cars/*.bin`. The 1956 F-100 and Crown Victoria were also baked and rendered at three angles in a temporary directory without adding either to the roster. The earlier importer and feedback script still describe the legacy RLE format.
 
 ```sh
 uv run --no-project --python 3.12 --with numpy==2.5.5 --with numba==0.68.1 --with pillow==13.0.0 python -B tools/car_surface.py

@@ -2,7 +2,8 @@
 // ---------- sprite stacking ----------
 // Every slice is turned by the same angle, squashed vertically (the camera tilt),
 // then lifted according to its height. Scenery is baked once per angle into an atlas;
-// cars are stacked live every frame so they can roll, pitch and jump.
+// cars project their mesh live so they can roll, pitch and jump.
+import { projectMesh } from './car_mesh.js';
 import { TAU, makeCanvas } from './util.js';
 
 export const SQ = 0.72;
@@ -97,8 +98,7 @@ export function drawBakedShadow(ctx, m, sx, sy, ang) {
   ctx.drawImage(s.atlas, (i % s.cols) * s.cw, ((i / s.cols) | 0) * s.ch, s.cw, s.ch, Math.round(sx) - s.ax, Math.round(sy) - s.ay, s.cw, s.ch);
 }
 
-// Project only occupied surface cells, in slice order. Each cell covers
-// neighbouring samples to seal diagonal cracks before the final downsample.
+// The compact shell supplies shadows, framing and a missing-asset fallback.
 const UP = Math.sqrt(1 - SQ * SQ);
 // Fit the whole turn, including antennae and the displaced shadow. Cache
 // the extrema once per shell so changing paint cannot shift the preview.
@@ -149,8 +149,9 @@ function project(m, ang, shadow, { roll = 0, pitch = 0, spread = 1 }) {
 }
 
 export function drawStackLive(ctx, m, sx, sy, ang, options = {}) {
-  const sprite = project(m, ang, false, options);
-  const size = sprite.width * (options.scale || m.worldScale);
+  const mesh = m.asset.mesh && projectMesh(m, ang, options, SQ);
+  const sprite = mesh ? mesh.canvas : project(m, ang, false, options);
+  const size = mesh ? sprite.width : sprite.width * (options.scale || m.worldScale);
   const x = Math.round(sx) - size / 2, y = Math.round(sy) - size / 2;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
@@ -164,7 +165,7 @@ export function drawStackLive(ctx, m, sx, sy, ang, options = {}) {
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
       ctx.drawImage(sprite, x + dx, y + dy, size, size);
     }
-    layer.putImageData(scratch.image, 0, 0);
+    layer.putImageData(mesh ? mesh.image : scratch.image, 0, 0);
   }
   ctx.drawImage(sprite, x, y, size, size);
   ctx.restore();

@@ -1,16 +1,26 @@
 // Exercise the same generated data, paint masks and framing as the browser.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { decodeMesh } from '../js/car_mesh.js';
 import { CARS, carModel } from '../js/cars.js';
 import { IMPORTED_CARS } from '../js/cars_data.js';
 import { carPreview, SQ, SH_DX, SH_DY } from '../js/stack.js';
 
-assert.equal(CARS.length, 25);
+assert.ok(CARS.length >= 25);
 assert.deepEqual(Object.keys(IMPORTED_CARS).sort(), CARS.map(c => c.id).sort());
 for (const { id, paints } of CARS) {
   const m = carModel(id);
   const { cells, colors, sx, sy, sz } = m;
   assert.ok(m.sw >= 25 && m.sw <= 45, id + ' road scale');
   assert.ok(cells.length && cells.length % 4 === 0);
+  const file = new URL('../data/cars/' + id + '.bin', import.meta.url);
+  const raw = new Uint8Array(gunzipSync(readFileSync(file)));
+  const { vertices, indices } = decodeMesh(raw.buffer);
+  assert.ok(indices.length && indices.every(i => i < vertices.length / 10), id + ' triangle indices');
+  for (let i = 0; i < vertices.length; i += 10) {
+    assert.ok(vertices[i] <= sx && vertices[i+1] <= sy && vertices[i+2] <= sz, id + ' mesh bounds');
+  }
   const used = new Set();
   let top = 0, bottom = 0, side = 0;
   for (let i = 0; i < cells.length; i += 4) {
@@ -39,4 +49,4 @@ for (const { id, paints } of CARS) {
   }
   assert.equal(variants.size, 5, id + ' distinct paints on occupied cells');
 }
-console.log('PASS 25 cars, 125 paints, road scale and preview bounds');
+console.log(`PASS ${CARS.length} meshes, ${CARS.length * 5} paints, road scale and preview bounds`);

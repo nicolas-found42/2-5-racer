@@ -6,7 +6,7 @@ import { MODEL_DEFS, getModel } from './models.js';
 import { bakeModel, drawBaked, drawBakedShadow, drawStackLive, drawStackShadowLive, carPreview } from './stack.js';
 
 
-export function runGallery() {
+export async function runGallery() {
   const names = Object.keys(MODEL_DEFS);
   const q = (location.hash.split(':')[1] || '');
   const list = names.filter(n => !q || q.split(',').some(p => n.startsWith(p)));
@@ -14,7 +14,8 @@ export function runGallery() {
   const Z = 3, cell = 76, cols = 12;
   const items = [];
   if (!q || q.includes('car')) CARS.forEach(c => c.paints.forEach((p, pi) => items.push({ car: carModel(c.id, pi), name: c.name, paint: p.name })));
-  list.forEach(n => { const m = getModel(n, location.hash.includes('night')); bakeModel(m, m.Nang); items.push({ m, name: n }); });
+  list.forEach(name => items.push({ m: getModel(name, location.hash.includes('night')), name }));
+  await Promise.all(items.map(({ car, m }) => (car || m).asset?.ready));
   const rows = Math.ceil(items.length / cols);
   const off = makeCanvas(cols * cell, rows * (cell + 8) * 2);
   const ctx = off.getContext('2d'); ctx.imageSmoothingEnabled = false;
@@ -22,6 +23,7 @@ export function runGallery() {
   ctx.font = '7px monospace';
   items.forEach((it, i) => {
     if (it.car) return;
+    bakeModel(it.m, it.m.Nang);
     for (let pass = 0; pass < 2; pass++) {
       const x = (i % cols) * cell + cell / 2, y = (Math.floor(i / cols) * 2 + pass) * (cell + 8) + cell - 8;
       const ang = pass ? 2.2 : 0.5;

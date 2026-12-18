@@ -1,11 +1,13 @@
-"""Bake the visible shell of a FR3D car into pre-lit sprite slices.
+"""Pack the source triangles for live rendering and bake a compact shell.
 
 Project from above, both sides and both ends. Depth-test at sub-voxel
 resolution before reducing the samples, so tiny decals survive and the
 floor pan cannot win a roof pixel. No dependency on a graphics driver.
 """
 import base64
+import gzip
 import json
+import struct
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -18,6 +20,9 @@ from fr3d_parser import read_fr3d_car, MAT_LIVERY, MAT_REFLECTOR, MAT_PAINT
 
 DENSITY = 36
 SS = 3
+MATERIAL_COLORS = {1: (39, 55, 72), 2: (28, 28, 32), 3: (39, 39, 44),
+                     4: (170, 177, 186), 5: (163, 168, 175), 8: (246, 235, 197),
+                     9: (210, 28, 19), 10: (253, 247, 226)}
 
 
 def load_mesh(path):
@@ -104,9 +109,7 @@ def samples(mesh, points, width, height):
     tx, ty = (interpolate(uv) * atlas.shape[1::-1]).astype(int).T
     rgb[tex] *= atlas[ty[tex] % atlas.shape[0], tx[tex] % atlas.shape[1], :3] / 255.
     # Static sky fill for materials which depend on environment reflections.
-    for k, value in {1: (39, 55, 72), 2: (28, 28, 32), 3: (39, 39, 44),
-                     4: (170, 177, 186), 5: (163, 168, 175), 8: (246, 235, 197),
-                     9: (210, 28, 19), 10: (253, 247, 226)}.items():
+    for k, value in MATERIAL_COLORS.items():
         rgb[mat == k] = value
     n = interpolate(normal)
     n /= np.maximum(1e-8, np.linalg.norm(n, axis=1, keepdims=True))
@@ -119,13 +122,57 @@ def samples(mesh, points, width, height):
     return y, x, interpolate(pos), np.clip(rgb, 0, 255), panel
 
 
-def bake(path):
+def pack_mesh(mesh, dims):
+    """Indexed vertices in fixed point. Keep actual subpixel edges and UVs."""
+    pos, normal, uv, color, kind, coat, wheel, atlas = mesh
+    # Limit the CPU cost of dense interiors. Keep faces seen from any
+    # of 24 headings at 4x preview density before vertex deduplication.
+    if len(pos) > 30000:
+        visible = np.zeros(len(pos), bool)
+        for a in np.arange(24)*np.pi/12:
+            c, s = np.cos(a), np.sin(a)
+            view = (pos - dims*.5) @ np.array([[c,s*.72,s*.694],[-s,c*.72,c*.694],[0,-.694,.72]])*4 + 512
+            face, _ = rasterize(view, uv, color, kind, atlas, 1024, 1024)
+            visible[face[face >= 0]] = True
+        pos, normal, uv, color, kind, coat, wheel = (a[visible] for a in mesh[:-1])
+
+    rgb = color[:, :, :3] * 255.
+    for k, value in MATERIAL_COLORS.items():
+        rgb[kind == k] = value
+    n = normal / np.maximum(1e-8, np.linalg.norm(normal, axis=2, keepdims=True))
+    diffuse = np.clip(n @ [-.35, -.38, .86], 0, 1)
+    gloss = np.clip(n @ [-.22, -.24, .945], 0, 1) ** 18
+    rgb *= (.73 + .36 * diffuse)[:, :, None]
+    specular = gloss * coat[:, None] * 36
+    textured = (kind == MAT_LIVERY) | (kind == MAT_REFLECTOR)
+    panel = ~wheel & ((kind == MAT_PAINT) | ((kind == MAT_LIVERY) & (coat > .72)))
+    cutoff = np.where(color[:,0,3] < .35, 123, np.where(color[:,0,3] < .75, 6, 0))
+    flags = textured * (1 + np.where(kind == MAT_LIVERY, cutoff, 0)) + panel * 128
+    # XYZ, UV, RGB multiplier, gloss and flags. UVs index a single atlas.
+    if np.any((uv[textured] < 0) | (uv[textured] > 1)):
+        raise ValueError('Expected normalized FR3D atlas coordinates')
+    coords = np.concatenate([pos * 128, np.where(textured[:, None, None], uv, 0) * 65535], axis=2)
+    flags = np.broadcast_to(flags[:, None, None], specular.shape + (1,))
+    attrs = np.concatenate([rgb * .8, specular[:, :, None], flags], axis=2)
+    packed = np.concatenate([coords.round().astype('<u2').view(np.uint8), attrs.round().astype(np.uint8)], axis=2)
+    vertices, faces = np.unique(packed.reshape(-1, 15), axis=0, return_inverse=True)
+    index_type = '<u4' if len(vertices) > 65535 else '<u2'
+    # Compact indexed albedo. Unused atlas space compresses to a few bytes.
+    image = Image.fromarray(atlas).resize((1024, 1024), Image.Resampling.BOX).quantize(256)
+    palette = image.getpalette('RGBA')
+    header = struct.pack('<II', len(vertices), faces.size)
+    raw = header + faces.astype(index_type).tobytes() + vertices.tobytes() + bytes(palette).ljust(1024, b'\0') + image.tobytes()
+    return gzip.compress(raw, compresslevel=6, mtime=0)
+
+
+def bake(path, out):
     mesh = load_mesh(path)
     pos = mesh[0]
     pos -= pos.min(axis=(0, 1))
     pos *= DENSITY
     dims = np.ceil(pos.max(axis=(0, 1))).astype(int)
     pos += (dims - pos.max(axis=(0, 1))) / 2
+    (out / f'{path.stem}.bin').write_bytes(pack_mesh(mesh, dims))
     # Group visible samples by cell, weighting each by projected coverage.
     hits = []
     for horizontal, vertical, depth, sign in [(0, 1, 2, 1), (0, 2, 1, 1), (0, 2, 1, -1),
@@ -217,12 +264,14 @@ def source_meshes(directory):
 
 def main():
     from import_unified import RACER_ROOT
+    out = RACER_ROOT / 'data/cars'
+    out.mkdir(exist_ok=True)
     lines = ['// Generated by tools/car_surface.py', f'export const CAR_DENSITY = {DENSITY};',
              'export const IMPORTED_CARS = {']
     with TemporaryDirectory() as directory:
         for path in source_meshes(Path(directory)):
             print(path.stem, flush=True)
-            lines.append(f"  '{path.stem}': {json.dumps(bake(path))},")
+            lines.append(f"  '{path.stem}': {json.dumps(bake(path, out))},")
     lines.append('};\n')
     (RACER_ROOT / 'js/cars_data.js').write_text('\n'.join(lines))
 

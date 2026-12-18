@@ -196,6 +196,43 @@ try {
     assert.ok(Math.abs(rect.l - (rect.vw - rect.r)) <= 1.5, `${label}: not centered (left ${rect.l}, right inset ${(rect.vw - rect.r).toFixed(1)})`);
   };
 
+  // At 36 px/m the source Cobra has a narrow grey line over blue glass.
+  // Check peak red along its slope. Missing trim falls to 31, and the old
+  // cell overdraw reached 171. The direct source projection spans 52–72.
+  const trim = await cdp.evaluate(`(async () => {
+    const { CARS, carModel } = await import('./js/cars.js');
+    const { drawStackLive } = await import('./js/stack.js');
+    const canvas = document.createElement('canvas');
+    canvas.width = 240;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const missing = [];
+    for (const { id, paints } of CARS) {
+      const model = carModel(id);
+      await model.asset.ready;
+      if (!model.asset.mesh) missing.push(id);
+      const seen = new Set();
+      for (let i = 0; i < paints.length; i++) {
+        ctx.clearRect(0, 0, 240, 180);
+        drawStackLive(ctx, carModel(id, i), 120, 117, Math.PI / 4, { scale: 1, outline: false });
+        seen.add(canvas.toDataURL());
+      }
+      if (seen.size !== paints.length) throw new Error(id + ' duplicate rendered paints');
+    }
+    ctx.clearRect(0, 0, 240, 180);
+    drawStackLive(ctx, carModel('gt4_ac_0014'), 120, 117, Math.PI / 4, { scale: 1, outline: false });
+    const peaks = [];
+    for (let x = 109; x <= 117; x++) {
+      const y = Math.floor(112 - (x - 104) * .65);
+      const d = ctx.getImageData(x, y - 1, 1, 3).data;
+      peaks.push(Math.max(d[0], d[4], d[8]));
+    }
+    return { missing, peaks };
+  })()`);
+  assert.deepEqual(trim.missing, []);
+  assert.ok(trim.peaks.every(v => v >= 40 && v <= 85), 'fragmented windshield trim ' + trim.peaks);
+  console.log('PASS all meshes loaded, distinct rendered paints, Cobra trim peaks', trim.peaks.join(','));
+
   // Title branding fits at 320 and 390.
   for (const [w, h] of [[320, 568], [390, 844]]) {
     await resetSave();

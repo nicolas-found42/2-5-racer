@@ -1,8 +1,8 @@
 # 2-5-racer
 
-A 2.5D rally game that runs entirely in the browser from static files: `index.html`, `css/` and `js/`. There is no build step, no dependency and no install.
+A 2.5D rally game that runs entirely in the browser from static files: `index.html`, `css/`, `js/` and `data/cars/`. There is no build step, no dependency and no install.
 
-Drive 21 procedurally laid-out stages across seven rallies. Earn [medals and credits](#medals-credits-and-the-championship), buy and paint [cars](#cars-and-the-garage), and climb the championship table. Rendering, physics, audio, co-driver voice, art and saves live in the source files under `js/`.
+Drive 21 procedurally laid-out stages across seven rallies. Earn [medals and credits](#medals-credits-and-the-championship), buy and paint [cars](#cars-and-the-garage), and climb the championship table. Rendering, physics, audio, co-driver voice, art and saves use the modules under `js/` and locally served car meshes.
 
 ## Quick start
 
@@ -10,7 +10,7 @@ Drive 21 procedurally laid-out stages across seven rallies. Earn [medals and cre
 
 **End result:** a stage running in the browser, with the timer started and the car under your control. **Assumes:** no prior reading.
 
-1. Open the game. Online, open https://nicolas-found42.github.io/2-5-racer/. Locally, run `node dev-server.mjs` in this folder and open `http://127.0.0.1:8000` (see [Live preview while editing](#live-preview-while-editing)), or open `index.html` directly in a browser.
+1. Open the game. Online, open https://nicolas-found42.github.io/2-5-racer/. Locally, run `node dev-server.mjs` in this folder and open `http://127.0.0.1:8000` (see [Live preview while editing](#live-preview-while-editing)).
 2. Choose **Start rally**. The first visit shows the **How to drive** card; choose **Go**. The game loads SS1 Koivula, the first stage in [Rallies](#rallies).
 3. Drive with the [controls](#controls). Keyboard, touch and gamepad all work.
 
@@ -160,7 +160,7 @@ Each stage needs ground, roads, water, villages, forests, weather and light, wit
 
 A stage script defines the centre line and its markers; `buildWorld` adds terrain, water and scenery around it. The country's theme sets colours and palettes for ground, roads, water and vegetation, plus the kinds of forest, open land, roadside props and village buildings. Placement is seeded from the stage id, so a stage looks the same on every visit. The world is generated in 128-unit chunks as the car approaches, and ground detail such as road edges, kerbs, ruts and snow is painted into cached chunk canvases.
 
-Every model is built from voxels and drawn as a sprite stack: a 3D grid of voxels is cut into flat horizontal slices, and the slices are stacked with a tilt to show height. Scenery is baked once per view angle into an atlas; cars are stacked live every frame so they can roll, pitch, squash and jump. The renderer adds outlines, shadows, skid marks, dust, spray, debris, headlights, glow lights and time-of-day tinting. Weather adds rain, snow, fog or sandstorm. The Swedish night stage adds an aurora. The [Shadows](#shadows) setting toggles the shadow pass, and a slow frame rate drops it automatically.
+Scenery uses stacks of voxel slices baked once per view angle into an atlas. Cars project textured triangles into sprites each frame so they can roll, pitch, squash and jump. The renderer adds outlines, shadows, skid marks, dust, spray, debris, headlights, glow lights and time-of-day tinting. Weather adds rain, snow, fog or sandstorm. The Swedish night stage adds an aurora. The [Shadows](#shadows) setting toggles the shadow pass, and a slow frame rate drops it automatically.
 
 [Open the art gallery](#open-the-art-gallery) shows the models directly through [`#gallery`](#gallery). [`#cover`](#cover) shows the share-card key art. The road geometry comes from [Stages, rallies and surfaces](#stages-rallies-and-surfaces); the models and colours serve [How the car handles](#how-the-car-handles) and the rest of the game.
 
@@ -168,7 +168,7 @@ Every model is built from voxels and drawn as a sprite stack: a 3D grid of voxel
 <summary>How a voxel becomes a sprite stack</summary>
 
 - `Vox` in `10_vox.js` stores one colour and one flag per cell in a grid. `toModel()` cuts the grid into one flat slice per height level, shades the visible faces, and lays the slices side by side in one strip canvas (ground level on the left, top on the right).
-- `bakeModel()` draws the slices of a scenery model at `Nang` angles into an atlas up to 1024 pixels wide. Cars use `drawStackLive()` to project the occupied surface cells in height order. The Garage fits each model to the preview across a full turn.
+- `bakeModel()` draws the slices of a scenery model at `Nang` angles into an atlas up to 1024 pixels wide. Cars use `drawStackLive()` to depth-test triangles at nine samples per pixel. A compact surface grid supplies their shadows, framing and a fallback if mesh loading fails. The Garage fits each model to the preview across a full turn.
 - Shadows are the same slices pushed sideways as they rise. Outlines are stamped around the finished stack.
 - A voxel flag can mark a cell emissive (unshaded glow) or flat (no side shading).
 
@@ -204,7 +204,7 @@ Seven rallies, three stages each. Each rally has one home surface; a stage can c
 
 Prices are in credits. Every car has five paint schemes and the same five stats (power, top speed, grip, steering, loose ground). See [Cars and the garage](#cars-and-the-garage). Source: `js/cars.js`.
 
-The game samples the 25 cars at 36 cells per metre and draws them on the road at 7.5 game pixels per metre. See [car rendering and regeneration](research/car-fidelity.md) for GLB and FR3D sources, comparison renders and offline tooling. Open the [art gallery](#open-the-art-gallery) with `#gallery:car` to browse all cars and paints.
+The game draws the 25 cars on the road at 7.5 game pixels per metre. See [car rendering and regeneration](research/car-fidelity.md) for GLB and FR3D sources, comparison renders and offline tooling. Open the [art gallery](#open-the-art-gallery) with `#gallery:car` to browse all cars and paints.
 
 **Cars by source (5 per game):**
 
@@ -342,7 +342,7 @@ Set to `true` by the gallery once its canvas is drawn. Undefined in the game vie
 
 ### Technical notes
 
-`index.html` holds the page markup and loads `css/base.css`, `css/style.css` and one script file per labelled section under `js/`. Voice and cover assets are embedded base64 data in those scripts. There is no build step, no dependency and no install. `dev-server.mjs` is an optional zero-dependency Node static server with live reload for local editing; `tests/` holds its Node regression checks. The only external network requests are the Google Fonts stylesheet and the font files it loads; offline, the page uses its system font fallbacks. The page uses no `fetch` or XHR, and loads no third-party scripts; the dev server adds only a local `EventSource` connection for reloads. Progress needs `localStorage`; the title screen warns when the browser blocks it.
+`index.html` holds the page markup and loads `css/base.css`, `css/style.css` and one script file per labelled section under `js/`. Voice and cover assets are embedded base64 data in those scripts. There is no build step, no dependency and no install. `dev-server.mjs` is an optional zero-dependency Node static server with live reload for local editing; `tests/` holds its Node regression checks. The only external network requests are the Google Fonts stylesheet and the font files it loads; offline, the page uses its system font fallbacks. The game fetches compressed meshes from `data/cars/` as cars are needed. Serve those files unchanged with the modules. The dev server adds a local `EventSource` connection for reloads. Progress needs `localStorage`; the title screen warns when the browser blocks it.
 
 The whole script is organised into labelled sections, one file each under `js/`:
 
@@ -350,6 +350,7 @@ The whole script is organised into labelled sections, one file each under `js/`:
 | --- | --- |
 | `00_util.js` | maths, seeded RNG and noise, colour helpers |
 | `10_vox.js` | voxel volumes that become sprite stacks |
+| `car_mesh.js` | decode and rasterize car triangles from `data/cars/*.bin` |
 | `cars_data.js` | car surface cells and palettes (generated by `tools/car_surface.py`) |
 | `cars.js` | car specs, paint schemes and car model builder |
 | `stack.js` | sprite stacking, baked atlases, shadows |

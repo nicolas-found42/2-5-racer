@@ -62,9 +62,13 @@ export const UI = (() => {
     dot(0, '#46d98a'); dot(m.pts.length - 2, '#ff5a5a');
     return { sc, ox, oy, m };
   }
-  function drawCar(cv, id, paint, a) {
-    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
+  async function drawCar(cv, id, paint, a) {
     const m = carModel(id, paint);
+    // The turntable redraws every frame. Only queue the one-shot rally picker.
+    if (!m.asset.mesh && cv.id === 'turn' && !m.asset.failed) return;
+    if (!m.asset.mesh) await m.asset.ready;
+    if (!cv.isConnected) return;
+    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
     const { x, y, scale } = carPreview(m, cv.width, cv.height);
     c.globalAlpha = 0.3; drawStackShadowLive(c, m, x, y, a, 0, scale); c.globalAlpha = 1;
     drawStackLive(c, m, x, y, a, { scale });

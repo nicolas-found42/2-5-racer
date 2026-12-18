@@ -51,9 +51,13 @@ export function loadStage(stageId, carId, paint, opts) {
   return new Promise((resolve) => {
     const prog = (p, t) => { if (hasUI && !opts.quiet) UI.loading(p, t); };
     prog(0.02, 'Laying out the stage');
-    setTimeout(() => {
+    const player = carModel(carId, paint);
+    const ghost = opts.ghost && carModel(opts.ghost.car || carId, opts.ghost.paint || 0);
+    setTimeout(async () => {
       if (token !== G.loadToken) return;
       const W = buildWorld(stage);
+      // Parked models are baked only once. Include them in the same load as the racers.
+      await Promise.all([player.asset.ready, ghost?.asset.ready, ...W.models.map(m => m.asset?.ready)]);
       let mi = 0;
       const bakeSome = () => {
         if (token !== G.loadToken) return;
@@ -79,7 +83,7 @@ export function loadStage(stageId, carId, paint, opts) {
           prog(0.75 + 0.25 * k / list.length, 'Painting the ground');
           if (k < list.length) return setTimeout(gen, 0);
           G.ghost = null; G.ghostRec = null;
-          if (opts.ghost) { const rec = unpackGhost(opts.ghost.data); if (rec) { G.ghostRec = rec; G.ghost = { x: rec[0] / 2, y: rec[1] / 2, a: rec[2] / 100, model: carModel(opts.ghost.car || carId, opts.ghost.paint || 0) }; } }
+          if (opts.ghost) { const rec = unpackGhost(opts.ghost.data); if (rec) { G.ghostRec = rec; G.ghost = { x: rec[0] / 2, y: rec[1] / 2, a: rec[2] / 100, model: ghost }; } }
           G.state = opts.attract ? 'attract' : 'race';
           resolve(W);
         };

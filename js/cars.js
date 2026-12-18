@@ -1,3 +1,4 @@
+import { loadMesh } from './car_mesh.js';
 import { IMPORTED_CARS, CAR_DENSITY } from './cars_data.js';
 
 // Keep save indices stable. The body mask belongs to the baked palette.
@@ -163,7 +164,17 @@ export function carModel(id, paintIdx = 0) {
     }
     return 0xff000000 | b << 16 | g << 8 | r;
   });
-  const m = { name: key, cells: shells.get(id), colors, sx, sy, sz, worldScale,
+  const asset = IMPORTED_CARS[id];
+  if (typeof window !== 'undefined' && !asset.ready) {
+    asset.ready = loadMesh(id).then(mesh => { asset.mesh = mesh; }).catch(error => {
+      asset.failed = true;
+      console.warn('Using fallback car surface for ' + id, error);
+    });
+  }
+  const f = asset.factory, fr = f >> 16, fg = f >> 8 & 255, fb = f & 255;
+  const max = Math.max(1, fr, fg, fb);
+  const tint = [fr/max, fg/max, fb/max, Math.max(23, max*.44)];
+  const m = { name: key, asset, tint, paint: paintIdx ? paint.body : 0, cells: shells.get(id), colors, sx, sy, sz, worldScale,
     sw: Math.ceil(sx * worldScale), sh: Math.ceil(sy * worldScale), n: Math.ceil(sz * worldScale) };
   models.set(key, m);
   return m;
