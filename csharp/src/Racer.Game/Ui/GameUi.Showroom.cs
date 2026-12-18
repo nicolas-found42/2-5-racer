@@ -144,7 +144,7 @@ public sealed partial class GameUi
             actions.Add(14 + 44 + 14, y =>
             {
                 for (int i = 0; i < car.Paints.Count; i++)
-                    p.Swatch(new SKRect(ax + i * 52, y + 14, ax + i * 52 + 44, y + 58), Pixels.Css(car.Paints[i].Body), i == paint, i.ToString());
+                    p.Swatch(new SKRect(ax + i * 52, y + 14, ax + i * 52 + 44, y + 58), Pixels.Color(car.Paints[i].Body), i == paint, i.ToString());
             });
             FlowButton(actions, ax, colW, D.Car == car.Id ? "Drive out" : "Switch & drive", "switch", null, Pane.Go);
             FlowButton(actions, ax, colW, cars.Count > 1 ? "Sell · " + Cash(Street.Resale(car)) : "Keep one car", "askSell", null, Pane.Plain, 26, cars.Count >= 2);

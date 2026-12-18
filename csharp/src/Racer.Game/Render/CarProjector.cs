@@ -10,9 +10,8 @@ public struct ProjectOptions
 }
 
 /// <summary>
-/// Orthographic software rasterizer for car sprites (js/car_mesh.js projectMesh). Coverage and visibility are
-/// resolved at three times the sprite resolution, then filtered down. This is the browser's own fallback path;
-/// the WebGL path is not ported.
+/// Orthographic software rasterizer for car sprites. Coverage and visibility are
+/// resolved at three times the sprite resolution, then filtered down.
 /// </summary>
 public static class CarProjector
 {
@@ -155,7 +154,7 @@ public static class CarProjector
     }
 
     private static SKBitmap? _shadow;
-    /// <summary>The car's voxel footprint pushed sideways as it rises, drawn black (js/stack.js projectShadow). Returns a square bitmap.</summary>
+    /// <summary>The car's voxel footprint pushed sideways as it rises, drawn black. Returns a square bitmap.</summary>
     public static SKBitmap ProjectShadow(CarModel m, CarMeshData mesh, double ang)
     {
         int required = 2 * (int)Math.Ceiling(Sim.Hypot(m.Sx, m.Sy) / 2 + m.Sz + 3);

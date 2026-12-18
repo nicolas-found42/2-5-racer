@@ -20,7 +20,7 @@ public sealed class SceneryModel
     public int Height => Strip!.Slices;
 }
 
-/// <summary>Loads the voxel models exported by tools/export_csharp_data.mjs.</summary>
+/// <summary>Loads the voxel models from the embedded scenery asset.</summary>
 public static class SceneryLibrary
 {
     private static readonly Dictionary<string, SceneryModel> Models = Load();

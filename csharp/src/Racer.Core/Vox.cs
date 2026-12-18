@@ -3,8 +3,7 @@ using static Racer.Core.Mathx;
 namespace Racer.Core;
 
 /// <summary>
-/// A small 3D grid of coloured voxels that becomes a sprite stack (js/vox.js). The grid itself is exported from the
-/// browser builders; this class cuts it into slices and shades the visible faces.
+/// A small 3D grid of coloured voxels that becomes a sprite stack. The grid is cut into slices and its visible faces are shaded.
 /// </summary>
 public sealed class Vox(int sx, int sy, int sz)
 {

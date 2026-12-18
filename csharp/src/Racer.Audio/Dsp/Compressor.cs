@@ -1,10 +1,8 @@
 namespace Racer.Audio.Dsp;
 
 /// <summary>
-/// Approximation of Web Audio's DynamicsCompressorNode (mono). The static curve (soft knee, ratio slope,
-/// perceptual makeup gain) follows Chromium's DynamicsCompressorKernel; the detector is simplified to a
-/// log-domain gain smoother (attack/release time constants) with a pre-delay lookahead.
-/// It does NOT reproduce Chromium's adaptive multi-zone release curve.
+/// Mono soft-knee compressor with perceptual makeup gain and lookahead.
+/// The gain detector smooths attack and release in the log domain.
 /// </summary>
 public sealed class Compressor
 {
@@ -26,7 +24,7 @@ public sealed class Compressor
         _kneeThresholdDb = LinearToDb(_kneeThreshold);
         _ykneeThresholdDb = LinearToDb(KneeCurve(_kneeThreshold, _k));
         double fullRangeGain = Saturate(1.0, _k);
-        _makeup = Math.Pow(1.0 / fullRangeGain, 0.6); // Chromium's empirical makeup tweak
+        _makeup = Math.Pow(1.0 / fullRangeGain, 0.6); // Empirical makeup gain
         _attackCoef = 1 - Math.Exp(-1.0 / (attackSeconds * sampleRate));
         _releaseCoef = 1 - Math.Exp(-1.0 / (releaseSeconds * sampleRate));
         _delay = new double[Math.Max(1, (int)Math.Round(predelaySeconds * sampleRate))];

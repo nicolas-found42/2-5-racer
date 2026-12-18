@@ -7,7 +7,7 @@ public enum Face { Disp600, Disp800, Disp900, Body400, Body500, Body600, Body700
 
 public enum Align { Left, Center, Right }
 
-/// <summary>Text drawing with the CSS features the menus lean on: letter-spacing, glyph fallback, wrapping, "normal" line height.</summary>
+/// <summary>Menu typography with letter spacing, glyph fallback, and wrapping.</summary>
 public static class Text
 {
     private static readonly Dictionary<Face, SKTypeface> Faces = [];
@@ -105,14 +105,14 @@ public static class Text
         }
     }
 
-    /// <summary>CSS `line-height: normal` for the face at this size.</summary>
+    /// <summary>Default line height for the face at this size.</summary>
     public static float LineHeight(Face f, float size)
     {
         var m = Font(f, size).Metrics;
         return m.Descent - m.Ascent + m.Leading;
     }
 
-    /// <summary>The baseline for a line of height `lineH` whose top is at `top`, the way CSS half-leading places it.</summary>
+    /// <summary>The baseline for a line of height `lineH` whose top is at `top`, with extra line spacing split above and below the text.</summary>
     public static float Baseline(Face f, float size, float top, float lineH)
     {
         var m = Font(f, size).Metrics;

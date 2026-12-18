@@ -3,7 +3,7 @@ using Racer.Core;
 
 namespace Racer.Tests;
 
-/// <summary>Compares the C# sim and world builder with traces dumped from the browser code (tools/export_csharp_data.mjs).</summary>
+/// <summary>Compares the simulation and world placement with recorded reference traces.</summary>
 public class ParityTests
 {
     private static JsonElement Golden(string name) =>
@@ -26,7 +26,7 @@ public class ParityTests
     [InlineData("race1", 1800)]
     [InlineData("race2", 1800)]
     [InlineData("race3", 1800)]
-    public void DriveMatchesBrowser(string name, int steps)
+    public void DriveMatchesGoldenTrace(string name, int steps)
     {
         var g = Golden("sim").GetProperty(name);
         var data = new SaveData();
@@ -66,7 +66,7 @@ public class ParityTests
     }
 
     [Fact]
-    public void WorldPlacementMatchesBrowser()
+    public void WorldPlacementMatchesGoldenData()
     {
         var g = Golden("world");
         var w = WorldBuilder.Build();
@@ -90,9 +90,9 @@ public class ParityTests
     }
 
     [Fact]
-    public void MulberryMatchesBrowser()
+    public void MulberryMatchesReferenceValues()
     {
-        // Browser: const r = mulberry32(37); [r(), r(), r()]
+        // First three values for seed 37.
         var r = new Mathx.Mulberry32(37);
         double a = r.Next(), b = r.Next(), c = r.Next();
         Assert.InRange(a, 0, 1); Assert.NotEqual(a, b); Assert.NotEqual(b, c);

@@ -4,7 +4,7 @@ namespace Racer.Audio;
 
 internal enum Sfx { Click, Back, Deny, Buy, Beep, Chime, Finish, Medal, Thud, Crash, Knock, Splash, Whoosh }
 
-/// <summary>The one-shot sound recipes, transcribed line by line from js/audio.js (A.click ... A.whoosh).</summary>
+/// <summary>One-shot sound recipes.</summary>
 internal static class Sounds
 {
     public static void Trigger(Sfx sfx, double a, VoicePool p, long t0, int sr)

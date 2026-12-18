@@ -1,7 +1,7 @@
 # Awesome Lists & Repo Research: Voxelization, 3D Model Processing, Game Asset Pipelines
 
 **Date:** 2026-12-18  
-**Purpose:** Research GitHub awesome lists and repositories for techniques to port into `tools/glb_to_voxel.py` (GLB/fr3d → voxel grid pipeline for 2-5-racer).  
+**Purpose:** Survey assets and algorithms for voxel art, mesh processing, and 2.5D rendering.
 **Context:** Existing pipeline issues — missing wheels, noisy/pixelated surfaces, white patches, holes (see `feedback-loop-research.md`).
 
 ---
@@ -723,7 +723,7 @@ def fill_interior_winding_voting(voxel_grid):
 
 ## Actionable Recommendations
 
-Specific techniques to port into `tools/glb_to_voxel.py`, prioritized by impact on current issues (missing wheels, noisy surfaces, white patches, holes):
+Techniques for mesh-to-voxel conversion, prioritized by impact on common artifacts (missing wheels, noisy surfaces, white patches, holes):
 
 ### Priority 1: Fix White Patches & Noise (Color Sampling)
 

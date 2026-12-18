@@ -10,7 +10,7 @@ namespace Racer.Game.App;
 
 public enum GameState { Boot, Loading, Attract, Race, Paused, Results }
 
-/// <summary>The game loop and what ties the sim, the renderer, the sound and the menus together (js/main.js).</summary>
+/// <summary>The game loop and what ties the sim, the renderer, the sound and the menus together.</summary>
 public sealed partial class GameApp : IEffects
 {
     public readonly Save Save;
@@ -33,9 +33,9 @@ public sealed partial class GameApp : IEffects
         Ui = new GameUi(this);
     }
 
-    public void Boot(double cssW, double cssH, double dpr)
+    public void Boot(double width, double height, double dpr)
     {
-        R.ResizeView(cssW, cssH, dpr);
+        R.ResizeView(width, height, dpr);
         Save.Load();
         Ui.Boot();
         Ui.Loading(true);

@@ -2,7 +2,7 @@ namespace Racer.Audio.Dsp;
 
 /// <summary>
 /// Emulates an AudioParam driven by setTargetAtTime: v(t) = target + (v0 - target) * exp(-t / tc),
-/// evaluated as a per-sample one-pole. A new SetTarget restarts from the current value, like the browser.
+/// evaluated as a per-sample one-pole. A new SetTarget restarts from the current value.
 /// </summary>
 public struct Param
 {

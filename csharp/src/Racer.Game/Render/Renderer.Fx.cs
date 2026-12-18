@@ -75,9 +75,9 @@ public sealed partial class Renderer
             else
             {
                 int r = Math.Max(1, Math.Min(9, ToInt32(P.Size[i])));
-                double a = JsRound(Math.Min(1, t * 1.6) * 5) / 5 * 0.62;
+                double a = RoundHalfUp(Math.Min(1, t * 1.6) * 5) / 5 * 0.62;
                 var sprite = PuffSprite(P.Col[i], r);
-                ctx.DrawImage(sprite, ToInt32(sx) - r, ToInt32(sy) - (float)JsRound(r * 0.8), Pixels.Nearest, Alpha(a));
+                ctx.DrawImage(sprite, ToInt32(sx) - r, ToInt32(sy) - (float)RoundHalfUp(r * 0.8), Pixels.Nearest, Alpha(a));
             }
         }
     }
@@ -94,7 +94,7 @@ public sealed partial class Renderer
         }
     }
 
-    /// <summary>Smoke and skid marks behind a sliding car (js/render.js carEffects).</summary>
+    /// <summary>Smoke and skid marks behind a sliding car.</summary>
     public void CarEffects(WorldData world, Run run)
     {
         var car = run.Car;

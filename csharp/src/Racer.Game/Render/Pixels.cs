@@ -7,7 +7,7 @@ public static class Pixels
 {
     public static SKBitmap Make(int w, int h) => new(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul));
 
-    /// <summary>Round half to even and clamp to a byte, like a canvas Uint8ClampedArray.</summary>
+    /// <summary>Round half to even and clamp to a byte.</summary>
     public static byte Clamp8(double v) => v <= 0 ? (byte)0 : v >= 255 ? (byte)255 : (byte)Math.Round(v);
 
     public static void Put(Span<byte> px, int i, int r, int g, int b, int a)
@@ -18,10 +18,10 @@ public static class Pixels
     public static SKSamplingOptions Nearest => new(SKFilterMode.Nearest, SKMipmapMode.None);
     public static SKSamplingOptions Linear => new(SKFilterMode.Linear, SKMipmapMode.None);
 
-    public static SKColor Css(int rgb, byte a = 255) => new((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, a);
+    public static SKColor Color(int rgb, byte a = 255) => new((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, a);
 
     /// <summary>Parse "#rgb", "#rrggbb", "#rrggbbaa" or "rgba(r,g,b,a)".</summary>
-    public static SKColor Css(string s)
+    public static SKColor Color(string s)
     {
         if (s.StartsWith('#'))
         {

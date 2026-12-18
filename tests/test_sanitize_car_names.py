@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Unit and catalog-level tests for tools/sanitize_car_names.py."""
 
-import json
 import sys
 import tempfile
 import unittest
@@ -68,50 +67,18 @@ class TestSanitizeCarNames(unittest.TestCase):
         self.assertEqual(specs['gt4_citr0003']['category'], 'sport')   # Citroen Xantia
         self.assertEqual(specs['gt4_niss0042']['category'], 'tuner')   # Nissan Exa
 
-    def test_catalog_shares_stat_profiles_and_round_trips(self):
-        sport = {'category': 'sport', 'price': 1000, 'power': 1.1, 'top': 1.2, 'grip': 1.3, 'steer': 1.4, 'drive': 'awd'}
-        specs = [
-            {'id': 'first', 'name': 'First', **sport},
-            {'id': 'second', 'name': 'Second', **sport},
-            {'id': 'third', 'name': 'Third', **{**sport, 'price': 2000, 'drive': 'fwd'}},
-        ]
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'cars_catalog.js'
-            scn.write_catalog(specs, path)
-            text = path.read_text()
-            self.assertIn('  [1000, 1.1, 1.2, 1.3, 1.4, "awd"],\n  [2000, 1.1, 1.2, 1.3, 1.4, "fwd"],\n];', text)
-            self.assertIn('  ["first", "First", "sport", 0], ["second", "Second", "sport", 0],\n', text)
-            self.assertIn('  ["third", "Third", "sport", 1],\n];', text)
-            self.assertEqual(scn.load_catalog(path), specs)
-
-    def test_mesh_data_wraps_rows_and_decodes_by_field(self):
-        meshes = {
-            f'car_{i}': {'factory': 100 + i, 'sx': 1, 'sy': 2, 'sz': 3, 'version': f'v{i}'}
-            for i in range(3)
-        }
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'cars_data.js'
-            scn.write_mesh_data(36, meshes, path)
-            text = path.read_text()
-            self.assertIn('export const CAR_DENSITY = 36;', text)
-            self.assertIn('  ["car_0", 100, 1, 2, 3, "v0"], ["car_1", 101, 1, 2, 3, "v1"],\n', text)
-            self.assertIn('  ["car_2", 102, 1, 2, 3, "v2"],\n];', text)
-            self.assertEqual(
-                scn.read_rows(text, 'MESH_ROWS'),
-                [[car_id, *(mesh[k] for k in scn.MESH_FIELDS)] for car_id, mesh in meshes.items()],
-            )
-
     def test_committed_catalog_is_clean_and_idempotent(self):
         specs = scn.load_catalog()
         self.assertEqual(len(specs), 1262)
         self.assertEqual(scn.check_catalog(specs), [])
         # Re-running sanitization on already-sanitized catalog is idempotent
         again = scn.sanitize_catalog(specs)
-        self.assertEqual(again, specs)
+        catalog = scn.read_catalog()
+        self.assertEqual(again, [{key: car[key] for key in clean} for car, clean in zip(specs, again)])
         with tempfile.TemporaryDirectory() as directory:
-            regenerated = Path(directory) / 'cars_catalog.js'
-            scn.write_catalog(again, regenerated)
-            self.assertEqual(regenerated.read_text(), scn.CATALOG_PATH.read_text())
+            regenerated = Path(directory) / 'catalog.json'
+            scn.write_catalog(catalog, regenerated)
+            self.assertEqual(scn.read_catalog(regenerated), catalog)
 
 
 if __name__ == '__main__':

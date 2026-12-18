@@ -4,13 +4,13 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Game.Render;
 
-/// <summary>Route markers, storefront signs and the city map (js/navigation.js drawing half).</summary>
+/// <summary>Route markers, storefront signs and the city map.</summary>
 public static class NavDraw
 {
     private static readonly SKTypeface Mono = SKTypeface.FromFamilyName("Menlo", SKFontStyle.Bold) ?? SKTypeface.Default;
 
-    private static SKPaint Fill(string css) => new() { Color = Pixels.Css(css), IsAntialias = true, Style = SKPaintStyle.Fill };
-    private static SKPaint Stroke(string css, float w) => new() { Color = Pixels.Css(css), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = w };
+    private static SKPaint Fill(string color) => new() { Color = Pixels.Color(color), IsAntialias = true, Style = SKPaintStyle.Fill };
+    private static SKPaint Stroke(string color, float w) => new() { Color = Pixels.Color(color), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = w };
 
     /// <summary>The circles on the road and the arrow that points the way. The canvas is in world space.</summary>
     public static void Markers(SKCanvas ctx, Run run)
@@ -69,7 +69,7 @@ public static class NavDraw
         {
             if (Street.Distance(run.Car, p) > 800) continue;
             double y = p.Y - (p.IsRace ? 0 : 83);
-            float u = (float)JsRound(scrX(p.X, y)), v = (float)JsRound(scrY(p.X, y)) - 18;
+            float u = (float)RoundHalfUp(scrX(p.X, y)), v = (float)RoundHalfUp(scrY(p.X, y)) - 18;
             using (var bg = Fill("#101622")) ctx.DrawRect(u - 26, v - 12, 52, 18, bg);
             using var tint = Fill(p.Color);
             ctx.DrawRect(u - 26, v + 6, 52, 2, tint);

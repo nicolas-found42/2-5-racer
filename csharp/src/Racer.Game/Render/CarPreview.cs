@@ -6,7 +6,7 @@ namespace Racer.Game.Render;
 /// <summary>A car drawn alone on a transparent bitmap, the way the garage, the title screen and the app icon show it.</summary>
 public static class CarPreview
 {
-    /// <summary>Shadow at 40 %, then the car (js/ui.js drawCar). Null until the car's mesh has loaded.</summary>
+    /// <summary>Shadow at 40 %, then the car. Null until the car's mesh has loaded.</summary>
     public static SKBitmap? Render(MeshStore meshes, CarSpec car, int paint, double ang, int w, int h, SKBitmap? into = null)
     {
         var mesh = meshes.Get(car.Id);

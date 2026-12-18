@@ -5,7 +5,7 @@ using static Racer.Core.Mathx;
 namespace Racer.Game.Render;
 
 /// <summary>
-/// Draws one frame of the street (js/render.js). The picture is composed at the display's pixel size, but every
+/// Draws one frame of the street. The picture is composed at the display's pixel size, but every
 /// sprite sits on a coarse grid of "game pixels" that are scaled up by an integer factor K, so the art stays crisp.
 /// </summary>
 public sealed partial class Renderer : IDisposable
@@ -27,17 +27,17 @@ public sealed partial class Renderer : IDisposable
 
     public Renderer(MeshStore meshes) { Meshes = meshes; }
 
-    public void ResizeView(double cssW, double cssH, double dpr)
+    public void ResizeView(double width, double height, double dpr)
     {
-        bool portrait = cssH >= cssW;
-        double targetH = V.ZoomH != 0 ? V.ZoomH : portrait ? 480 : (cssH < 520 ? 304 : 468); // game pixels of height shown: lower is closer in
-        int k = Math.Max(1, (int)JsRound(cssH / targetH * dpr));
+        bool portrait = height >= width;
+        double targetH = V.ZoomH != 0 ? V.ZoomH : portrait ? 480 : (height < 520 ? 304 : 468); // game pixels of height shown: lower is closer in
+        int k = Math.Max(1, (int)RoundHalfUp(height / targetH * dpr));
         // One logical pixel of overscan on each edge allows subpixel camera motion.
-        int W = (int)Math.Ceiling(cssW * dpr / k) + 2, H = (int)Math.Ceiling(cssH * dpr / k) + 2;
-        while ((long)W * H > 700000) { k++; W = (int)Math.Ceiling(cssW * dpr / k) + 2; H = (int)Math.Ceiling(cssH * dpr / k) + 2; }
+        int W = (int)Math.Ceiling(width * dpr / k) + 2, H = (int)Math.Ceiling(height * dpr / k) + 2;
+        while ((long)W * H > 700000) { k++; W = (int)Math.Ceiling(width * dpr / k) + 2; H = (int)Math.Ceiling(height * dpr / k) + 2; }
         V.K = k; V.W = W; V.H = H; V.Portrait = portrait;
-        V.Ay = (int)JsRound(H * 0.7);
-        V.PixelW = (int)JsRound(cssW * dpr); V.PixelH = (int)JsRound(cssH * dpr);
+        V.Ay = (int)RoundHalfUp(H * 0.7);
+        V.PixelW = (int)RoundHalfUp(width * dpr); V.PixelH = (int)RoundHalfUp(height * dpr);
         Ctx?.Dispose(); Frame?.Dispose(); _shadowCtx?.Dispose(); _shadow?.Dispose(); _lightCtx?.Dispose(); _light?.Dispose();
         Frame = Pixels.Make(V.PixelW, V.PixelH); Ctx = new SKCanvas(Frame);
         _shadow = Pixels.Make(W, H); _shadowCtx = new SKCanvas(_shadow);
@@ -112,7 +112,7 @@ public sealed partial class Renderer : IDisposable
         cam.A = cs; cam.C = -sn; cam.B = sn * Stack.Sq; cam.D = cs * Stack.Sq;
         double e = V.W / 2.0 + cam.Sx - (cam.A * cam.X + cam.C * cam.Y), f = V.Ay + cam.Sy - (cam.B * cam.X + cam.D * cam.Y);
         // Keep world and scenery aligned, applying the remainder in physical pixels.
-        cam.E = JsRound(e); cam.F = JsRound(f);
+        cam.E = RoundHalfUp(e); cam.F = RoundHalfUp(f);
         cam.Fx = e - cam.E; cam.Fy = f - cam.F;
     }
 

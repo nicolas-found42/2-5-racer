@@ -185,7 +185,7 @@ public static unsafe class Window
         _ => null,
     };
 
-    /// <summary>The same reading the browser's Gamepad API gives: a dead-zoned stick plus the d-pad, triggers and face buttons.</summary>
+    /// <summary>Reads the stick with a dead zone, plus the D-pad, triggers and buttons.</summary>
     private static void ReadPad(InputState k)
     {
         if (_pad == null) { k.PadOn = false; return; }

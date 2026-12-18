@@ -34,7 +34,7 @@ public class FilterTests
     [Fact]
     public void Lowpass_QIsInDecibels_ResonanceBoostsCutoff()
     {
-        // WebAudio lowpass: gain at fc is Q dB (here +6 dB), not a linear Q.
+        // Lowpass gain at the cutoff equals Q in decibels (here +6 dB).
         Assert.InRange(Db(Gain(FilterType.Lowpass, 1000, 6, 1000)), 5.5, 6.5);
     }
 
