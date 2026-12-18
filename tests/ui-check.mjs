@@ -227,6 +227,17 @@ try {
       const d = ctx.getImageData(x, y - 1, 1, 3).data;
       peaks.push(Math.max(d[0], d[4], d[8]));
     }
+    // The player silhouette must survive a ghost reusing the raster buffer.
+    const capture = document.createElement('canvas');
+    const pose = { roll: .22, pitch: -.3, spread: .75, outline: false };
+    const player = carModel('mcla_vp_mit_eclipse_99');
+    ctx.clearRect(0, 0, 240, 180);
+    const { x, y } = drawStackLive(ctx, player, 120, 117, .4, { ...pose, capture });
+    const expected = canvas.toDataURL();
+    drawStackLive(ctx, carModel('mcla_vp_aud_r8_08'), 120, 117, .8, pose);
+    ctx.clearRect(0, 0, 240, 180);
+    ctx.drawImage(capture, x, y);
+    if (expected !== canvas.toDataURL()) throw new Error('player sprite changed after ghost');
     return { missing, peaks };
   })()`);
   assert.deepEqual(trim.missing, []);

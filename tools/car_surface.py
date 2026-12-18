@@ -122,20 +122,11 @@ def samples(mesh, points, width, height):
     return y, x, interpolate(pos), np.clip(rgb, 0, 255), panel
 
 
-def pack_mesh(mesh, dims):
+def pack_mesh(mesh):
     """Indexed vertices in fixed point. Keep actual subpixel edges and UVs."""
     pos, normal, uv, color, kind, coat, wheel, atlas = mesh
-    # Limit the CPU cost of dense interiors. Keep faces seen from any
-    # of 24 headings at 4x preview density before vertex deduplication.
-    if len(pos) > 30000:
-        visible = np.zeros(len(pos), bool)
-        for a in np.arange(24)*np.pi/12:
-            c, s = np.cos(a), np.sin(a)
-            view = (pos - dims*.5) @ np.array([[c,s*.72,s*.694],[-s,c*.72,c*.694],[0,-.694,.72]])*4 + 512
-            face, _ = rasterize(view, uv, color, kind, atlas, 1024, 1024)
-            visible[face[face >= 0]] = True
-        pos, normal, uv, color, kind, coat, wheel = (a[visible] for a in mesh[:-1])
-
+    # Even a face hidden at all sampled headings can appear between them
+    # or under pitch and roll. Preserve the complete source index stream.
     rgb = color[:, :, :3] * 255.
     for k, value in MATERIAL_COLORS.items():
         rgb[kind == k] = value
@@ -172,7 +163,7 @@ def bake(path, out):
     pos *= DENSITY
     dims = np.ceil(pos.max(axis=(0, 1))).astype(int)
     pos += (dims - pos.max(axis=(0, 1))) / 2
-    (out / f'{path.stem}.bin').write_bytes(pack_mesh(mesh, dims))
+    (out / f'{path.stem}.bin').write_bytes(pack_mesh(mesh))
     # Group visible samples by cell, weighting each by projected coverage.
     hits = []
     for horizontal, vertical, depth, sign in [(0, 1, 2, 1), (0, 2, 1, 1), (0, 2, 1, -1),

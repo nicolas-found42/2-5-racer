@@ -18,6 +18,12 @@ for (const { id, paints } of CARS) {
   const raw = new Uint8Array(gunzipSync(readFileSync(file)));
   const { vertices, indices } = decodeMesh(raw.buffer);
   assert.ok(indices.length && indices.every(i => i < vertices.length / 10), id + ' triangle indices');
+  // Dense meshes used to lose faces visible between the sampled headings.
+  // This fixture also exercises indices beyond the 16-bit range.
+  if (id === 'mcla_vp_mit_eclipse_99') {
+    assert.equal(indices.length, 111302 * 3, 'Eclipse source triangle count');
+    assert.ok(indices.some(i => i > 65535));
+  }
   for (let i = 0; i < vertices.length; i += 10) {
     assert.ok(vertices[i] <= sx && vertices[i+1] <= sy && vertices[i+2] <= sz, id + ' mesh bounds');
   }

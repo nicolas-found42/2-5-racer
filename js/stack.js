@@ -169,6 +169,17 @@ export function drawStackLive(ctx, m, sx, sy, ang, options = {}) {
   }
   ctx.drawImage(sprite, x, y, size, size);
   ctx.restore();
+  // Save the unoutlined player before another car reuses the scratch target.
+  // A second projection would cost a full raster pass and could miss jig or pitch.
+  const capture = options.capture;
+  if (capture) {
+    const width = Math.ceil(size);
+    if (capture.width !== width) capture.width = capture.height = width;
+    const copy = capture.getContext('2d');
+    copy.clearRect(0, 0, width, width);
+    copy.drawImage(sprite, 0, 0, size, size);
+    return { x, y };
+  }
 }
 
 export function drawStackShadowLive(ctx, m, sx, sy, ang, lift = 0, scale = m.worldScale) {

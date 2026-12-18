@@ -25,6 +25,7 @@ export function resizeView(cssW, cssH, dpr) {
   cv.style.left = cv.style.top = (-k / dpr) + 'px';
   V.ctx = cv.getContext('2d', { alpha: false }); V.ctx.imageSmoothingEnabled = false;
   V.sh = makeCanvas(W, H); V.shx = V.sh.getContext('2d'); V.shx.imageSmoothingEnabled = false;
+  V.playerSprite = makeCanvas(1, 1);
   V.lt = makeCanvas(W, H); V.ltx = V.lt.getContext('2d');
   V.scale = k / dpr;
 }
@@ -286,6 +287,7 @@ export function renderFrame(G, dt) {
     ctx.globalAlpha = 1;
   }
   // --- sprites back to front ---
+  let playerLayer;
   const tAnim = G.time * 3;
   const excite = car.speed > 40;
   for (let q = 0; q < n; q++) {
@@ -300,7 +302,10 @@ export function renderFrame(G, dt) {
     } else if (o === -1) {
       if (car.sink > 0.2) continue;
       const jig = car.bump > 0.2 && (V.frame & 2) ? 1 : 0;
-      drawStackLive(ctx, car.model, csx, csy - car.z - jig, car.a + cam.phi, { roll: car.roll, pitch: car.pitch + (car.air ? clamp(car.vz / 900, -0.12, 0.12) : 0), spread: 1 - car.squash * 0.25 });
+      playerLayer = drawStackLive(ctx, car.model, csx, csy - car.z - jig, car.a + cam.phi, {
+        roll: car.roll, pitch: car.pitch + (car.air ? clamp(car.vz / 900, -0.12, 0.12) : 0),
+        spread: 1 - car.squash * 0.25, capture: V.playerSprite,
+      });
     } else if (o === -2) {
       const g = G.ghost;
       ctx.globalAlpha = 0.42;
@@ -314,7 +319,11 @@ export function renderFrame(G, dt) {
   }
   drawParticles(ctx);
   // the car shows faintly through whatever stands in front of it
-  if (car.sink < 0.2) { ctx.globalAlpha = 0.3; drawStackLive(ctx, car.model, csx, csy - car.z, car.a + cam.phi, { roll: car.roll, pitch: car.pitch, outline: false }); ctx.globalAlpha = 1; }
+  if (playerLayer && car.sink < 0.2) {
+    ctx.globalAlpha = 0.3;
+    ctx.drawImage(V.playerSprite, playerLayer.x, playerLayer.y);
+    ctx.globalAlpha = 1;
+  }
   // --- light ---
   const tod = world.tod;
   if (tod.amb) {
