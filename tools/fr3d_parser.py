@@ -146,10 +146,12 @@ def fr3d_to_triangles(car_data):
     The pivot offset must be added to get world-space positions.
     Body (node 0) vertices are already in world space.
 
-    LIVERY (kind 11) triangles get a `blend_color` field set to the body
-    paint color. The voxelizer alpha-blends the livery texture with this
-    color, so transparent texels show body paint and opaque texels show
-    the decal — matching how the original renderer composites them.
+    LIVERY (kind 11) triangles use body_paint * vertex_color as a flat
+    color with NO texture sampling. The livery texture is a 2048x2048
+    detail/AO map whose fine features alias into noise at voxel resolution
+    (~24 voxels/meter). The vertex colors (230/71/255) encode large-scale
+    brightness variation that survives voxelization cleanly — they provide
+    subtle panel shading without high-frequency noise.
 
     Returns list of dicts with: verts, normal, uvs, colors, pixels, part, material_kind
     """
@@ -158,17 +160,41 @@ def fr3d_to_triangles(car_data):
     textures = car_data["textures"]
     nodes = car_data["nodes"]
 
-    # Find body paint color from PAINT material vertices for livery blending
+    # Find body paint color from PAINT material vertices.
+    # Some cars (e.g. mc3_vp_skyline_02) have NO PAINT material — their
+    # body uses LIVERY or CHROME. Fall back to the most common saturated
+    # vertex color, then to the CHROME color, then to mid-gray.
     body_paint = None
+    has_paint_material = False
     for v in vertices:
         if v["material_kind"] == MAT_PAINT:
             body_paint = (v["color"][0] / 255.0, v["color"][1] / 255.0, v["color"][2] / 255.0)
+            has_paint_material = True
             break
+    if body_paint is None:
+        # No PAINT material — find the most common saturated vertex color
+        from collections import Counter
+        color_counts = Counter()
+        for v in vertices:
+            r, g, b = v["color"][0], v["color"][1], v["color"][2]
+            sat = max(r, g, b) - min(r, g, b)
+            if sat > 30 and max(r, g, b) > 40:  # saturated and not too dark
+                color_counts[(r, g, b)] += 1
+        if color_counts:
+            most_common = color_counts.most_common(1)[0][0]
+            body_paint = (most_common[0] / 255.0, most_common[1] / 255.0, most_common[2] / 255.0)
+        else:
+            # Fall back to CHROME color (some cars use chrome for body)
+            for v in vertices:
+                if v["material_kind"] == MAT_CHROME:
+                    r, g, b = v["color"][0], v["color"][1], v["color"][2]
+                    if max(r, g, b) > 60:  # not too dark
+                        body_paint = (r / 255.0, g / 255.0, b / 255.0)
+                        break
     if body_paint is None:
         body_paint = (0.5, 0.5, 0.5)  # fallback mid-gray
 
     # Build node_id -> part mapping
-    # 0 = body, 1-4 = wheels, 5-8 = calipers, 9 = wing, 10 = windscreen
     def node_to_part(node_id):
         if node_id == 0:
             return "body"
@@ -182,10 +208,11 @@ def fr3d_to_triangles(car_data):
             return "glass"
         return "body"
 
-    # Build index range -> (part, pivot_offset) mapping from nodes
+    # Build index range -> (part, pivot_offset, node_id) mapping from nodes
     # Nodes 1-8 (wheels + calipers) have pivot-relative vertices that need offsetting
     index_part = {}
     index_pivot = {}
+    index_node = {}
     for node in nodes:
         part = node_to_part(node["node_id"])
         needs_offset = 1 <= node["node_id"] <= 8  # wheels and calipers
@@ -193,6 +220,35 @@ def fr3d_to_triangles(car_data):
         for i in range(node["first_index"], node["first_index"] + node["index_count"]):
             index_part[i] = part
             index_pivot[i] = pivot
+            index_node[i] = node["node_id"]
+
+    # Compute wheel radii from pivot-relative vertex positions.
+    # In fr3d Y-up space, the wheel axis is Z (left-right), so the wheel
+    # face is the XY plane and radial distance is sqrt(x^2 + y^2).
+    # Used for procedural wheel coloring: LIVERY wheel textures have
+    # discontinuous UV mapping that aliases badly at voxel resolution.
+    wheel_radii = {}
+    for node in nodes:
+        nid = node["node_id"]
+        if 1 <= nid <= 4:
+            max_r = 0.0
+            for i in range(node["first_index"], node["first_index"] + node["index_count"]):
+                vi = indices[i]
+                if vi < len(vertices):
+                    v = vertices[vi]
+                    r = math.sqrt(v["pos"][0] ** 2 + v["pos"][1] ** 2)
+                    max_r = max(max_r, r)
+            if max_r > 1e-6:
+                wheel_radii[nid] = max_r
+
+    # Sub-voxel triangle filtering thresholds.
+    # At 24 voxels/meter, 1 voxel = 1/24 m, voxel area = (1/24)^2 m^2.
+    # Triangles smaller than ~1 voxel cannot be represented cleanly at
+    # voxel resolution — they alias into noise/checkerboard patterns.
+    # fr3d coordinates are in meters.
+    VOXEL_AREA = (1.0 / 24.0) ** 2
+    SKIP_AREA = VOXEL_AREA * 0.15       # skip tiny triangles entirely
+    TRIM_FLATTEN_AREA = VOXEL_AREA * 6.0  # flatten thin body trim to body color
 
     triangles = []
     for t in range(0, len(indices), 3):
@@ -212,6 +268,18 @@ def fr3d_to_triangles(car_data):
         pos1 = (v1["pos"][0] + px, v1["pos"][1] + py, v1["pos"][2] + pz)
         pos2 = (v2["pos"][0] + px, v2["pos"][1] + py, v2["pos"][2] + pz)
 
+        # Compute triangle area for sub-voxel filtering
+        eax = pos1[0] - pos0[0]
+        eay = pos1[1] - pos0[1]
+        eaz = pos1[2] - pos0[2]
+        ebx = pos2[0] - pos0[0]
+        eby = pos2[1] - pos0[1]
+        ebz = pos2[2] - pos0[2]
+        ncx = eay * ebz - eaz * eby
+        ncy = eaz * ebx - eax * ebz
+        ncz = eax * eby - eay * ebx
+        tri_area = 0.5 * math.sqrt(ncx * ncx + ncy * ncy + ncz * ncz)
+
         # Use the first vertex's material for the whole triangle
         mat_kind = v0["material_kind"]
         tex_idx = v0["tex_idx"]
@@ -222,6 +290,14 @@ def fr3d_to_triangles(car_data):
             part = "wheel"
         elif mat_kind == MAT_GLASS:
             part = "glass"
+
+        # Skip sub-voxel triangles — they alias into noise at voxel
+        # resolution. Keep lights and glass even when small (important
+        # visual features). Keep wheel triangles (procedurally colored).
+        if tri_area < SKIP_AREA and mat_kind not in (
+            MAT_HEADLAMP, MAT_TAILLIGHT, MAT_REVERSE, MAT_GLASS,
+        ) and part != "wheel":
+            continue
 
         # Get texture pixels
         pixels = None
@@ -247,46 +323,106 @@ def fr3d_to_triangles(car_data):
         # reflections in the original renderer. In our flat voxel pipeline
         # these become white patches, so substitute fixed metallic colors.
         blend_color = None
+        texture_radius = 2  # default blur radius for texture sampling
         if mat_kind == MAT_CHROME:
             # Chrome: medium blue-gray metallic (was near-white 0.82)
             c0 = c1 = c2 = (0.30, 0.32, 0.38)
             pixels = None  # Chrome has no texture; use solid color
         elif mat_kind == MAT_TRIM:
-            # Dark trim: dark gray (was light gray 0.82)
-            c0 = c1 = c2 = (0.12, 0.12, 0.14)
+            if part == "body" and tri_area < TRIM_FLATTEN_AREA and has_paint_material:
+                # Thin body trim (panel gaps, shut lines) — sub-voxel
+                # features that alias into checkerboard noise. Flatten
+                # to body color. Large trim (grilles, vents, bumpers)
+                # exceeds the area threshold and stays dark.
+                c0 = c1 = c2 = body_paint
+            else:
+                # Dark trim: dark gray
+                c0 = c1 = c2 = (0.12, 0.12, 0.14)
             pixels = None
         elif mat_kind == MAT_RIM:
             # Alloy rim: medium silver-gray
             c0 = c1 = c2 = (0.45, 0.45, 0.48)
             pixels = None
         elif mat_kind == MAT_GLASS:
-            # Glass: dark blue-gray tint (was near-white 0.90)
-            # Real car glass is dark tinted, not white
-            c0 = c1 = c2 = (0.13, 0.16, 0.22)
+            # Glass: very dark, nearly black with slight blue tint.
+            # Reference renders show windows as almost black.
+            c0 = c1 = c2 = (0.04, 0.05, 0.08)
             pixels = None
         elif mat_kind == MAT_HEADLAMP:
-            # Headlights: warm white-yellow, emissive
-            c0 = c1 = c2 = (1.0, 0.95, 0.75)
+            # Headlights: warm off-white, not blindingly bright.
+            # Reference renders show subtle cream-colored lamps.
+            c0 = c1 = c2 = (0.72, 0.68, 0.52)
             pixels = None
         elif mat_kind == MAT_TAILLIGHT:
-            # Taillights: red, emissive
-            c0 = c1 = c2 = (0.85, 0.08, 0.06)
+            # Taillights: deep red, not neon.
+            c0 = c1 = c2 = (0.55, 0.06, 0.05)
             pixels = None
         elif mat_kind == MAT_REVERSE:
             # Reverse lights: white, emissive
             c0 = c1 = c2 = (0.95, 0.95, 0.90)
             pixels = None
+        elif mat_kind == MAT_TIRE:
+            # Tire rubber: very dark gray, almost black.
+            # Some cars have light vertex colors on TIRE — override to
+            # ensure tires always read as dark rubber.
+            c0 = c1 = c2 = (0.07, 0.07, 0.08)
+            pixels = None
         elif mat_kind == MAT_LIVERY:
-            # Livery: keep original vertex colors — they encode brightness
-            # variants (e.g. 230=bright decal, 71=dark panel gap, 255=full).
-            # Set blend_color so the voxelizer alpha-blends the texture
-            # with the body paint color instead of replacing it.
-            blend_color = body_paint
+            node_id = index_node.get(t, 0)
+            if part == "wheel" and node_id in wheel_radii:
+                # Procedural wheel coloring based on radial distance from
+                # the wheel pivot. Wheel LIVERY textures have discontinuous
+                # UV mapping that aliases into uniform gray at voxel
+                # resolution. Radial zones guarantee a readable wheel:
+                # dark tire ring, silver rim, dark hub center.
+                # Wheel vertices are pivot-relative; radial distance is
+                # sqrt(x^2 + y^2) in fr3d Y-up space (wheel axis = Z).
+                cx = (v0["pos"][0] + v1["pos"][0] + v2["pos"][0]) / 3.0
+                cy = (v0["pos"][1] + v1["pos"][1] + v2["pos"][1]) / 3.0
+                r = math.sqrt(cx * cx + cy * cy)
+                ratio = r / wheel_radii[node_id]
+                pixels = None
+                if ratio > 0.72:
+                    # Outer ring: tire rubber
+                    c0 = c1 = c2 = (0.07, 0.07, 0.08)
+                elif ratio < 0.22:
+                    # Center hub / brake disc
+                    c0 = c1 = c2 = (0.18, 0.18, 0.20)
+                else:
+                    # Rim: silver alloy
+                    c0 = c1 = c2 = (0.52, 0.52, 0.57)
+            elif part == "wheel":
+                # Wheel LIVERY but no radius data — fall back to texture
+                texture_radius = 2
+            elif not has_paint_material:
+                # No-PAINT car: LIVERY texture is the sole color source.
+                # Moderate blur suppresses logo/panel-line aliasing noise
+                # while preserving large features (windows, two-tone areas).
+                texture_radius = 4
+            else:
+                # Body livery on a car with PAINT: flatten to flat body color.
+                # No brightness variation — at voxel resolution, even subtle
+                # brightness differences between adjacent voxels read as
+                # noise/patches rather than panel shading.
+                pixels = None
+                c0 = c1 = c2 = body_paint
         elif mat_kind == MAT_REFLECTOR:
             # Headlamp reflector: chrome-like surface behind the bulb.
             # Use a bright metallic color since it's meant to reflect light.
             c0 = c1 = c2 = (0.70, 0.70, 0.75)
             pixels = None
+
+        # Material priority for triangle selection in sample_colors.
+        # Higher priority wins when multiple triangles overlap a voxel.
+        # Wheel and detail materials must override body panels — otherwise
+        # large body triangles steal wheel voxels via area-weighted selection.
+        if part == "wheel" or mat_kind in (MAT_TIRE, MAT_RIM, MAT_ROTOR, MAT_CALIPER):
+            priority = 4  # wheel materials — always win in wheel regions
+        elif mat_kind in (MAT_CHROME, MAT_TRIM, MAT_GLASS, MAT_HEADLAMP,
+                          MAT_TAILLIGHT, MAT_REVERSE, MAT_REFLECTOR):
+            priority = 3  # detail materials
+        else:
+            priority = 1  # body materials (PAINT, LIVERY)
 
         triangles.append({
             "verts": (pos0, pos1, pos2),
@@ -297,6 +433,8 @@ def fr3d_to_triangles(car_data):
             "part": part,
             "material_kind": mat_kind,
             "blend_color": blend_color,
+            "priority": priority,
+            "texture_radius": texture_radius,
         })
 
     return triangles

@@ -764,19 +764,6 @@ def sample_colors(triangles, grid):
     Returns: (palette, color_map) where color_map maps voxel index to palette index
     """
 
-    def tri_area(verts):
-        """Compute triangle area via cross product."""
-        ax = verts[1][0] - verts[0][0]
-        ay = verts[1][1] - verts[0][1]
-        az = verts[1][2] - verts[0][2]
-        bx = verts[2][0] - verts[0][0]
-        by = verts[2][1] - verts[0][1]
-        bz = verts[2][2] - verts[0][2]
-        cx = ay * bz - az * by
-        cy = az * bx - ax * bz
-        cz = ax * by - ay * bx
-        return 0.5 * math.sqrt(cx * cx + cy * cy + cz * cz)
-
     def barycentric_uv(verts, uvs, point):
         """Compute barycentric coordinates of point projected onto triangle,
         then interpolate UV. Returns (u, v) or None if projection fails."""
@@ -805,16 +792,44 @@ def sample_colors(triangles, grid):
         tv = u * uvs[0][1] + v * uvs[1][1] + w * uvs[2][1]
         return (tu, tv)
 
-    # Precompute triangle areas
-    tri_areas = [tri_area(t["verts"]) for t in triangles]
+    # Precompute triangle areas and plane equations.
+    # Plane: nx*x + ny*y + nz*z + d = 0, with (nx,ny,nz) normalized.
+    tri_areas = []
+    tri_planes = []
+    for t in triangles:
+        verts = t["verts"]
+        ax = verts[1][0] - verts[0][0]
+        ay = verts[1][1] - verts[0][1]
+        az = verts[1][2] - verts[0][2]
+        bx = verts[2][0] - verts[0][0]
+        by = verts[2][1] - verts[0][1]
+        bz = verts[2][2] - verts[0][2]
+        cx = ay * bz - az * by
+        cy = az * bx - ax * bz
+        cz = ax * by - ay * bx
+        nlen = math.sqrt(cx * cx + cy * cy + cz * cz)
+        tri_areas.append(0.5 * nlen)
+        if nlen > 1e-12:
+            nx, ny, nz = cx / nlen, cy / nlen, cz / nlen
+        else:
+            nx, ny, nz = 0.0, 0.0, 1.0
+        d = -(nx * verts[0][0] + ny * verts[0][1] + nz * verts[0][2])
+        tri_planes.append((nx, ny, nz, d))
 
-    # Build a map from voxel index to list of (tri_idx, area)
+    # Build a map from voxel index to list of (tri_idx, area, plane_dist).
+    # plane_dist is the perpendicular distance from the voxel center to the
+    # triangle's plane — the core selection metric. The triangle whose plane
+    # passes closest to the voxel center is the surface that visually owns
+    # this voxel. This prevents interior/backface triangles (trim, glass,
+    # inner body panels) from stealing surface voxels via inflated priority
+    # or large total area.
     voxel_tris = {}
     for tri_idx, tri in enumerate(triangles):
         verts = tri["verts"]
         area = tri_areas[tri_idx]
         if area < 1e-12:
             continue
+        nx, ny, nz, pd = tri_planes[tri_idx]
         min_x = min(v[0] for v in verts)
         max_x = max(v[0] for v in verts)
         min_y = min(v[1] for v in verts)
@@ -833,15 +848,70 @@ def sample_colors(triangles, grid):
                     center = (x + 0.5, y + 0.5, z + 0.5)
                     if tri_box_overlap(center, (0.5, 0.5, 0.5), verts):
                         idx = grid.index(x, y, z)
+                        plane_dist = abs(nx * center[0] + ny * center[1] + nz * center[2] + pd)
                         if idx not in voxel_tris:
                             voxel_tris[idx] = []
-                        voxel_tris[idx].append((tri_idx, area))
+                        voxel_tris[idx].append((tri_idx, area, plane_dist))
 
-    # For each voxel, pick the triangle with the largest area (obj2voxel max mode)
+    # Compute car center (bounding box center) for outward-direction tests.
+    # Used to distinguish exterior surface triangles (normals pointing away
+    # from car center) from interior/backface triangles (normals pointing
+    # toward car center). This prevents interior geometry from stealing
+    # surface voxels when meshes have overlapping/double geometry.
+    all_verts = [v for t in triangles for v in t["verts"]]
+    if all_verts:
+        car_cx = (min(v[0] for v in all_verts) + max(v[0] for v in all_verts)) / 2
+        car_cy = (min(v[1] for v in all_verts) + max(v[1] for v in all_verts)) / 2
+        car_cz = (min(v[2] for v in all_verts) + max(v[2] for v in all_verts)) / 2
+    else:
+        car_cx = car_cy = car_cz = 0.0
+
+    # For each voxel, pick the winning triangle using a layered criterion:
+    # 1. Outward category: exterior (normal points away from car center)
+    #    beats perpendicular beats interior (normal points toward center).
+    #    This is the primary filter — it prevents interior/backface
+    #    triangles from winning surface voxels.
+    # 2. Plane distance: among same-category triangles, the one whose
+    #    plane passes closest to the voxel center wins.
+    # 3. Material priority: tiebreaker for coplanar triangles (decals).
+    # 4. Triangle area: final tiebreaker.
+    def outward_category(dot):
+        if dot > 0.3:
+            return 2  # clearly exterior-facing
+        elif dot > -0.3:
+            return 1  # perpendicular to outward direction
+        else:
+            return 0  # clearly interior-facing (backface)
+
     voxel_tri = {}
     for idx, candidates in voxel_tris.items():
-        best_tri = max(candidates, key=lambda c: c[1])
-        voxel_tri[idx] = best_tri[0]
+        x = idx % grid.sx
+        y = (idx // grid.sx) % grid.sy
+        z = idx // (grid.sx * grid.sy)
+        center = (x + 0.5, y + 0.5, z + 0.5)
+
+        # Outward direction from car center to voxel center
+        ox = center[0] - car_cx
+        oy = center[1] - car_cy
+        oz = center[2] - car_cz
+        olen = math.sqrt(ox * ox + oy * oy + oz * oz)
+        if olen > 1e-6:
+            ox, oy, oz = ox / olen, oy / olen, oz / olen
+        else:
+            ox, oy, oz = 0.0, 0.0, 1.0
+
+        best = None
+        best_key = None
+        for tri_idx, area, plane_dist in candidates:
+            nx, ny, nz, _ = tri_planes[tri_idx]
+            outward = nx * ox + ny * oy + nz * oz
+            cat = outward_category(outward)
+            priority = triangles[tri_idx].get("priority", 0)
+            key = (cat, -plane_dist, priority, area)
+            if best_key is None or key > best_key:
+                best_key = key
+                best = tri_idx
+        voxel_tri[idx] = best
 
     # Sample colors using barycentric UV at voxel center
     raw_colors = []
@@ -861,15 +931,16 @@ def sample_colors(triangles, grid):
 
         if pixels:
             w, h, rgba = pixels
+            tex_radius = tri.get("texture_radius", 2)
             # Barycentric UV at voxel center projected onto triangle
             uv_result = barycentric_uv(verts, uvs, center)
             if uv_result is not None:
-                r, g, b, a = sample_texture(rgba, w, h, uv_result[0], uv_result[1])
+                r, g, b, a = sample_texture(rgba, w, h, uv_result[0], uv_result[1], radius=tex_radius)
             else:
                 # Fallback: centroid UV
                 cu = (uvs[0][0] + uvs[1][0] + uvs[2][0]) / 3
                 cv = (uvs[0][1] + uvs[1][1] + uvs[2][1]) / 3
-                r, g, b, a = sample_texture(rgba, w, h, cu, cv)
+                r, g, b, a = sample_texture(rgba, w, h, cu, cv, radius=tex_radius)
             # Alpha-blend or luminance-modulate with blend_color if present.
             # fr3d livery textures are grayscale detail/AO maps: bright texels
             # are specular/edge highlights, not white paint. Using luminance
@@ -1067,6 +1138,46 @@ def fill_surface_holes(grid):
     return filled
 
 
+def remove_thin_protrusions(grid, min_z_ratio=0.3):
+    """Remove thin 1-voxel-wide vertical protrusions (antenna artifacts).
+
+    Targets voxels that have ZERO solid horizontal (x/y) neighbors —
+    meaning they exist in a 1-voxel-wide vertical column. These are
+    antenna/mirror-stalk artifacts from the source models. Legitimate
+    body panels are at least 2 voxels wide and have horizontal neighbors.
+
+    Only operates above `min_z_ratio * sz` to protect wheels and lower
+    body. Iterates from top down so upper segments erode first.
+
+    Returns number of voxels removed.
+    """
+    min_z = int(grid.sz * min_z_ratio)
+    removed = 0
+
+    for _ in range(8):  # max 8 passes to erode tall antennas
+        to_remove = []
+        for z in range(grid.sz - 1, min_z - 1, -1):  # top-down
+            for y in range(1, grid.sy - 1):
+                for x in range(1, grid.sx - 1):
+                    idx = grid.index(x, y, z)
+                    if grid.flags[idx] == 0:
+                        continue
+                    # Check horizontal neighbors only (x/y directions)
+                    h_neighbors = 0
+                    for dx, dy in [(1,0),(-1,0),(0,1),(0,-1)]:
+                        if grid.flags[grid.index(x+dx, y+dy, z)] > 0:
+                            h_neighbors += 1
+                    if h_neighbors == 0:
+                        to_remove.append(idx)
+        if not to_remove:
+            break
+        for idx in to_remove:
+            grid.flags[idx] = 0
+            removed += 1
+
+    return removed
+
+
 def mode_filter_colors(grid, passes=1):
     """Post-quantization mode filter to de-noise surfaces.
 
@@ -1106,6 +1217,125 @@ def mode_filter_colors(grid, passes=1):
         for idx, color in updates:
             grid.colors[idx] = color
             changed += 1
+    return changed
+
+
+def smooth_surface_colors(grid, palette, passes=1, min_majority=14):
+    """Stronger smoothing using 26-neighbor majority vote.
+
+    The 6-neighbor mode filter only catches single-voxel noise. Multi-voxel
+    checkerboard patterns from aliased panel-gap geometry need a wider
+    kernel. For each voxel, count colors across all 26 neighbors (face,
+    edge, corner). If one color has a strong majority (default 14+ of 26),
+    replace the voxel's color with it.
+
+    This smooths aliased thin-detail noise while preserving legitimate
+    color boundaries (windows, grilles) which have large uniform regions
+    that reinforce each other's majority.
+
+    Returns number of voxels changed.
+    """
+    from collections import Counter
+
+    # All 26 neighbor offsets (excluding self)
+    NEIGHBORS = []
+    for dz in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx == 0 and dy == 0 and dz == 0:
+                    continue
+                NEIGHBORS.append((dx, dy, dz))
+
+    changed = 0
+    for _ in range(passes):
+        updates = []
+        for z in range(1, grid.sz - 1):
+            for y in range(1, grid.sy - 1):
+                for x in range(1, grid.sx - 1):
+                    idx = grid.index(x, y, z)
+                    if grid.flags[idx] == 0:
+                        continue
+                    neighbor_colors = Counter()
+                    for dx, dy, dz in NEIGHBORS:
+                        ni = grid.index(x + dx, y + dy, z + dz)
+                        if grid.flags[ni] > 0:
+                            neighbor_colors[grid.colors[ni]] += 1
+                    if not neighbor_colors:
+                        continue
+                    majority_color, majority_count = neighbor_colors.most_common(1)[0]
+                    if majority_count >= min_majority and grid.colors[idx] != majority_color:
+                        updates.append((idx, majority_color))
+        for idx, color in updates:
+            grid.colors[idx] = color
+            changed += 1
+    return changed
+
+
+def remove_isolated_dark_voxels(grid, palette, dark_threshold=70, min_bright_neighbors=4):
+    """Remove isolated dark voxels surrounded by lighter neighbors.
+
+    Thin panel-gap TRIM triangles and small detail geometry alias into
+    single-voxel dark spots at voxel resolution (~24 voxels/meter). These
+    read as noise/checkerboard patterns on body panels. This function
+    detects dark voxels whose face-neighbors are predominantly much
+    brighter and replaces them with the majority neighbor color.
+
+    Legitimate dark features (windows, grilles, tires) are 2+ voxels wide
+    and have mostly dark neighbors, so they are preserved.
+
+    Returns number of voxels changed.
+    """
+    from collections import Counter
+
+    def brightness(color):
+        if isinstance(color, tuple):
+            r, g, b = color[0], color[1], color[2]
+        else:
+            r = (color >> 16) & 255
+            g = (color >> 8) & 255
+            b = color & 255
+        return (r + g + b) / 3.0
+
+    changed = 0
+    updates = []
+    for z in range(1, grid.sz - 1):
+        for y in range(1, grid.sy - 1):
+            for x in range(1, grid.sx - 1):
+                idx = grid.index(x, y, z)
+                if grid.flags[idx] == 0:
+                    continue
+                ci = grid.colors[idx] % len(palette)
+                if brightness(palette[ci]) > dark_threshold:
+                    continue  # not dark, skip
+
+                neighbor_colors = Counter()
+                bright_count = 0
+                for dx, dy, dz in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]:
+                    ni = grid.index(x + dx, y + dy, z + dz)
+                    if grid.flags[ni] > 0:
+                        nci = grid.colors[ni] % len(palette)
+                        neighbor_colors[grid.colors[ni]] += 1
+                        if brightness(palette[nci]) > dark_threshold * 1.8:
+                            bright_count += 1
+
+                # Isolated dark voxel: most neighbors are much brighter
+                if bright_count >= min_bright_neighbors and neighbor_colors:
+                    # Use the majority neighbor color, but prefer bright ones
+                    best_color = None
+                    best_count = 0
+                    for color, count in neighbor_colors.most_common():
+                        cci = color % len(palette)
+                        if brightness(palette[cci]) > dark_threshold * 1.8:
+                            if count > best_count:
+                                best_count = count
+                                best_color = color
+                    if best_color is None:
+                        best_color = neighbor_colors.most_common(1)[0][0]
+                    updates.append((idx, best_color))
+
+    for idx, color in updates:
+        grid.colors[idx] = color
+        changed += 1
     return changed
 
 

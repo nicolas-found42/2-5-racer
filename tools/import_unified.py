@@ -23,7 +23,8 @@ from glb_to_voxel import (
     read_glb, extract_geometry, transform_coordinates, compute_bounds,
     scale_to_grid, VoxelGrid, rasterize_triangles, sample_colors,
     classify_voxels, fill_interior, flood_fill_cavities, fill_surface_holes,
-    mode_filter_colors,
+    remove_thin_protrusions, mode_filter_colors, remove_isolated_dark_voxels,
+    smooth_surface_colors,
     identify_body_accent_colors,
     VOXELS_PER_METER,
 )
@@ -140,12 +141,15 @@ def convert_fr3d_car(path, car_id):
     filled = fill_interior(grid)
     cavities = flood_fill_cavities(grid)
     holes = fill_surface_holes(grid)
+    strays = remove_thin_protrusions(grid)
     denoised = mode_filter_colors(grid, passes=2)
+    smoothed = smooth_surface_colors(grid, palette, passes=1)
+    dark_cleaned = remove_isolated_dark_voxels(grid, palette)
     body_indices, accent_indices = identify_body_accent_colors(palette, color_map, grid)
     rle_data = grid.to_rle()
 
     solid = sum(1 for f in grid.flags if f > 0)
-    print(f'    {L}x{W}x{H}, {solid} voxels (+{filled} filled, +{cavities} cavities, +{holes} holes, {denoised} denoised), {len(palette)} colors')
+    print(f'    {L}x{W}x{H}, {solid} voxels (+{filled} filled, +{cavities} cavities, +{holes} holes, -{strays} strays, {denoised} denoised, {smoothed} smoothed, {dark_cleaned} dark-cleaned), {len(palette)} colors')
     print(f'    body: {sorted(body_indices)}, acc: {sorted(accent_indices)}')
 
     return {
@@ -174,12 +178,15 @@ def convert_glb_car(path, car_id):
     filled = fill_interior(grid)
     cavities = flood_fill_cavities(grid)
     holes = fill_surface_holes(grid)
+    strays = remove_thin_protrusions(grid)
     denoised = mode_filter_colors(grid, passes=2)
+    smoothed = smooth_surface_colors(grid, palette, passes=1)
+    dark_cleaned = remove_isolated_dark_voxels(grid, palette)
     body_indices, accent_indices = identify_body_accent_colors(palette, color_map, grid)
     rle_data = grid.to_rle()
 
     solid = sum(1 for f in grid.flags if f > 0)
-    print(f'    {L}x{W}x{H}, {solid} voxels (+{filled} filled, +{cavities} cavities, +{holes} holes, {denoised} denoised), {len(palette)} colors')
+    print(f'    {L}x{W}x{H}, {solid} voxels (+{filled} filled, +{cavities} cavities, +{holes} holes, -{strays} strays, {denoised} denoised, {smoothed} smoothed, {dark_cleaned} dark-cleaned), {len(palette)} colors')
     print(f'    body: {sorted(body_indices)}, acc: {sorted(accent_indices)}')
 
     return {
