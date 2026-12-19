@@ -48,7 +48,7 @@ Run `python3 tools/car_surface.py` to rebuild the meshes and catalog from the si
 SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy dotnet test csharp/Racer.sln
 ```
 
-The tests run without a window or sound. The same suite runs in CI.
+The tests run without a window or sound. The same suite runs in CI on Ubuntu; install `libfontconfig1` and `fonts-dejavu-core` there for system-font fallback (`sudo apt-get install -y libfontconfig1 fonts-dejavu-core`).
 
 Run `python3 -m unittest discover -s tests` for the catalog tools and `python3 tests/line_limit_check.py` for the 1,000-line limit on tracked text files.
 
