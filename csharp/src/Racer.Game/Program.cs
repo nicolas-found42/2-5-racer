@@ -8,7 +8,7 @@ var a = args.ToList();
 string? Opt(string name) { int i = a.IndexOf(name); return i >= 0 && i + 1 < a.Count ? a[i + 1] : null; }
 if (a.Contains("--icon")) return Icon.Write(Opt("--icon")!);
 if (a.Contains("--parts"))
-    return PartsSheet.Run(Opt("--parts")!, Opt("--cars")!.Split(','), int.Parse(Opt("--slot") ?? "-1"), double.Parse(Opt("--angle") ?? "2.62"));
+    return PartsSheet.Run(Opt("--parts")!, Opt("--cars")!.Split(','), int.Parse(Opt("--slot") ?? "-1"), double.Parse(Opt("--angle") ?? "2.62"), int.Parse(Opt("--cell") ?? "320"), int.Parse(Opt("--style") ?? "-1"));
 if (a.Contains("--shots"))
 {
     var size = (Opt("--size") ?? "1440x900").Split('x');

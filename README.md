@@ -32,7 +32,7 @@ Open **Map** in free roam to set a destination. The dealer and garage are two bl
 
 - **Dealer** has 1,262 models including the starter. Purchases go to the garage. Use **GPS to garage** to head back in your current car.
 - **Garage** shows only cars you own. Browse with the arrows, choose one of five paints and select **Switch & drive**. Paint changes save immediately. A confirmed sale pays 60% of the dealer price. Selling the active car selects another owned car. You always keep at least one.
-- **Parts** in the garage add a front bumper, side skirts, rear bumper, hood and spoiler to any car except bikes, each in three or four styles. Pick a slot, click a style to try it on the turntable, then buy it. A bought style swaps back and forth for free, and you can recolour the parts in body colour, carbon, white or red. Parts are cosmetic only and cost about 4-10% of the car's price each. Selling a car refunds 60% of what you spent on its parts.
+- **Parts** in the garage add a front bumper, side skirts, rear bumper, hood and spoiler to any car (bikes, motorcycles and a few unsupported novelty/carriage models have no slots), each in **five aftermarket styles** (stock is the sixth chip). Pick a slot, click a style to try it on the turntable, then buy it. A bought style swaps back and forth for free, and you can recolour the parts in body colour, carbon, white or red. Parts are cosmetic only and cost about 3-10% of the car's price each. Selling a car refunds 60% of what you spent on its parts.
 - Performance upgrades are future work.
 
 ## Controls

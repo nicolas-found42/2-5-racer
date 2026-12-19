@@ -11,11 +11,13 @@ public static class CarPreview
     {
         var baseMesh = meshes.Get(car.Id);
         if (baseMesh == null) return null;
-        var (mesh, m) = CarKit.Resolve(baseMesh, CarModel.Get(car.Id, paint), parts);
+        var stockModel = CarModel.Get(car.Id, paint);
+        // Frame from the stock body so swapping parts never rescales or shifts the car in the turntable.
+        var (x, y, scale) = CarProjector.Preview(stockModel, baseMesh, w, h);
+        var (mesh, m) = CarKit.Resolve(baseMesh, stockModel, parts);
         var bmp = into != null && into.Width == w && into.Height == h ? into : Pixels.Make(w, h);
         bmp.Erase(SKColors.Transparent);
         using var cv = new SKCanvas(bmp);
-        var (x, y, scale) = CarProjector.Preview(m, mesh, w, h);
         using (var shadow = new SKPaint { Color = SKColors.White.WithAlpha(102) })
             Stack.DrawShadowLive(cv, m, mesh, x, y, ang, 0, scale, shadow);
         Stack.DrawLive(cv, m, mesh, x, y, ang, new ProjectOptions { Scale = scale });

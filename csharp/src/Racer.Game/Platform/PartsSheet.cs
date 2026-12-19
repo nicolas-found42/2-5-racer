@@ -8,10 +8,10 @@ namespace Racer.Game.Platform;
 public static class PartsSheet
 {
     /// <summary>One row per car; each column is stock, then style 1.. of the slot, or a full kit when slot is negative.</summary>
-    public static int Run(string file, IReadOnlyList<string> ids, int slot, double angle)
+    public static int Run(string file, IReadOnlyList<string> ids, int slot, double angle, int cellSize = 320, int onlyStyle = -1)
     {
         var meshes = new MeshStore(Paths.DataDir());
-        int cols = slot >= 0 ? Parts.Styles(slot) : 3, cell = 320, rows = ids.Count;
+        int cols = slot >= 0 ? (onlyStyle >= 0 ? 2 : Parts.Styles(slot)) : 3, cell = cellSize, rows = ids.Count;
         using var sheet = new SKBitmap(cols * cell, rows * (cell * 3 / 4));
         using var cv = new SKCanvas(sheet);
         cv.Clear(new SKColor(40, 44, 56));
@@ -22,7 +22,8 @@ public static class PartsSheet
             for (int c = 0; c < cols; c++)
             {
                 int[] styles = new int[Parts.Slots];
-                if (slot >= 0) styles[slot] = c;
+                int pick = onlyStyle >= 0 ? (c == 0 ? 0 : onlyStyle) : c;
+                if (slot >= 0) styles[slot] = pick;
                 else if (c > 0) for (int s = 0; s < Parts.Slots; s++) styles[s] = c == 1 ? Math.Min(2, Parts.Styles(s) - 1) : Parts.Styles(s) - 1;
                 var loadout = styles.All(s => s == 0) ? null : new Loadout(styles, 0);
                 using var shown = CarPreview.Render(meshes, car, 0, angle, cell, cell * 3 / 4, null, loadout);

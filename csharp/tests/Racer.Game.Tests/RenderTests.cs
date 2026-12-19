@@ -95,10 +95,73 @@ public class RenderTests
             if (fit.Slots.Count == 0) { Assert.Empty(b.Vertices); continue; }
             Assert.NotEmpty(b.Indices);
             Assert.All(b.Vertices, v => Assert.True(float.IsFinite(v)));
-            Assert.True(b.MinX >= -CarKit.Pad + 1 && b.MaxX <= car.Sx + CarKit.Pad - 1, car.Id);
-            Assert.True(b.MinY >= -CarKit.Pad + 1 && b.MaxY <= car.Sy + CarKit.Pad - 1, car.Id);
+            Assert.True(b.MinX >= -CarKit.Pad + 1 && b.MaxX <= car.Sx + CarKit.Pad - 1, $"{car.Id} x[{b.MinX:0.0},{b.MaxX:0.0}] sx {car.Sx}");
+            Assert.True(b.MinY >= -CarKit.Pad + 1 && b.MaxY <= car.Sy + CarKit.Pad - 1, $"{car.Id} y[{b.MinY:0.0},{b.MaxY:0.0}] sy {car.Sy}");
             Assert.True(b.MaxZ + 1 < 256 && b.Boxes.All(x => x.Z0 >= 0), car.Id);
             Assert.True(car.Sx + 2 * CarKit.Pad < 256 && car.Sy + 2 * CarKit.Pad < 256, car.Id);
+        }
+    }
+
+    [Fact]
+    public void EveryNonBikeCarGetsFiveDistinctStylesInEverySlot()
+    {
+        int checkedStyles = 0;
+        foreach (var car in Catalog.Cars)
+        {
+            var fit = CarFit.For(car.Id)!;
+            if (fit.Slots.Count == 0) continue; // bikes, carriages and concept bikes are excluded non-cars
+            for (int slot = 0; slot < Parts.Slots; slot++)
+            {
+                Assert.Equal(6, Parts.Styles(slot));
+                Assert.True(Parts.Fits(car.Id, slot), $"{car.Id} slot {slot}");
+                var seen = new HashSet<string>();
+                for (int style = 1; style <= 5; style++)
+                {
+                    var styles = new int[Parts.Slots]; styles[slot] = style;
+                    var b = CarKit.Build(fit, styles, 0x2a6f97);
+                    Assert.NotEmpty(b.Indices);
+                    Assert.All(b.Vertices, v => Assert.True(float.IsFinite(v)));
+                    Assert.True(b.Boxes.Count <= 260, $"{car.Id} slot {slot} style {style} boxes {b.Boxes.Count}");
+                    Assert.True(b.Boxes.All(x => x.Z0 >= 0 && x.Z1 <= 251), $"{car.Id} boxes z");
+                    string sig = $"{b.Vertices.Count}:{b.Indices.Count}:{b.Boxes.Count}:{b.MinX:0.0}:{b.MaxX:0.0}:{b.MinY:0.0}:{b.MaxY:0.0}:{b.MaxZ:0.0}";
+                    Assert.True(seen.Add(sig), $"{car.Id} slot {slot} style {style} is not distinct");
+                    checkedStyles++;
+                }
+            }
+        }
+        Assert.True(checkedStyles >= 5 * 5 * 1200);
+    }
+
+    [Fact]
+    public async Task RepresentativeStylesChangeTheRenderedCar()
+    {
+        string[] ids = ["49_coupe", "f150", "mc3_vp_350z_04", "mcla_vp_vw_golf_83", "ford_gt", "gt4_daih0005", "gt4_fiat0001"];
+        double[] angles = [0.62, 0.12, -2.45, 2.45, -2.45];
+        var meshes = new MeshStore(Racer.Game.Platform.Paths.DataDir());
+        foreach (string id in ids) await meshes.Ensure(id);
+        const int w = 200, h = 150;
+        foreach (string id in ids)
+        {
+            var car = Catalog.ById[id];
+            for (int slot = 0; slot < Parts.Slots; slot++)
+            {
+                using var stock = CarPreview.Render(meshes, car, 0, angles[slot], w, h)!;
+                Assert.NotNull(stock);
+                for (int style = 1; style <= 5; style++)
+                {
+                    var styles = new int[Parts.Slots]; styles[slot] = style;
+                    using var tuned = CarPreview.Render(meshes, car, 0, angles[slot], w, h, null, new Loadout(styles, 0))!;
+                    int changed = 0;
+                    for (int y = 0; y < h; y++)
+                        for (int x = 0; x < w; x++)
+                        {
+                            var a = stock.GetPixel(x, y); var b = tuned.GetPixel(x, y);
+                            if (a.Alpha != b.Alpha || Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue) > 36) changed++;
+                        }
+                    double frac = changed / (double)(w * h);
+                    Assert.True(frac >= 0.002, $"{id} slot {slot} style {style} changed only {frac:P2}");
+                }
+            }
         }
     }
 
