@@ -87,6 +87,7 @@ public static class Street
     public static Place NextRace(SaveData data) => Races.FirstOrDefault(r => !Won(data, r)) ?? Shops[0];
     public static int Price(CarSpec car) => car.Price;
     public static double Resale(CarSpec car) => Price(car) * 0.6;
+    public static double Resale(SaveData data, CarSpec car) => Resale(car) + Parts.Spent(data, car) * 0.6;
 
     public static bool Buy(SaveData data, CarSpec car)
     {
@@ -96,13 +97,49 @@ public static class Street
         return true;
     }
 
+    /// <summary>Installs a style the car owns, or the stock look. Returns false for a style that is not owned or does not fit.</summary>
+    public static bool InstallPart(SaveData data, CarSpec car, int slot, int style)
+    {
+        if (slot < 0 || slot >= Parts.Slots || style < 0 || style >= Parts.Styles(slot)) return false;
+        if (!Parts.Fits(car.Id, slot) || !data.Owned.TryGetValue(car.Id, out int has) || has == 0 || !Parts.Owns(data, car.Id, slot, style)) return false;
+        var installed = Parts.Installed(data, car.Id);
+        installed[slot] = style;
+        data.Parts[car.Id] = installed;
+        return true;
+    }
+
+    /// <summary>Pays for a style on first use, then installs it. Owned styles cost nothing to swap back.</summary>
+    public static bool BuyPart(SaveData data, CarSpec car, int slot, int style)
+    {
+        if (slot < 0 || slot >= Parts.Slots || style <= 0 || style >= Parts.Styles(slot) || !Parts.Fits(car.Id, slot)) return false;
+        if (!data.Owned.TryGetValue(car.Id, out int has) || has == 0) return false;
+        if (!Parts.Owns(data, car.Id, slot, style))
+        {
+            int price = Parts.Price(car, slot, style);
+            if (price > data.Credits) return false;
+            data.Credits -= price;
+            var owned = data.PartsOwned.GetValueOrDefault(car.Id) is { Length: Parts.Slots } o ? o : new int[Parts.Slots];
+            owned[slot] |= 1 << style;
+            data.PartsOwned[car.Id] = owned;
+        }
+        return InstallPart(data, car, slot, style);
+    }
+
+    public static bool SetPartColor(SaveData data, CarSpec car, int color)
+    {
+        if (color < 0 || color >= Parts.Colors.Length || !data.Owned.ContainsKey(car.Id)) return false;
+        data.PartColor[car.Id] = color;
+        return true;
+    }
+
     public static bool Sell(SaveData data, CarSpec car)
     {
         string? other = data.Owned.Where(kv => kv.Key != car.Id && kv.Value != 0 && Catalog.ById.ContainsKey(kv.Key)).Select(kv => kv.Key).FirstOrDefault();
         if (other == null || !(data.Owned.TryGetValue(car.Id, out int has) && has != 0)) return false;
         data.Owned.Remove(car.Id);
         data.Paint.Remove(car.Id);
-        data.Credits += Resale(car);
+        data.Credits += Resale(data, car);
+        data.Parts.Remove(car.Id); data.PartsOwned.Remove(car.Id); data.PartColor.Remove(car.Id);
         if (data.Car == car.Id) data.Car = other;
         return true;
     }

@@ -190,7 +190,7 @@ public sealed partial class GameUi
                 if (list.Count == 0) break;
                 int i = _selected == null ? 0 : list.IndexOf(_selected);
                 _selected = list[(i + list.Count + (a == "prev" ? -1 : 1)) % list.Count];
-                _selling = false;
+                _selling = false; ClearPreview();
                 Show(_screen);
                 break;
             }
@@ -214,6 +214,7 @@ public sealed partial class GameUi
                     _app.Save.Store(); _app.Audio.Buy(); KeepScrollShow(_screen); Toast("Delivered to garage");
                 }
                 break;
+            case "pslot" or "pstyle" or "pbuy" or "pcol": PartAction(a, v); break;
             case "askSell": _selling = true; KeepScrollShow(_screen); break;
             case "cancel": _selling = false; KeepScrollShow(_screen); break;
             case "sell":

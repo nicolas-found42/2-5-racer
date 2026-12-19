@@ -2,10 +2,13 @@ using Racer.Game.Platform;
 
 // racer --icon out.png                           the app icon
 // racer --shots <dir> [--size WxH] [--dpr N]   headless, silent screenshots of the real screens
+// racer --parts out.png --cars a,b,c [--slot N] [--angle A]   headless contact sheet of generated cosmetic parts
 // racer                                         the game
 var a = args.ToList();
 string? Opt(string name) { int i = a.IndexOf(name); return i >= 0 && i + 1 < a.Count ? a[i + 1] : null; }
 if (a.Contains("--icon")) return Icon.Write(Opt("--icon")!);
+if (a.Contains("--parts"))
+    return PartsSheet.Run(Opt("--parts")!, Opt("--cars")!.Split(','), int.Parse(Opt("--slot") ?? "-1"), double.Parse(Opt("--angle") ?? "2.62"));
 if (a.Contains("--shots"))
 {
     var size = (Opt("--size") ?? "1440x900").Split('x');

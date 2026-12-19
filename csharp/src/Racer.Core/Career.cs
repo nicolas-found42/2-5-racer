@@ -29,6 +29,12 @@ public sealed class SaveData
     [JsonPropertyName("owned")] public Dictionary<string, int> Owned { get; set; } = new() { [Catalog.StarterCar] = 1 };
     [JsonPropertyName("car")] public string Car { get; set; } = Catalog.StarterCar;
     [JsonPropertyName("paint")] public Dictionary<string, int> Paint { get; set; } = [];
+    /// <summary>Installed cosmetic style per slot (0 is stock), by car.</summary>
+    [JsonPropertyName("parts")] public Dictionary<string, int[]> Parts { get; set; } = [];
+    /// <summary>Bought styles per slot as bit masks, by car.</summary>
+    [JsonPropertyName("partsOwned")] public Dictionary<string, int[]> PartsOwned { get; set; } = [];
+    /// <summary>Colour index of the installed parts, by car.</summary>
+    [JsonPropertyName("partColor")] public Dictionary<string, int> PartColor { get; set; } = [];
     [JsonPropertyName("street")] public Dictionary<string, StreetRecord> Street { get; set; } = [];
     [JsonPropertyName("stamp")] public double Stamp { get; set; }
     [JsonPropertyName("intro")] public bool Intro { get; set; }
@@ -60,7 +66,7 @@ public sealed class Save(string path)
         {
             if (!File.Exists(Path)) return;
             var o = JsonSerializer.Deserialize<SaveData>(File.ReadAllText(Path));
-            if (o is { V: 1 }) { o.Set ??= new Settings(); o.Owned ??= []; o.Paint ??= []; o.Street ??= []; D = o; }
+            if (o is { V: 1 }) { o.Set ??= new Settings(); o.Owned ??= []; o.Paint ??= []; o.Parts ??= []; o.PartsOwned ??= []; o.PartColor ??= []; o.Street ??= []; D = o; }
         }
         catch (Exception) { Ok = false; }
     }

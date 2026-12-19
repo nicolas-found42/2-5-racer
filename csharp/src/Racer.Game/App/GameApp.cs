@@ -29,7 +29,7 @@ public sealed partial class GameApp : IEffects
     public GameApp(Save save, MeshStore meshes, Synth audio)
     {
         Save = save; Meshes = meshes; Audio = audio;
-        R = new Renderer(meshes);
+        R = new Renderer(meshes) { PlayerParts = id => Parts.Loadout(Save.D, id) };
         Ui = new GameUi(this);
     }
 
