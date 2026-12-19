@@ -36,10 +36,11 @@ Rendering has two layers. The world is drawn by `Renderer` into a low-resolution
 ## Game data
 
 - `src/Racer.Core/Assets/catalog.json` holds vehicle stats, dimensions, and mesh versions. `data/cars/` holds the matching CAR3 meshes.
+- `src/Racer.Core/Assets/fit.json` records where cosmetic parts bolt onto each car: nose and tail, hood and deck height, wheel zones and the sill line. `Render/CarKit.cs` builds the five part slots from those numbers and appends them to a copy of the car mesh, so no part is modelled per car.
 - `src/Racer.Core/Assets/scenery.bin` contains the voxel models used by the city builder.
 - `tests/Racer.Tests/Golden/` holds fixed reference traces for city placement, free roam, and the three races.
 
-Run `python3 tools/car_surface.py` to rebuild the meshes and catalog from the sibling `frankenrace` and `carmodels` checkouts with the source assets available. The importer uses NumPy, Numba, and Pillow. Run `python3 tools/sanitize_car_names.py --check` to validate the catalog's display names and categories.
+Run `python3 tools/car_surface.py` to rebuild the meshes and catalog from the sibling `frankenrace` and `carmodels` checkouts with the source assets available. The importer uses NumPy, Numba, and Pillow. Run `python3 tools/car_fit.py` after changing any file in `data/cars/` to refresh `fit.json` (NumPy only, about two seconds), and `python3 tools/car_fit.py --check` to validate it. Run `racer --parts sheet.png --cars id1,id2 [--slot N]` for a headless contact sheet of the generated parts when changing a part shape. Run `python3 tools/sanitize_car_names.py --check` to validate the catalog's display names and categories.
 
 ## Test
 

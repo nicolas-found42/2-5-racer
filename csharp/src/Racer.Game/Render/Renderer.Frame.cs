@@ -98,6 +98,7 @@ public sealed partial class Renderer
         double dark = Dark;
         var carMesh = Meshes.Get(car.Spec.Id);
         var carModel = CarModel.Get(car.Spec.Id, car.PaintIndex);
+        if (carMesh != null) (carMesh, carModel) = CarKit.Resolve(carMesh, carModel, PlayerParts?.Invoke(car.Spec.Id));
         if (V.Quality > 0)
         {
             var sh = _shadowCtx; sh.ResetMatrix(); sh.Clear(SKColors.Transparent);

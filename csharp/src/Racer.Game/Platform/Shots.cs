@@ -58,6 +58,9 @@ public static class Shots
         app.Ui.KeyDown("KeyM", false); Frames(2);
         // garage and dealer: what happens when the car drives into the bay
         app.Ui.Enter(Street.Shops[0]); Until(() => app.Meshes.Get(Catalog.StarterCar) != null, "mesh"); Frames(10); Shot("garage");
+        app.Save.D.Credits = 50000;
+        Click("pslot", "4"); Click("pstyle", "3"); Frames(20); Shot("garage-try");
+        Click("pbuy"); Click("pslot", "3"); Click("pstyle", "1"); Click("pbuy"); Click("pcol", "1"); Frames(20); Shot("garage-parts");
         app.Ui.Enter(Street.Shops[1]); Frames(5);
         Until(() => app.Meshes.Get(app.Ui.SelectedId ?? Catalog.StarterCar) != null, "dealer mesh"); Frames(20); Shot("dealer");
         // race: countdown, then finish

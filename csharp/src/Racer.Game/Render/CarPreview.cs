@@ -7,11 +7,11 @@ namespace Racer.Game.Render;
 public static class CarPreview
 {
     /// <summary>Shadow at 40 %, then the car. Null until the car's mesh has loaded.</summary>
-    public static SKBitmap? Render(MeshStore meshes, CarSpec car, int paint, double ang, int w, int h, SKBitmap? into = null)
+    public static SKBitmap? Render(MeshStore meshes, CarSpec car, int paint, double ang, int w, int h, SKBitmap? into = null, Loadout? parts = null)
     {
-        var mesh = meshes.Get(car.Id);
-        if (mesh == null) return null;
-        var m = CarModel.Get(car.Id, paint);
+        var baseMesh = meshes.Get(car.Id);
+        if (baseMesh == null) return null;
+        var (mesh, m) = CarKit.Resolve(baseMesh, CarModel.Get(car.Id, paint), parts);
         var bmp = into != null && into.Width == w && into.Height == h ? into : Pixels.Make(w, h);
         bmp.Erase(SKColors.Transparent);
         using var cv = new SKCanvas(bmp);

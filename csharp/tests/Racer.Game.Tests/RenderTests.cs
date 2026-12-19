@@ -83,4 +83,40 @@ public class RenderTests
         Assert.True(Text.Measure("↑↓←→", Face.Pix, 12) > 20); // arrows come from a system face
         Assert.Equal(["one two", "three"], Text.Wrap("one two three", Face.Body500, 16, Text.Measure("one two", Face.Body500, 16) + 1));
     }
+
+    [Fact]
+    public void GeneratedPartsStayInsideThePaddedBoundsOnEveryCar()
+    {
+        foreach (var car in Catalog.Cars)
+        {
+            var fit = CarFit.For(car.Id)!;
+            var styles = Enumerable.Range(0, Parts.Slots).Select(s => Parts.Styles(s) - 1).ToArray();
+            var b = CarKit.Build(fit, styles, 0xc02020);
+            if (fit.Slots.Count == 0) { Assert.Empty(b.Vertices); continue; }
+            Assert.NotEmpty(b.Indices);
+            Assert.All(b.Vertices, v => Assert.True(float.IsFinite(v)));
+            Assert.True(b.MinX >= -CarKit.Pad + 1 && b.MaxX <= car.Sx + CarKit.Pad - 1, car.Id);
+            Assert.True(b.MinY >= -CarKit.Pad + 1 && b.MaxY <= car.Sy + CarKit.Pad - 1, car.Id);
+            Assert.True(b.MaxZ + 1 < 256 && b.Boxes.All(x => x.Z0 >= 0), car.Id);
+            Assert.True(car.Sx + 2 * CarKit.Pad < 256 && car.Sy + 2 * CarKit.Pad < 256, car.Id);
+        }
+    }
+
+    [Fact]
+    public void AComposedCarKeepsItsBodyAndGainsParts()
+    {
+        var spec = Catalog.ById[Catalog.StarterCar];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), spec.Id, spec.Version);
+        var model = CarModel.Get(spec.Id, 1);
+        var kit = new Loadout([1, 1, 1, 1, 3], 0);
+        var (composed, cm) = CarKit.Resolve(mesh, model, kit);
+        Assert.Same(composed, CarKit.Resolve(mesh, model, kit).Mesh); // cached
+        Assert.Same(mesh, CarKit.Resolve(mesh, model, null).Mesh);    // stock stays untouched
+        Assert.True(composed.Indices.Length > mesh.Indices.Length && composed.Cells.Length > mesh.Cells.Length);
+        Assert.Equal(model.Sx + 2 * CarKit.Pad, cm.Sx); Assert.Equal(model.Sy + 2 * CarKit.Pad, cm.Sy); Assert.True(cm.Sz >= model.Sz);
+        for (int i = 0; i < mesh.Vertices.Length; i += 13) Assert.Equal(mesh.Vertices[i] + CarKit.Pad, composed.Vertices[i]);
+        Assert.All(composed.Indices, ix => Assert.InRange(ix, 0, composed.Vertices.Length / 13 - 1));
+        using var stock = CarPreview.Render(new MeshStore(Racer.Game.Platform.Paths.DataDir()), spec, 1, 2.6, 160, 120);
+        Assert.Null(stock); // not loaded yet: the preview waits for the mesh instead of drawing a half car
+    }
 }

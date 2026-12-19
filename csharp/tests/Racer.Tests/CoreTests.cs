@@ -85,4 +85,63 @@ public class CoreTests
         Assert.Equal(100000 - car.Price + Street.Resale(car), d.Credits, 6);
         Assert.False(Street.Sell(d, Catalog.ById[Catalog.StarterCar])); // the last car cannot be sold
     }
+
+    [Fact]
+    public void EveryCarHasAFitAndBikesTakeNoParts()
+    {
+        foreach (var car in Catalog.Cars)
+        {
+            var fit = CarFit.For(car.Id);
+            Assert.NotNull(fit);
+            for (int slot = 0; slot < Parts.Slots; slot++)
+                Assert.Equal(car.Category != "bike" && (slot != (int)PartSlot.Skirts || fit!.Has(PartSlot.Skirts)), Parts.Fits(car.Id, slot));
+            Assert.InRange(fit!.HoodZ, 1, fit.H); Assert.InRange(fit.DeckZ, 1, fit.H);
+        }
+    }
+
+    [Fact]
+    public void BuyingAPartChargesOnceAndSwappingBackIsFree()
+    {
+        var d = new SaveData { Credits = 50000 };
+        var car = Catalog.ById[Catalog.StarterCar];
+        int price = Parts.Price(car, (int)PartSlot.Spoiler, 3);
+        Assert.True(price >= 150 && price % 50 == 0);
+        Assert.False(Street.InstallPart(d, car, (int)PartSlot.Spoiler, 3)); // not bought yet
+        Assert.True(Street.BuyPart(d, car, (int)PartSlot.Spoiler, 3));
+        Assert.Equal(50000 - price, d.Credits, 6);
+        Assert.Equal(3, Parts.Installed(d, car.Id)[(int)PartSlot.Spoiler]);
+        Assert.True(Street.InstallPart(d, car, (int)PartSlot.Spoiler, 0));
+        Assert.Null(Parts.Loadout(d, car.Id));
+        Assert.True(Street.BuyPart(d, car, (int)PartSlot.Spoiler, 3)); // owned: free
+        Assert.Equal(50000 - price, d.Credits, 6);
+        Assert.False(Street.BuyPart(new SaveData { Credits = 10 }, car, (int)PartSlot.Hood, 1)); // too poor
+        Assert.False(Street.BuyPart(d, Catalog.Cars.First(c => c.Category == "bike"), 0, 1)); // not owned and not fitted
+    }
+
+    [Fact]
+    public void PartsSurviveASaveRoundTripAndComeBackWithTheSaleOfTheCar()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "racer-parts-" + Guid.NewGuid());
+        try
+        {
+            var other = Catalog.Cars.First(c => c.Id != Catalog.StarterCar && c.Category != "bike");
+            var save = new Save(Path.Combine(dir, "street.v1.json"));
+            save.D.Credits = 100000; save.D.Owned[other.Id] = 1;
+            Assert.True(Street.BuyPart(save.D, other, (int)PartSlot.Hood, 2));
+            Assert.True(Street.SetPartColor(save.D, other, 1));
+            save.Store();
+            var again = new Save(save.Path); again.Load();
+            Assert.Equal(2, Parts.Installed(again.D, other.Id)[(int)PartSlot.Hood]);
+            Assert.Equal(1, Parts.Color(again.D, other.Id));
+            double before = again.D.Credits;
+            Assert.True(Street.Sell(again.D, other));
+            Assert.Equal(before + Street.Resale(other) + Parts.Price(other, (int)PartSlot.Hood, 2) * .6, again.D.Credits, 6);
+            Assert.False(again.D.Parts.ContainsKey(other.Id) || again.D.PartsOwned.ContainsKey(other.Id));
+            // an old save without any part fields still loads as all-stock
+            File.WriteAllText(save.Path, "{\"v\":1,\"credits\":5}");
+            var old = new Save(save.Path); old.Load();
+            Assert.Null(Parts.Loadout(old.D, Catalog.StarterCar));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
 }

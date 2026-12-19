@@ -152,7 +152,7 @@ public sealed partial class GameUi
         string key = D.Car + ":" + D.Paint.GetValueOrDefault(D.Car);
         if (_hero == null || _heroKey != key)
         {
-            var bmp = RenderCar(Catalog.ById[D.Car], D.Paint.GetValueOrDefault(D.Car), 2.62, 600, 450, _hero);
+            var bmp = RenderCar(Catalog.ById[D.Car], D.Paint.GetValueOrDefault(D.Car), 2.62, 600, 450, _hero, Parts.Loadout(D, D.Car));
             if (bmp != null) { _hero = bmp; _heroKey = key; }
         }
         if (_hero != null)

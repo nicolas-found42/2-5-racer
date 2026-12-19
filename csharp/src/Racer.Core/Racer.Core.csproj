@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets/catalog.json" LogicalName="catalog.json" />
+    <EmbeddedResource Include="Assets/fit.json" LogicalName="fit.json" />
     <EmbeddedResource Include="Assets/scenery.bin" LogicalName="scenery.bin" />
   </ItemGroup>
 
