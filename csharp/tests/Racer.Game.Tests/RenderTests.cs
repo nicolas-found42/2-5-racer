@@ -119,4 +119,29 @@ public class RenderTests
         using var stock = CarPreview.Render(new MeshStore(Racer.Game.Platform.Paths.DataDir()), spec, 1, 2.6, 160, 120);
         Assert.Null(stock); // not loaded yet: the preview waits for the mesh instead of drawing a half car
     }
+
+    [Fact]
+    public void BrowsingManyLoadoutsKeepsOnlyAFewComposites()
+    {
+        var spec = Catalog.ById[Catalog.StarterCar];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), spec.Id, spec.Version);
+        var model = CarModel.Get(spec.Id, 0);
+        var first = new Loadout([1, 0, 0, 0, 0], 0);
+        var built = CarKit.Resolve(mesh, model, first).Mesh;
+        Assert.Same(built, CarKit.Resolve(mesh, model, first).Mesh);
+        for (int style = 1; style <= CarKit.Keep + 2; style++) CarKit.Resolve(mesh, model, new Loadout([0, 0, 0, style % 3 + 1, 0], style % 4));
+        Assert.NotSame(built, CarKit.Resolve(mesh, model, first).Mesh); // the oldest was dropped, so memory stays bounded
+    }
+
+    [Fact]
+    public void TheTitleImageIsRedrawnWhenThePartsChange()
+    {
+        var d = new SaveData { Credits = 1e6 };
+        var car = Catalog.ById[Catalog.StarterCar];
+        string stock = Parts.Loadout(d, car.Id)?.Key ?? "stock";
+        Assert.True(Street.BuyPart(d, car, (int)PartSlot.Spoiler, 1));
+        Assert.NotEqual(stock, Parts.Loadout(d, car.Id)!.Key);
+        Street.SetPartColor(d, car, 2);
+        Assert.Contains(":2", Parts.Loadout(d, car.Id)!.Key);
+    }
 }

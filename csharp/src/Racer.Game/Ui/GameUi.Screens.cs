@@ -149,7 +149,7 @@ public sealed partial class GameUi
         Veil(true);
 
         // the car
-        string key = D.Car + ":" + D.Paint.GetValueOrDefault(D.Car);
+        string key = D.Car + ":" + D.Paint.GetValueOrDefault(D.Car) + ":" + (Parts.Loadout(D, D.Car)?.Key ?? "stock");
         if (_hero == null || _heroKey != key)
         {
             var bmp = RenderCar(Catalog.ById[D.Car], D.Paint.GetValueOrDefault(D.Car), 2.62, 600, 450, _hero, Parts.Loadout(D, D.Car));

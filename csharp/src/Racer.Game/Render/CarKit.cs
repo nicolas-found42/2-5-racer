@@ -14,7 +14,14 @@ public static class CarKit
     public const int Pad = 10;
     private const int Dark = 0x1c1d22;
 
-    private static readonly ConditionalWeakTable<CarMeshData, Dictionary<string, (CarMeshData Mesh, CarModel Model)>> Cache = new();
+    /// <summary>Composites kept per car. Each holds a copy of the body mesh, so browsing styles in the garage must not pile them up.</summary>
+    public const int Keep = 4;
+    private sealed class Composites
+    {
+        public readonly Dictionary<string, (CarMeshData Mesh, CarModel Model)> ByKey = [];
+        public readonly Queue<string> Order = new();
+    }
+    private static readonly ConditionalWeakTable<CarMeshData, Composites> Cache = new();
 
     /// <summary>The mesh and model to draw: the car itself when stock, otherwise a composite with its parts.</summary>
     public static (CarMeshData Mesh, CarModel Model) Resolve(CarMeshData mesh, CarModel model, Loadout? loadout)
@@ -26,8 +33,11 @@ public static class CarKit
         var table = Cache.GetOrCreateValue(mesh);
         lock (table)
         {
-            if (table.TryGetValue(key, out var hit)) return hit;
-            return table[key] = Compose(mesh, model, fit, loadout, rgb < 0 ? body : rgb);
+            if (table.ByKey.TryGetValue(key, out var hit)) return hit;
+            var made = Compose(mesh, model, fit, loadout, rgb < 0 ? body : rgb);
+            table.ByKey[key] = made; table.Order.Enqueue(key);
+            while (table.Order.Count > Keep) table.ByKey.Remove(table.Order.Dequeue());
+            return made;
         }
     }
 
