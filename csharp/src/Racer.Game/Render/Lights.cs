@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace Racer.Game.Render;
 
-/// <summary>The soft glow and the headlight cone, drawn once (js/render.js glowSprite and coneSprite).</summary>
+/// <summary>The soft glow and the headlight cone, drawn once.</summary>
 public static class Lights
 {
     private static SKImage? _glow, _cone;

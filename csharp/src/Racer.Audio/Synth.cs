@@ -3,7 +3,7 @@ using Racer.Audio.Dsp;
 namespace Racer.Audio;
 
 /// <summary>
-/// Procedural sound engine, a pure-DSP port of js/audio.js. Control methods may be called from the game thread,
+/// Procedural sound engine. Control methods may be called from the game thread,
 /// <see cref="Render"/> from the audio callback thread. Commands cross threads through a short critical section
 /// over preallocated arrays; Render never allocates.
 /// </summary>

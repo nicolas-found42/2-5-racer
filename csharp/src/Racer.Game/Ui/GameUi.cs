@@ -8,7 +8,7 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Game.Ui;
 
-/// <summary>Menus, HUD and the actions behind them (js/ui.js). Drawn in points onto a transparent layer above the world.</summary>
+/// <summary>Menus, HUD and the actions behind them. Drawn in points onto a transparent layer above the world.</summary>
 public sealed partial class GameUi
 {
     private readonly GameApp _app;
@@ -53,7 +53,7 @@ public sealed partial class GameUi
     private static IReadOnlyList<CarSpec> Cars => Catalog.Cars;
 
     private static string Cash(double n) => "$" + n.ToString("#,##0.###", CultureInfo.InvariantCulture);
-    private int Speed(double n) => (int)JsRound(n * 3.6 / 7.5 * (Set.Mph != 0 ? .621371 : 1));
+    private int Speed(double n) => (int)RoundHalfUp(n * 3.6 / 7.5 * (Set.Mph != 0 ? .621371 : 1));
     private List<CarSpec> Owned() => Cars.Where(c => D.Owned.GetValueOrDefault(c.Id) != 0).ToList();
     private int Wins() => Street.Races.Count(r => Street.Won(D, r));
     private bool AutoAccel => Set.Auto != 0;

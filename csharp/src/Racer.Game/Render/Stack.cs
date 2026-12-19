@@ -4,7 +4,7 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Game.Render;
 
-/// <summary>Atlas of one prop or building turned through N angles, plus its shadow atlas (js/stack.js bakeModel).</summary>
+/// <summary>Atlas of one prop or building turned through N angles, plus its shadow atlas.</summary>
 public sealed class Baked
 {
     public required SKImage Atlas;
@@ -104,7 +104,7 @@ public static class Stack
                 double ox = (i % scols) * scw + sax, oy = i / scols * sch + say;
                 for (int k = 0; k < n; k += step)
                 {
-                    cv.SetMatrix(new SKMatrix((float)c, (float)-s, (float)(ox + JsRound(k * ShDx)), (float)(s * Sq), (float)(c * Sq), (float)(oy + JsRound(k * ShDy)), 0, 0, 1));
+                    cv.SetMatrix(new SKMatrix((float)c, (float)-s, (float)(ox + RoundHalfUp(k * ShDx)), (float)(s * Sq), (float)(c * Sq), (float)(oy + RoundHalfUp(k * ShDy)), 0, 0, 1));
                     cv.DrawImage(silImg, new SKRect(k * sw, 0, k * sw + sw, sh), new SKRect(-sw / 2f, -sh / 2f, sw / 2f, sh / 2f), Pixels.Nearest, paint);
                 }
             }
@@ -116,14 +116,14 @@ public static class Stack
 
     public static int BakeIndex(Baked b, double ang)
     {
-        int i = (int)JsRound(ang / Tau * b.N) % b.N;
+        int i = (int)RoundHalfUp(ang / Tau * b.N) % b.N;
         return i < 0 ? i + b.N : i;
     }
 
     public static void DrawBaked(SKCanvas cv, Baked b, double sx, double sy, double ang, SKPaint paint)
     {
         int i = BakeIndex(b, ang);
-        float x = (float)(JsRound(sx) - b.Ax), y = (float)(JsRound(sy) - b.Ay);
+        float x = (float)(RoundHalfUp(sx) - b.Ax), y = (float)(RoundHalfUp(sy) - b.Ay);
         cv.DrawImage(b.Atlas, new SKRect(i % b.Cols * b.Cw, i / b.Cols * b.Ch, i % b.Cols * b.Cw + b.Cw, i / b.Cols * b.Ch + b.Ch), new SKRect(x, y, x + b.Cw, y + b.Ch), Pixels.Nearest, paint);
     }
 
@@ -131,7 +131,7 @@ public static class Stack
     {
         if (b.ShadowAtlas == null) return;
         int i = BakeIndex(b, ang);
-        float x = (float)(JsRound(sx) - b.ShAx), y = (float)(JsRound(sy) - b.ShAy);
+        float x = (float)(RoundHalfUp(sx) - b.ShAx), y = (float)(RoundHalfUp(sy) - b.ShAy);
         cv.DrawImage(b.ShadowAtlas, new SKRect(i % b.ShCols * b.ShCw, i / b.ShCols * b.ShCh, i % b.ShCols * b.ShCw + b.ShCw, i / b.ShCols * b.ShCh + b.ShCh), new SKRect(x, y, x + b.ShCw, y + b.ShCh), Pixels.Nearest, paint);
     }
 
@@ -148,7 +148,7 @@ public static class Stack
     {
         var sprite = CarProjector.Project(m, mesh, ang, o, Sq);
         int size = sprite.Width;
-        float x = (float)(JsRound(sx) - size / 2), y = (float)(JsRound(sy) - size / 2);
+        float x = (float)(RoundHalfUp(sx) - size / 2), y = (float)(RoundHalfUp(sy) - size / 2);
         if (outline)
         {
             if (_outline == null || _outline.Width != size) { _outline?.Dispose(); _outline = Pixels.Make(size, size); }
@@ -172,7 +172,7 @@ public static class Stack
     {
         var sprite = CarProjector.ProjectShadow(m, mesh, ang);
         double size = sprite.Width * scale;
-        float x = (float)(JsRound(sx + lift * ShDx) - size / 2), y = (float)(JsRound(sy + lift * ShDy) - size / 2);
+        float x = (float)(RoundHalfUp(sx + lift * ShDx) - size / 2), y = (float)(RoundHalfUp(sy + lift * ShDy) - size / 2);
         using var img = SKImage.FromBitmap(sprite);
         cv.DrawImage(img, SKRect.Create(x, y, (float)size, (float)size), Pixels.Nearest, paint);
     }

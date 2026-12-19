@@ -140,7 +140,7 @@ def read_fr3d_car(path):
 
 
 def fr3d_to_triangles(car_data):
-    """Convert parsed fr3d data to triangle list compatible with glb_to_voxel pipeline.
+    """Convert parsed fr3d data to a triangle list for reference rendering.
 
     Wheel and caliper nodes (1-8) have vertices centered at their pivot.
     The pivot offset must be added to get world-space positions.

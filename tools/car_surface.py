@@ -169,7 +169,7 @@ def pack_mesh(mesh, shadow):
 
 
 
-def bake(path, out):
+def bake(path, target):
     mesh = load_mesh(path)
     pos = mesh[0]
     pos -= pos.min(axis=(0, 1))
@@ -214,7 +214,7 @@ def bake(path, out):
     order = (y + dims[1] * (x + dims[0] * z)).argsort()
     shadow = np.stack([x, y, z]).astype(np.uint8)[:, order].tobytes()
     binary = pack_mesh(mesh, shadow)
-    (out / f'{path.stem}.bin').write_bytes(binary)
+    target.write_bytes(binary)
     return dict(factory=factory, sx=int(dims[0]), sy=int(dims[1]), sz=int(dims[2]),
                 version=hashlib.sha256(binary).hexdigest()[:16])
 
@@ -348,14 +348,14 @@ def _export_worker(args):
 
 
 def _bake_worker(args):
-    slug, path_str, out_str = args
-    result = bake(Path(path_str), Path(out_str))
+    slug, path, target = args
+    result = bake(path, target)
     return slug, result
 
 
 def catalog_entries():
     """Return ordered list of (full_id, spec) for all playable vehicles."""
-    from import_unified import CURATED_PICKS, DISPLAY_NAMES, GAME_STATS, GAME_PRICES, FRANKENRACE_ROOT
+    from car_sources import CURATED_PICKS, DISPLAY_NAMES, GAME_STATS, GAME_PRICES, FRANKENRACE_ROOT
 
     cat = json.loads((FRANKENRACE_ROOT / 'assets/cars/catalog.json').read_text())['cars']
     cat_by_id = {c['id']: c for c in cat}
@@ -389,7 +389,7 @@ def catalog_entries():
 
 def source_meshes(directory, entries, workers):
     """Re-export stock GLBs wherever the sibling catalog substitutes a donor."""
-    from import_unified import FRANKENRACE_ROOT, find_fr3d_path
+    from car_sources import FRANKENRACE_ROOT, find_fr3d_path
 
     sys.path.insert(0, str(FRANKENRACE_ROOT / 'tools/carmodels'))
     import export_cars_3d as exporter
@@ -423,8 +423,8 @@ def source_meshes(directory, entries, workers):
 
 
 def main():
-    from import_unified import RACER_ROOT
-    from sanitize_car_names import sanitize_catalog, write_catalog, write_mesh_data
+    from car_sources import RACER_ROOT
+    from sanitize_car_names import CATALOG_PATH, read_catalog, sanitize_catalog, write_catalog
     workers = max(1, min(12, os.cpu_count() or 4))
     out = RACER_ROOT / 'data/cars'
     out.mkdir(exist_ok=True)
@@ -433,21 +433,28 @@ def main():
     print(f'Ingesting {len(entries)} vehicles with {workers} workers...', flush=True)
 
     baked = {}
-    with TemporaryDirectory() as directory:
-        mesh_list = source_meshes(Path(directory), entries, workers)
-        tasks = [(slug, str(path), str(out)) for slug, path in mesh_list]
-        done = 0
+    with TemporaryDirectory(dir=out.parent) as directory:
+        staging = Path(directory)
+        meshes = staging / 'meshes'
+        meshes.mkdir()
+        mesh_list = source_meshes(staging, entries, workers)
+        tasks = [(slug, path, meshes / f'{slug}.bin') for slug, path in mesh_list]
         with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
-            for slug, meta in pool.map(_bake_worker, tasks, chunksize=4):
+            for done, (slug, meta) in enumerate(pool.map(_bake_worker, tasks, chunksize=4), 1):
                 baked[slug] = meta
-                done += 1
                 if done % 100 == 0 or done == len(tasks):
                     print(f'  baked {done}/{len(tasks)} ({slug})', flush=True)
 
-    write_mesh_data(DENSITY, {spec['id']: baked[spec['id']] for _, spec in entries})
-
-    write_catalog(sanitize_catalog([spec for _, spec in entries]))
-    print(f'Wrote js/cars_data.js and sanitized js/cars_catalog.js ({len(entries)} cars)', flush=True)
+        catalog = read_catalog()
+        catalog['density'] = DENSITY
+        specs = sanitize_catalog([spec for _, spec in entries])
+        catalog['cars'] = [{**spec, **baked[spec['id']]} for spec in specs]
+        # Each file replacement stays on the repository filesystem.
+        for slug, _ in mesh_list:
+            filename = f'{slug}.bin'
+            (meshes / filename).replace(out / filename)
+        write_catalog(catalog)
+    print(f'Wrote {CATALOG_PATH.relative_to(RACER_ROOT)} ({len(specs)} cars)', flush=True)
 
 
 if __name__ == '__main__':

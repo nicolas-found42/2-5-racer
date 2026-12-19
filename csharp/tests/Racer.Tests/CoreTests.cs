@@ -5,9 +5,8 @@ namespace Racer.Tests;
 
 public class CoreTests
 {
-    // Values printed by the browser's own js/util.js: node -e "import('./js/util.js').then(m => { const r = m.mulberry32(12345); ... })"
     [Fact]
-    public void MulberryMatchesTheBrowserValueForValue()
+    public void MulberryMatchesReferenceSequence()
     {
         var r = new Mathx.Mulberry32(12345);
         double[] expect = [0.9797282677609473, 0.3067522644996643, 0.484205421525985, 0.817934412509203, 0.5094283693470061];
@@ -18,16 +17,16 @@ public class CoreTests
     }
 
     [Fact]
-    public void HashMatchesTheBrowser()
+    public void HashMatchesReferenceValues()
     {
         Assert.Equal(330535044u, Mathx.Hash2(3, -7, 11));
         Assert.Equal(0.3797727196943015, Mathx.Hashf(1.5, 2.5, 3), 15);
     }
 
     [Fact]
-    public void JsRoundRoundsHalvesUp()
+    public void RoundHalfUpRoundsHalvesTowardPositiveInfinity()
     {
-        Assert.Equal(3, Mathx.JsRound(2.5)); Assert.Equal(-2, Mathx.JsRound(-2.5)); Assert.Equal(-3, Mathx.JsRound(-2.6));
+        Assert.Equal(3, Mathx.RoundHalfUp(2.5)); Assert.Equal(-2, Mathx.RoundHalfUp(-2.5)); Assert.Equal(-3, Mathx.RoundHalfUp(-2.6));
     }
 
     [Fact]
@@ -39,7 +38,7 @@ public class CoreTests
     }
 
     [Fact]
-    public void SaveRoundTripsAndKeepsTheBrowserShape()
+    public void SaveRoundTripsWithExpectedFields()
     {
         string dir = Path.Combine(Path.GetTempPath(), "racer-save-" + Guid.NewGuid());
         try

@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace Racer.Game.Render;
 
-/// <summary>Camera: position, heading and the affine matrix from world to screen (js/state.js cam).</summary>
+/// <summary>Camera: position, heading and the affine matrix from world to screen.</summary>
 public sealed class Cam
 {
     public double X, Y, Ang = -Math.PI / 2, Lx, Ly, Shake, Sx, Sy;
@@ -29,7 +29,7 @@ public sealed class Debris
     public double X, Y, Z, Vx, Vy, Vz, Rot, W, Life;
 }
 
-/// <summary>The size of the picture and the layers drawn into it (js/state.js V).</summary>
+/// <summary>The size of the picture and the layers drawn into it.</summary>
 public sealed class View
 {
     public int W = 320, H = 480, K = 2, Ay, PixelW, PixelH;

@@ -3,11 +3,9 @@
 
 Renders the source 3D models at high resolution with supersampling
 anti-aliasing, bilinear texture filtering, and Lambert+ambient shading.
-Uses the SAME material color interpretation as the voxel pipeline
-(fr3d_to_triangles) so comparisons isolate voxelization artifacts
-from material color choices.
+Uses the FR3D material colors to show a source model before mesh baking.
 
-Views match the voxel inspection renderer exactly:
+Views:
   side, top, front, rear (orthographic)
   iso_0, iso_45, iso_90, iso_135 (3/4 game-style angles)
 
@@ -37,7 +35,7 @@ BASE_H = 300
 # Azimuth: 0 = camera at +X (front of car), 90 = camera at +Y (left side)
 # Elevation: 0 = horizontal, 90 = directly overhead
 # sprite_angle: if not None, use the voxel game sprite projection at this angle
-#   instead of a standard camera — matches render_inspection.py game views exactly
+#   instead of a standard camera
 VIEWS = [
     ('side',    270,  0, True,  None),  # ortho, camera at -Y looking +Y, +X on right
     ('top',       0, 90, True,  None),  # ortho, camera at +Z looking down (Y-flipped after)
@@ -49,7 +47,7 @@ VIEWS = [
     ('iso_135',   0,  0, False, 135),   # sprite projection, angle=135
 ]
 
-SQ = 0.72  # must match render_inspection.py
+SQ = 0.72  # vertical squash for the sprite projection
 
 CURATED_PICKS = {
     'ford-racing-2': ['49_coupe', 'cobra', 'ford_gt', 'focus_wrc', 'f150'],
@@ -134,7 +132,6 @@ def render_view(triangles, azimuth_deg, elev_deg, ortho, width, height, bounds=N
 
     If sprite_angle is set, uses the voxel game sprite projection
     (rotate around Z, squash Y by SQ, stack Z) instead of a standard camera.
-    This matches render_inspection.py game views exactly.
 
     Returns (img, W, H) at the requested resolution.
     """
@@ -156,7 +153,7 @@ def render_view(triangles, azimuth_deg, elev_deg, ortho, width, height, bounds=N
     size = max(max_x - min_x, max_y - min_y, max_z - min_z)
 
     if sprite_angle is not None:
-        # Sprite projection — same math as render_inspection.py render_game_angle
+        # Sprite projection
         ang = math.radians(sprite_angle)
         c = math.cos(ang)
         s = math.sin(ang)

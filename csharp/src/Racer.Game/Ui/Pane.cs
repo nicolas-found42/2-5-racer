@@ -79,7 +79,7 @@ public sealed class Pane
         if (radius > 0) C.DrawRoundRect(r, radius, radius, _fill); else C.DrawRect(r, _fill);
     }
 
-    /// <summary>A CSS border drawn inside the box.</summary>
+    /// <summary>A border drawn inside the box.</summary>
     public void Border(SKRect r, SKColor col, float width, float radius = 4)
     {
         _stroke.Color = Tint(col); _stroke.StrokeWidth = width;
@@ -103,7 +103,7 @@ public sealed class Pane
     // ----- widgets -----
     private bool IsFocused(string key) => FocusVisible && FocusKey == key;
 
-    /// <summary>The outline browsers draw around a keyboard-focused control.</summary>
+    /// <summary>Draws the keyboard focus outline.</summary>
     public void FocusRing(SKRect r)
     {
         _stroke.Color = Col.Sun; _stroke.StrokeWidth = 3;

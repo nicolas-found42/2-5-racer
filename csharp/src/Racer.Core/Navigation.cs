@@ -2,10 +2,10 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Core;
 
-/// <summary>Route along the current road to a cross street (js/navigation.js). Shops sit halfway along horizontal blocks.</summary>
+/// <summary>Route along the current road to a cross street. Shops sit halfway along horizontal blocks.</summary>
 public static class Navigation
 {
-    private static double Grid(double v) => Clamp(JsRound(v / Street.Block) * Street.Block, 0, Street.Size);
+    private static double Grid(double v) => Clamp(RoundHalfUp(v / Street.Block) * Street.Block, 0, Street.Size);
 
     public static List<Pt> Route(Car car, Place target)
     {

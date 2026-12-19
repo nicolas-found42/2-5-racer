@@ -78,8 +78,8 @@ public sealed partial class GameUi
             string cue = next == null ? "Finish" : turn > 0 ? "Right" : turn < 0 ? "Left" : "Straight";
             label = $"{run.Gate + 1}/{ev.Gates.Length} · {cue}";
         }
-        string notes = $"{label} · {JsRound(Street.Distance(car, target) / 7.5)} m";
-        var noteCol = string.IsNullOrEmpty(target.Color) ? Col.Sun : Pixels.Css(target.Color);
+        string notes = $"{label} · {RoundHalfUp(Street.Distance(car, target) / 7.5)} m";
+        var noteCol = string.IsNullOrEmpty(target.Color) ? Col.Sun : Pixels.Color(target.Color);
         float nw = Text.Measure(notes, Face.Body700, 16) + 32, nlh = Text.LineHeight(Face.Body700, 16);
         var nr = new SKRect((W - nw) / 2, 14, (W + nw) / 2, 14 + nlh + 20);
         p.Box(nr, HudCard, 4);

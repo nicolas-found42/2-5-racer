@@ -1,6 +1,6 @@
 namespace Racer.Core;
 
-/// <summary>Maths, seeded noise and colour helpers shared by the sim and the renderer (js/util.js).</summary>
+/// <summary>Maths, seeded noise and colour helpers shared by the sim and the renderer.</summary>
 public static class Mathx
 {
     public const double Tau = Math.PI * 2;
@@ -18,13 +18,13 @@ public static class Mathx
         return d;
     }
 
-    /// <summary>JavaScript's `x | 0`: wrap a double to a signed 32 bit integer.</summary>
+    /// <summary>Truncate to a whole number and wrap to a signed 32-bit integer.</summary>
     public static int ToInt32(double x) => double.IsFinite(x) ? unchecked((int)(long)Math.Truncate(x)) : 0;
 
-    /// <summary>JavaScript's Math.round: halves go toward positive infinity.</summary>
-    public static double JsRound(double x) => Math.Floor(x + 0.5);
+    /// <summary>Round to the nearest integer, with halves going toward positive infinity.</summary>
+    public static double RoundHalfUp(double x) => Math.Floor(x + 0.5);
 
-    /// <summary>Seeded random numbers in [0, 1), identical to the browser's mulberry32.</summary>
+    /// <summary>Mulberry32 seeded random numbers in [0, 1).</summary>
     public sealed class Mulberry32(uint seed)
     {
         private uint _a = seed;

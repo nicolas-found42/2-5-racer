@@ -7,7 +7,7 @@ namespace Racer.Core;
 /// <summary>One paint option. Index 0 is the factory colour; indices are saved, so keep the order.</summary>
 public sealed record Paint(string Name, int Body, int Acc);
 
-/// <summary>A car's handling profile, price and the size of its voxel mesh (js/cars_catalog.js, js/cars_data.js).</summary>
+/// <summary>A car's handling profile, price and the size of its voxel mesh.</summary>
 public sealed class CarSpec
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -39,7 +39,7 @@ public sealed class CarSpec
     public double TopSpeed => 360 * Top;
 }
 
-/// <summary>Every car in the game, loaded from the embedded catalog exported from the browser data.</summary>
+/// <summary>Every car in the game, loaded from the embedded catalog.</summary>
 public static class Catalog
 {
     private sealed class File

@@ -1,6 +1,6 @@
-# 2-5 Racer, native macOS port
+# 2-5 Racer development
 
-A C# desktop recreation of the browser game, packaged as an Apple Silicon `.app`. The browser game in the repository root stays the reference; this port reproduces its simulation, world, rendering, menus and sound.
+The game is written in C# and packaged as an Apple Silicon macOS app.
 
 ## Run
 
@@ -26,29 +26,20 @@ Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; defa
 
 | Project | Role |
 | --- | --- |
-| `src/Racer.Core` | simulation, street career, navigation, world builder, catalog and save data. No graphics or audio dependency. Ports `js/sim.js`, `street.js`, `career.js`, `world.js`, `navigation.js`, `car_catalog.js` |
-| `src/Racer.Audio` | procedural synth that fills float buffers. Ports `js/audio.js`; see its [README](src/Racer.Audio/README.md) for sound differences |
+| `src/Racer.Core` | simulation, street career, navigation, world builder, catalog and save data. No graphics or audio dependency. |
+| `src/Racer.Audio` | procedural synth that fills float buffers. See the [audio guide](src/Racer.Audio/README.md) |
 | `src/Racer.Game` | SDL3 window, input, SkiaSharp renderer (`Render/`), the menus and HUD drawn in immediate mode (`Ui/`), and the platform layer (`Platform/`) |
 | `tests/` | xUnit projects for each of the above |
 
 Rendering has two layers. The world is drawn by `Renderer` into a low-resolution canvas at the render density and scaled with nearest-neighbour sampling. Menus and HUD are drawn in points into a transparent native-resolution bitmap, and the darkening veil is a 1x256 strip that SDL stretches. Static screens redraw only after input or a state change.
 
-## Parity with the browser game
+## Game data
 
-- `tools/export_csharp_data.mjs` runs the JavaScript in Node and writes the car catalog (1,262 cars), the scenery models and 1,402 placed objects, plus golden simulation and world traces into `csharp/`. Run `node tools/export_csharp_data.mjs` again after changing game data.
-- The tests compare the C# simulation with those traces (free roam and the three races, within 1e-6), the world placement exactly, and the seeded random generator and hash functions value for value.
-- The menu and HUD screens were compared against headless Chrome captures of the web game.
+- `src/Racer.Core/Assets/catalog.json` holds vehicle stats, dimensions, and mesh versions. `data/cars/` holds the matching CAR3 meshes.
+- `src/Racer.Core/Assets/scenery.bin` contains the voxel models used by the city builder.
+- `tests/Racer.Tests/Golden/` holds fixed reference traces for city placement, free roam, and the three races.
 
-## Deliberate differences
-
-- Desktop only: no touch controls. The vibration setting drives controller rumble.
-- Copy that said "browser" says "this Mac".
-- The world adapts its render density to the frame rate.
-- Car sprites use the CPU projection path. The browser's WebGL path has no pixel-exact equivalent.
-- World signs use Menlo Bold where the browser used its fallback font.
-- Dealer search accepts typing and backspace but has no caret movement.
-- Sound is a per-sample DSP port of the WebAudio graph and is not sample-identical.
-- Saves are a JSON file in Application Support rather than local storage, with the same shape as the `2-5-racer.street.v1` document.
+Run `python3 tools/car_surface.py` to rebuild the meshes and catalog from the sibling `frankenrace` and `carmodels` checkouts with the source assets available. The importer uses NumPy, Numba, and Pillow. Run `python3 tools/sanitize_car_names.py --check` to validate the catalog's display names and categories.
 
 ## Test
 
@@ -56,7 +47,9 @@ Rendering has two layers. The world is drawn by `Renderer` into a low-resolution
 SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy dotnet test csharp/Racer.sln
 ```
 
-No window opens and no sound plays. The same command runs in CI (`.github/workflows/csharp.yml`).
+The tests run without a window or sound. The same suite runs in CI.
+
+Run `python3 -m unittest discover -s tests` for the catalog tools and `python3 tests/line_limit_check.py` for the 1,000-line limit on tracked text files.
 
 ## Package
 

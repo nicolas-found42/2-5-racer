@@ -50,7 +50,7 @@ public sealed class Run
     public Reward? Reward;
 }
 
-/// <summary>Street layout, races, shops, rivals and the money rules (js/street.js).</summary>
+/// <summary>Street layout, races, shops, rivals and the money rules.</summary>
 public static class Street
 {
     public const int Block = 384, Size = 6 * Block;
@@ -224,7 +224,7 @@ public static class Street
         if (run.State != RunState.Done || run.Reward != null) return;
         var ev = run.Event!;
         int place = 1 + run.Rivals.Count(r => r.Finished);
-        double pay = JsRound(ev.Prize * new[] { 0, 1, .6, .35 }[place]);
+        double pay = RoundHalfUp(ev.Prize * new[] { 0, 1, .6, .35 }[place]);
         data.Street.TryGetValue(ev.Id, out var previous);
         data.Credits += pay;
         data.Street[ev.Id] = new StreetRecord { Place = Math.Min(previous?.Place ?? 3, place), Time = Math.Min(previous?.Time ?? double.PositiveInfinity, run.T) };

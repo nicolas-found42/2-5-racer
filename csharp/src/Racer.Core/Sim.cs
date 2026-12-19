@@ -19,7 +19,7 @@ public interface IEffects
     void Finish();
 }
 
-/// <summary>A drivable car. Field names follow js/sim.js makeCar.</summary>
+/// <summary>A drivable car and its simulation state.</summary>
 public sealed class Car
 {
     public CarSpec Spec = null!;

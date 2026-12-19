@@ -2,7 +2,7 @@ name: csharp
 
 on:
   pull_request:
-    paths: ['csharp/**', 'tools/**', 'js/**', 'data/**', '.github/workflows/csharp.yml']
+    paths: ['csharp/**', 'tools/**', 'tests/**', 'data/**', '.github/workflows/csharp.yml']
   push:
     branches: [main]
     tags: ['v*']

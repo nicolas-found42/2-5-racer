@@ -2,7 +2,7 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Core;
 
-/// <summary>Lays out the city blocks, parks, docks and street furniture of Port Sol (js/world.js, js/scenery_placement.js).</summary>
+/// <summary>Lays out the city blocks, parks, docks and street furniture of Port Sol.</summary>
 public static class WorldBuilder
 {
     public const int ChunkSize = 128;

@@ -28,7 +28,7 @@ public sealed partial class Renderer
 
     private void SetBase()
     {
-        Ctx.SetMatrix(new SKMatrix(V.K, 0, (float)JsRound((Cam.Fx - 1) * V.K), 0, V.K, (float)JsRound((Cam.Fy - 1) * V.K), 0, 0, 1));
+        Ctx.SetMatrix(new SKMatrix(V.K, 0, (float)RoundHalfUp((Cam.Fx - 1) * V.K), 0, V.K, (float)RoundHalfUp((Cam.Fy - 1) * V.K), 0, 0, 1));
     }
 
     /// <summary>Draw the whole picture into <see cref="Frame"/>. Navigation overlays are drawn by the caller-supplied hooks.</summary>
@@ -39,7 +39,7 @@ public sealed partial class Renderer
         V.Frame++;
         CamMatrix();
         SetBase();
-        using (var fill = new SKPaint { Color = Pixels.Css(0x263954), IsAntialias = false }) ctx.DrawRect(0, 0, W, H, fill);
+        using (var fill = new SKPaint { Color = Pixels.Color(0x263954), IsAntialias = false }) ctx.DrawRect(0, 0, W, H, fill);
         // --- ground ---
         double cyS = (H / 2.0 - V.Ay) / Stack.Sq;
         double wcx = cam.X + cam.Sn * cyS, wcy = cam.Y + cam.Cs * cyS;
@@ -92,7 +92,7 @@ public sealed partial class Renderer
             _items.Add(new Item { Kind = Kind.Rival, Index = j, X = x, Y = y, Key = (float)(y + 3) });
         }
         for (int i = 0; i < Debris.Count; i++) { var d = Debris[i]; double y = ScrY(d.X, d.Y); _items.Add(new Item { Kind = Kind.Debris, Index = i, X = ScrX(d.X, d.Y), Y = y, Key = (float)y }); }
-        // A stable sort keeps the draw order of things at the same depth, as in the browser.
+        // A stable sort keeps the draw order of things at the same depth.
         var order = Enumerable.Range(0, _items.Count).OrderBy(i => _items[i].Key).ToArray();
         // --- shadows ---
         double dark = Dark;

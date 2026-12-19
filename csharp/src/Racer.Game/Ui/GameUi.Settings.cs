@@ -140,7 +140,7 @@ public sealed partial class GameUi
             var r = new SKRect(cx, cy, cx + colW, cy + btnH);
             float save = p.Alpha; if (!open) p.Alpha *= .65f;
             p.Box(r, Col.Ink3);
-            p.Box(new SKRect(r.Left, r.Top, r.Left + 4, r.Bottom), Pixels.Css(pl.Color));
+            p.Box(new SKRect(r.Left, r.Top, r.Left + 4, r.Bottom), Pixels.Color(pl.Color));
             p.LabelMid((pl.IsRace ? pl.Id + " · " : "") + pl.Name, r.Left + 16, r.Top, btnH, Face.Body700, 16, Col.Paper);
             p.LabelMid(info, r.Right - 12, r.Top, btnH, Face.Body400, 14, new SKColor(0xc6, 0xcc, 0xd8), 0, Align.Right);
             p.Alpha = save;

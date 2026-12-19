@@ -2,7 +2,7 @@ using Racer.Core;
 
 namespace Racer.Game.Render;
 
-/// <summary>A car body in one paint (js/cars.js carModel).</summary>
+/// <summary>A car body in one paint.</summary>
 public sealed class CarModel
 {
     public required CarSpec Spec;

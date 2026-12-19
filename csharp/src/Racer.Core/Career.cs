@@ -21,7 +21,7 @@ public sealed class Settings
     [JsonPropertyName("mph")] public int Mph { get; set; }
 }
 
-/// <summary>Everything that persists between sessions. Same shape as the browser save (js/career.js).</summary>
+/// <summary>Everything that persists between sessions.</summary>
 public sealed class SaveData
 {
     [JsonPropertyName("v")] public int V { get; set; } = 1;

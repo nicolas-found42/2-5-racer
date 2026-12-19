@@ -4,7 +4,7 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Game.Render;
 
-/// <summary>A tile of painted ground: roads, kerbs, parks, water, and the skid marks stamped on top (js/world.js).</summary>
+/// <summary>A tile of painted ground: roads, kerbs, parks, water, and the skid marks stamped on top.</summary>
 public sealed class Chunk
 {
     public required SKBitmap Bitmap;
@@ -38,7 +38,7 @@ public sealed class GroundCache
         int cx = (int)Math.Floor(x / Cs), cy = (int)Math.Floor(y / Cs);
         if (!_chunks.TryGetValue(Key(cx, cy), out var ch)) return;
         using var p = new SKPaint { Color = color, IsAntialias = false };
-        float px = (float)(JsRound(x - ch.X0 - size / 2.0)), py = (float)(JsRound(y - ch.Y0 - size / 2.0));
+        float px = (float)(RoundHalfUp(x - ch.X0 - size / 2.0)), py = (float)(RoundHalfUp(y - ch.Y0 - size / 2.0));
         ch.Canvas.DrawRect(px, py, size, size, p);
         ch.Touch();
     }
@@ -59,7 +59,7 @@ public sealed class GroundCache
         cv.Translate(-x0, -y0);
         void Rect(string color, double x, double y, double w, double h)
         {
-            paint.Color = Pixels.Css(color);
+            paint.Color = Pixels.Color(color);
             cv.DrawRect((float)x, (float)y, (float)w, (float)h, paint);
         }
         Rect("#236687", x0, y0, size, size);

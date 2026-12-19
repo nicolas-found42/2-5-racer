@@ -5,7 +5,7 @@ using Racer.Core;
 namespace Racer.Game.Render;
 
 /// <summary>
-/// A decoded CAR3 mesh (js/car_mesh.js decodeMesh). Vertices are 13 floats each: x y z, u v, r g b, gloss, flags,
+/// A decoded CAR3 mesh. Vertices are 13 floats each: x y z, u v, r g b, gloss, flags,
 /// normal x y z. All paints of a car share one mesh.
 /// </summary>
 public sealed class CarMeshData
@@ -74,7 +74,7 @@ public sealed class CarMeshData
     }
 }
 
-/// <summary>Loads car meshes on background threads and keeps the most recent ones (the browser caches them in the page).</summary>
+/// <summary>Loads car meshes on background threads and keeps the most recent ones cached.</summary>
 public sealed class MeshStore(string dataDir)
 {
     private readonly object _lock = new();
