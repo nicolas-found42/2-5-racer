@@ -19,11 +19,15 @@ class TestCarFit(unittest.TestCase):
         import json
         fit = json.loads(car_fit.FIT.read_text(encoding='utf-8'))
         cars = {c['id']: c for c in json.loads(car_fit.CATALOG.read_text(encoding='utf-8'))['cars']}
+        all_five = {'front', 'skirts', 'rear', 'hood', 'spoiler'}
         for cid, f in fit.items():
-            if cars[cid]['category'] == 'bike':
-                self.assertEqual(f['slots'], [], cid)
+            if f['slots']:
+                self.assertEqual(set(f['slots']), all_five, cid)
             else:
-                self.assertTrue({'front', 'rear', 'hood', 'spoiler'} <= set(f['slots']), cid)
+                self.assertEqual(f['body'], 'bike', cid)
+                if cars[cid]['category'] != 'bike':
+                    self.assertFalse(f['wheels'], cid)
+                    self.assertLessEqual(f['x1'] - f['x0'] + 1, 105, cid)
 
     def test_fit_is_reproducible_from_the_meshes(self):
         import json

@@ -93,9 +93,12 @@ public class CoreTests
         {
             var fit = CarFit.For(car.Id);
             Assert.NotNull(fit);
+            bool dressable = fit!.Slots.Count > 0;
+            if (dressable) Assert.Equal([.. Enum.GetNames<PartSlot>().Select(n => n.ToLowerInvariant())], fit.Slots);
+            if (car.Category == "bike") Assert.False(dressable);
             for (int slot = 0; slot < Parts.Slots; slot++)
-                Assert.Equal(car.Category != "bike" && (slot != (int)PartSlot.Skirts || fit!.Has(PartSlot.Skirts)), Parts.Fits(car.Id, slot));
-            Assert.InRange(fit!.HoodZ, 1, fit.H); Assert.InRange(fit.DeckZ, 1, fit.H);
+                Assert.Equal(dressable, Parts.Fits(car.Id, slot));
+            Assert.InRange(fit.HoodZ, 1, fit.H); Assert.InRange(fit.DeckZ, 1, fit.H);
         }
     }
 
