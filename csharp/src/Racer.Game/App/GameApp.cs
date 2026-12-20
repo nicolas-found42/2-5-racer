@@ -29,7 +29,7 @@ public sealed partial class GameApp : IEffects
     public GameApp(Save save, MeshStore meshes, Synth audio)
     {
         Save = save; Meshes = meshes; Audio = audio;
-        R = new Renderer(meshes) { PlayerParts = id => Parts.Loadout(Save.D, id) };
+        R = new Renderer(meshes);
         Ui = new GameUi(this);
     }
 
@@ -47,6 +47,15 @@ public sealed partial class GameApp : IEffects
     /// <summary>Start a race, or free roam at a location. The picture appears once the cars' meshes have loaded.</summary>
     public void Drive(Place? ev, Place? location, bool title = false, Action<Run>? then = null)
     {
+        if (!title && Save.D.Shop.Cars.GetValueOrDefault(Save.D.Car)?.Blocker() is string missing)
+        {
+            Ui.Enter(Street.Shops[0]);
+            Ui.Toast("Workbench · missing " + missing);
+            return;
+        }
+        // The build cannot change on the road. Resolve it once, outside the physics and render loops.
+        var look = Mods.Look(Save.D, Save.D.Car);
+        R.PlayerLook = _ => look;
         _then = then;
         State = GameState.Loading;
         Ui.Loading(true);

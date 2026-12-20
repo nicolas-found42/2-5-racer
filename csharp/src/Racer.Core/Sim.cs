@@ -23,6 +23,7 @@ public interface IEffects
 public sealed class Car
 {
     public CarSpec Spec = null!;
+    public Dynamics Setup = Dynamics.Standard;
     public int PaintIndex;
     public double X, Y, A, Vx, Vy, W, Z, Vz;
     public double Steer, Thr, Brk;
@@ -56,6 +57,9 @@ public static class Sim
     private const double CollisionCrashImpulse = 25;
     private const double CollisionHitCooldown = 0.25;
 
+    public static double DriveForce(CarSpec spec, Dynamics setup, double speed) =>
+        spec.Power * setup.Power * 186 * (1 - .7 * speed / (spec.TopSpeed * setup.Limit));
+
     /// <summary>Steering moves the nose. Tyre grip brings the velocity around behind it.</summary>
     public static void StepCar(Run run, Car car, Input input, double dt, IEffects? fx)
     {
@@ -64,7 +68,7 @@ public static class Sim
         var spec = car.Spec;
         double forward = car.Vx * Math.Cos(car.A) + car.Vy * Math.Sin(car.A);
         double lateral = car.Vy * Math.Cos(car.A) - car.Vx * Math.Sin(car.A);
-        double limit = spec.TopSpeed;
+        double limit = spec.TopSpeed * car.Setup.Limit;
         double speed = Math.Abs(forward);
         car.Thr = thr;
         car.Brk = brk;
@@ -74,12 +78,12 @@ public static class Sim
         car.W += (car.Steer * yaw * (hb ? 1.52 : 1) * Sign(forward) - car.W) * dt * 17;
         car.A += car.W * dt;
 
-        double throttle = thr * spec.Power * 186 * (1 - .7 * speed / limit);
+        double throttle = thr * DriveForce(spec, car.Setup, speed);
         double brake = brk * (forward > 0 ? 330 : 92);
         double v = forward + (throttle - brake) * dt;
         double drag = (hb ? 180 : thr == 0 && brk == 0 ? 33 : 0) + Math.Abs(car.W) * speed * .055;
         v = Clamp(v - Sign(v) * Math.Min(Math.Abs(v), dt * drag), -76, limit);
-        double side = (lateral - forward * car.W * dt) * Math.Exp(-dt * (hb ? 3 : 24 * spec.Grip));
+        double side = (lateral - forward * car.W * dt) * Math.Exp(-dt * (hb ? 3 : 24 * spec.Grip * car.Setup.Grip));
         double c = Math.Cos(car.A), s = Math.Sin(car.A);
         car.Vx = c * v - s * side;
         car.Vy = s * v + c * side;
@@ -89,8 +93,8 @@ public static class Sim
         car.Vl = side;
         car.Slip = Math.Abs(side);
         car.Speed = Hypot(v, side);
-        car.Roll += (-.047 * car.W - car.Roll) * dt * 10;
-        car.Pitch += (.06 * (brk - thr) - car.Pitch) * dt * 10;
+        car.Roll += (-.047 * car.W / car.Setup.Spring - car.Roll) * dt * 10 / car.Setup.Rebound;
+        car.Pitch += (.06 * (brk - thr) / car.Setup.Spring - car.Pitch) * dt * 10 / car.Setup.Rebound;
         double ratio = Math.Abs(v) / limit * 4.99;
         int gear = (int)Math.Floor(ratio) + 1;
         car.ShiftT = gear != car.Gear ? .11 : Math.Max(0, car.ShiftT - dt);

@@ -29,12 +29,16 @@ public sealed class SaveData
     [JsonPropertyName("owned")] public Dictionary<string, int> Owned { get; set; } = new() { [Catalog.StarterCar] = 1 };
     [JsonPropertyName("car")] public string Car { get; set; } = Catalog.StarterCar;
     [JsonPropertyName("paint")] public Dictionary<string, int> Paint { get; set; } = [];
-    /// <summary>Installed cosmetic style per slot (0 is stock), by car.</summary>
-    [JsonPropertyName("parts")] public Dictionary<string, int[]> Parts { get; set; } = [];
-    /// <summary>Bought styles per slot as bit masks, by car.</summary>
-    [JsonPropertyName("partsOwned")] public Dictionary<string, int[]> PartsOwned { get; set; } = [];
-    /// <summary>Colour index of the installed parts, by car.</summary>
-    [JsonPropertyName("partColor")] public Dictionary<string, int> PartColor { get; set; } = [];
+    /// <summary>Installed customization option per category id (absent is stock), by car. See Mods.</summary>
+    [JsonPropertyName("mods")] public Dictionary<string, Dictionary<string, int>> Mods { get; set; } = [];
+    /// <summary>Bought options per category id as bit masks, by car.</summary>
+    [JsonPropertyName("modsOwned")] public Dictionary<string, Dictionary<string, long>> ModsOwned { get; set; } = [];
+    /// <summary>v1 five-slot fields, read from older saves and folded into Mods on load; never written.</summary>
+    [JsonPropertyName("parts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int[]>? Parts { get; set; }
+    [JsonPropertyName("partsOwned"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int[]>? PartsOwned { get; set; }
+    [JsonPropertyName("partColor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int>? PartColor { get; set; }
+    [JsonPropertyName("workshop")] public Workshop Shop { get; set; } = new();
+    [JsonPropertyName("workshopDigest")] public string? Digest { get; set; }
     [JsonPropertyName("street")] public Dictionary<string, StreetRecord> Street { get; set; } = [];
     [JsonPropertyName("stamp")] public double Stamp { get; set; }
     [JsonPropertyName("intro")] public bool Intro { get; set; }
@@ -60,15 +64,20 @@ public sealed class Save(string path)
         return System.IO.Path.Combine(dir, "street.v1.json");
     }
 
+    private static string Digest(Workshop shop) => Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(shop)));
+
     public void Load()
     {
-        try
-        {
-            if (!File.Exists(Path)) return;
-            var o = JsonSerializer.Deserialize<SaveData>(File.ReadAllText(Path));
-            if (o is { V: 1 }) { o.Set ??= new Settings(); o.Owned ??= []; o.Paint ??= []; o.Parts ??= []; o.PartsOwned ??= []; o.PartColor ??= []; o.Street ??= []; D = o; }
-        }
-        catch (Exception) { Ok = false; }
+        if (!File.Exists(Path)) return;
+        foreach (var file in new[] { Path, Path + ".bak" })
+            try
+            {
+                var o = JsonSerializer.Deserialize<SaveData>(File.ReadAllText(file));
+                if (o is { V: 1 } && (o.Digest == null || Digest(o.Shop) == o.Digest) && o.Shop.Valid(o)) { o.Set ??= new Settings(); o.Owned ??= []; o.Paint ??= []; o.Street ??= []; Racer.Core.Mods.Migrate(o); D = o; Ok = file == Path; return; }
+                Ok = false;
+            }
+            catch (Exception) { Ok = false; }
     }
 
     public void Store()
@@ -78,7 +87,9 @@ public sealed class Save(string path)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             string tmp = Path + ".tmp";
+            D.Digest = Digest(D.Shop);
             File.WriteAllText(tmp, JsonSerializer.Serialize(D));
+            if (Ok && File.Exists(Path)) File.Copy(Path, Path + ".bak", true);
             File.Move(tmp, Path, true);
             Ok = true;
         }
@@ -90,6 +101,10 @@ public sealed class Save(string path)
     {
         var set = D.Set;
         D = new SaveData { Set = set };
+        // Explicit erasure must not leave a pre-reset career recoverable from the rolling backup.
+        Ok = false;
         Store();
+        try { File.Delete(Path + ".bak"); }
+        catch (Exception) { Ok = false; }
     }
 }

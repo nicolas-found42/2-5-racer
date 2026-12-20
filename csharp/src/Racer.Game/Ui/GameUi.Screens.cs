@@ -34,6 +34,7 @@ public sealed partial class GameUi
             case "results": DrawResults(); break;
             case "garage": DrawShowroom(false); break;
             case "dealer": DrawShowroom(true); break;
+            case "custom": DrawCustom(); break;
             case "settings": DrawSettings(); break;
         }
     }
@@ -149,10 +150,10 @@ public sealed partial class GameUi
         Veil(true);
 
         // the car
-        string key = D.Car + ":" + D.Paint.GetValueOrDefault(D.Car) + ":" + (Parts.Loadout(D, D.Car)?.Key ?? "stock");
+        string key = D.Car + ":" + D.Paint.GetValueOrDefault(D.Car) + ":" + (Mods.Look(D, D.Car)?.Key ?? "stock");
         if (_hero == null || _heroKey != key)
         {
-            var bmp = RenderCar(Catalog.ById[D.Car], D.Paint.GetValueOrDefault(D.Car), 2.62, 600, 450, _hero, Parts.Loadout(D, D.Car));
+            var bmp = RenderCar(Catalog.ById[D.Car], D.Paint.GetValueOrDefault(D.Car), 2.62, 600, 450, _hero, Mods.Look(D, D.Car));
             if (bmp != null) { _hero = bmp; _heroKey = key; }
         }
         if (_hero != null)

@@ -126,6 +126,14 @@ public static class Text
         return cy - (m.Ascent + m.Descent) / 2;
     }
 
+    /// <summary>The text, cut with an ellipsis when it is wider than <paramref name="maxWidth"/>.</summary>
+    public static string Fit(string s, Face f, float size, float maxWidth)
+    {
+        if (Measure(s, f, size) <= maxWidth) return s;
+        while (s.Length > 1 && Measure(s + "…", f, size) > maxWidth) s = s[..^1];
+        return s.TrimEnd() + "…";
+    }
+
     /// <summary>Greedy word wrap.</summary>
     public static List<string> Wrap(string s, Face f, float size, float maxWidth)
     {

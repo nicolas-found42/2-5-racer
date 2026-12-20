@@ -1,0 +1,247 @@
+using Racer.Core;
+using Racer.Game.Render;
+using Racer.Game.Ui;
+using SkiaSharp;
+
+namespace Racer.Game.Tests;
+
+/// <summary>Every customization option must fit every car it is offered on, and must visibly change it.</summary>
+public class CustomizeTests
+{
+    private static readonly string[] Representative = ["49_coupe", "f150", "mc3_vp_350z_04", "mcla_vp_vw_golf_83", "ford_gt", "gt4_daih0005", "gt4_fiat0001"];
+
+    private static CarLook Full(CarFit fit, int pick)
+    {
+        var look = CarLook.Stock;
+        foreach (var c in Mods.All.Where(c => c.Kind == ModKind.Geometry && c.Fits(fit)))
+            look = look.With(c, pick < 0 ? c.Options.Length - 1 : Math.Min(pick, c.Options.Length - 1));
+        return look;
+    }
+
+    private static void InBounds(CarSpec car, CarKit.Builder b, string what)
+    {
+        Assert.True(b.Vertices.TrueForAll(float.IsFinite), what);
+        if (b.Vertices.Count == 0) return;
+        Assert.True(b.MinX >= -CarKit.Pad + 1 && b.MaxX <= car.Sx + CarKit.Pad - 1, $"{what} x[{b.MinX:0.0},{b.MaxX:0.0}] sx {car.Sx}");
+        Assert.True(b.MinY >= -CarKit.Pad + 1 && b.MaxY <= car.Sy + CarKit.Pad - 1, $"{what} y[{b.MinY:0.0},{b.MaxY:0.0}] sy {car.Sy}");
+        Assert.True(b.MaxZ + 1 < 256 && b.Boxes.All(x => x.Z0 >= 0 && x.Z1 <= 251), what);
+        Assert.True(b.Boxes.Count <= 600, $"{what} boxes {b.Boxes.Count}");
+    }
+
+    [Fact]
+    public void EveryGeometryOptionStaysInsideThePaddedBoundsOnEveryCar()
+    {
+        foreach (var car in Catalog.Cars)
+        {
+            var fit = CarFit.For(car.Id)!;
+            Assert.True(car.Sx + 2 * CarKit.Pad < 256 && car.Sy + 2 * CarKit.Pad < 256, car.Id);
+            foreach (int pick in new[] { 1, 3, -1 })
+            {
+                var look = Full(fit, pick);
+                InBounds(car, CarKit.Build(fit, look, 0xc02020), $"{car.Id} kit {pick}");
+                var stance = Stance.For(fit, look);
+                Assert.InRange(stance.Drop, 0, Math.Max(0, fit.Clearance - .8) + 1e-9);
+                InBounds(car, CarKit.BuildWheels(fit, look, 0xc02020, stance), $"{car.Id} wheels {pick}");
+            }
+            if (fit.IsBike) Assert.Empty(CarKit.Build(fit, Full(fit, -1), 0xc02020).Vertices);
+        }
+    }
+
+    [Fact]
+    public void EveryShapeOptionIsDistinctOnEveryCar()
+    {
+        int checkedOptions = 0;
+        var shapes = Mods.All.Where(c => c.Kind == ModKind.Geometry && (c.Group is ModGroup.Body or ModGroup.Extras) && !c.IsColor).ToList();
+        foreach (var car in Catalog.Cars)
+        {
+            var fit = CarFit.For(car.Id)!;
+            foreach (var c in shapes.Where(c => c.Fits(fit)))
+            {
+                var seen = new List<CarKit.Builder>();
+                for (int option = 1; option < c.Options.Length; option++)
+                {
+                    var b = CarKit.Build(fit, CarLook.Stock.With(c, option), 0x2a6f97);
+                    Assert.True(b.Indices.Count > 0, $"{car.Id} {c.Id} {option} is empty");
+                    InBounds(car, b, $"{car.Id} {c.Id} {option}");
+                    Assert.True(Distinct(seen, b), $"{car.Id} {c.Id} option {option} is not distinct");
+                    checkedOptions++;
+                }
+            }
+            if (!fit.IsBike)
+            {
+                var wheels = new List<CarKit.Builder>();
+                for (int rim = 1; rim < Mods.Get("rims").Options.Length; rim++)
+                {
+                    var b = CarKit.BuildWheels(fit, CarLook.Stock.With(Mods.Get("rims"), rim), 0x2a6f97, default);
+                    Assert.True(Distinct(wheels, b), $"{car.Id} rim {rim} is not distinct");
+                }
+            }
+        }
+        Assert.True(checkedOptions >= 1200 * 30, $"checked {checkedOptions}");
+    }
+
+    internal static bool Distinct(List<CarKit.Builder> seen, CarKit.Builder b)
+    {
+        foreach (var other in seen)
+            if (other.Vertices.Count == b.Vertices.Count && other.Vertices.SequenceEqual(b.Vertices) && other.Indices.SequenceEqual(b.Indices))
+                return false;
+        seen.Add(b);
+        return true;
+    }
+
+    [Fact]
+    public void ContoursClampAtAndAboveTheLastRow()
+    {
+        foreach (var car in Catalog.Cars)
+        {
+            var f = CarFit.For(car.Id)!;
+            if (f.IsBike) continue;
+            Assert.Equal(f.X0 + f.RearGrid[^5], f.RearX(f.Yc, f.TailZ + 100), 5);
+            Assert.Equal(f.X1 + f.NoseGrid[^5], f.NoseX(f.Yc, f.NoseZ + CarFit.ZOff[^1]), 5);
+        }
+    }
+
+    // Fit the relevant layer first. Use asymmetrical artwork so a reflection is observable.
+    private static CarLook BaseFor(ModCategory c)
+    {
+        var look = CarLook.Stock;
+        if (c.Group == ModGroup.Wheels && c.Id is not ("rims" or "tyres" or "height" or "offset" or "rearrims"))
+            return look.With(Mods.Get("rims"), 1);
+        if (c.Id == "kitcolor") return look.With(Mods.Get("front"), 1).With(Mods.Get("skirts"), 1).With(Mods.Get("spoiler"), 1);
+        if (c.Group != ModGroup.Paint) return look;
+        if (c.Id != "paint" && !c.Id.StartsWith("panel")) look = look.With(Mods.Get("paint"), 25);
+        if (c.Id == "vinylcolor") return look.With(Mods.Get("vinyl"), 1);
+        foreach (var layer in new[] { "vinyl2", "decal", "number" })
+            if (c.Id != layer && c.Id.StartsWith(layer, StringComparison.Ordinal))
+                return look.With(Mods.Get(layer), layer == "number" ? 17 : 4);
+        return look;
+    }
+
+    [Fact]
+    public async Task EveryOptionVisiblyChangesRepresentativeCars()
+    {
+        var meshes = new MeshStore(Racer.Game.Platform.Paths.DataDir());
+        var misses = new List<string>();
+        foreach (string id in Representative)
+        {
+            await meshes.Ensure(id);
+            var source = meshes.Get(id)!;
+            var stock = CarModel.Get(id);
+            foreach (var c in Mods.All.Where(c => c.Kind != ModKind.World && Mods.Fits(id, c)))
+            {
+                double angle = GameUi.FocusAngle(c.Focus);
+                if (double.IsNaN(angle)) angle = .38;
+                double elevation = c.Focus == ModFocus.Top ? .66 : .18;
+                double scale = (c.Focus == ModFocus.Wheel ? 480.0 : 204.0) / stock.Sx;
+                SKBitmap Render(CarLook look)
+                {
+                    var (mesh, model) = CarKit.Resolve(source, stock, look);
+                    return CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale }, elevation, 2);
+                }
+                var baseLook = BaseFor(c);
+                var a = Render(baseLook);
+                int width = a.Width;
+                var pixels = a.Pixels;
+                for (int o = 1; o < c.Options.Length; o++)
+                {
+                    var b = Render(baseLook.With(c, o));
+                    var after = b.Pixels;
+                    int pad = (b.Width - width) / 2;
+                    int changed = 0;
+                    for (int y = 0; y < width; y++)
+                        for (int x = 0; x < width; x++)
+                        {
+                            var p = pixels[y * width + x];
+                            var q = after[(y + pad) * b.Width + x + pad];
+                            if (p.Alpha != q.Alpha || Math.Abs(p.Red - q.Red) + Math.Abs(p.Green - q.Green) + Math.Abs(p.Blue - q.Blue) > 12)
+                                changed++;
+                        }
+                    if (changed < 4) misses.Add($"{id} {c.Id}:{o}={changed}");
+                }
+            }
+        }
+        Assert.True(misses.Count == 0, string.Join(", ", misses));
+    }
+
+    [Fact]
+    public void AComposedCarKeepsItsBodyAndGainsParts()
+    {
+        var spec = Catalog.ById[Catalog.StarterCar];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), spec.Id, spec.Version);
+        var model = CarModel.Get(spec.Id, 1);
+        var kit = CarLook.Stock.With(Mods.Get("front"), 1).With(Mods.Get("spoiler"), 3).With(Mods.Get("rims"), 4);
+        var (composed, cm) = CarKit.Resolve(mesh, model, kit);
+        Assert.Same(composed, CarKit.Resolve(mesh, model, kit).Mesh); // cached
+        Assert.Same(cm, CarKit.Resolve(mesh, model, kit).Model);
+        Assert.Same(mesh, CarKit.Resolve(mesh, model, null).Mesh);    // stock stays untouched
+        Assert.True(composed.Indices.Length > mesh.Indices.Length && composed.Cells.Length > mesh.Cells.Length);
+        Assert.Equal(model.Sx + 2 * CarKit.Pad, cm.Sx); Assert.Equal(model.Sy + 2 * CarKit.Pad, cm.Sy); Assert.True(cm.Sz >= model.Sz);
+        for (int i = 0; i < mesh.Vertices.Length; i += 13) Assert.Equal(mesh.Vertices[i] + CarKit.Pad, composed.Vertices[i]);
+        Assert.All(composed.Indices, ix => Assert.InRange(ix, 0, composed.Vertices.Length / 13 - 1));
+        Assert.NotNull(cm.Shade);
+        using var stock = CarPreview.Render(new MeshStore(Racer.Game.Platform.Paths.DataDir()), spec, 1, 2.6, 160, 120);
+        Assert.Null(stock); // not loaded yet: the preview waits for the mesh instead of drawing a half car
+    }
+
+    [Fact]
+    public void PaintOnlyLooksReuseTheStockMesh()
+    {
+        var spec = Catalog.ById[Catalog.StarterCar];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), spec.Id, spec.Version);
+        var model = CarModel.Get(spec.Id, 0);
+        var look = CarLook.Stock.With(Mods.Get("paint"), 5).With(Mods.Get("finish"), 2).With(Mods.Get("vinyl"), 3).With(Mods.Get("tint"), 2);
+        var (m2, shaded) = CarKit.Resolve(mesh, model, look);
+        Assert.Same(mesh, m2);
+        Assert.NotNull(shaded.Shade);
+        Assert.Equal(Mods.PaintColors[5].Rgb, shaded.Shade!.Paint);
+        Assert.Same(shaded, CarKit.Resolve(mesh, model, look).Model);
+    }
+
+    [Fact]
+    public void LoweringMovesTheBodyButNotTheWheels()
+    {
+        var spec = Catalog.Cars.First(c => CarFit.For(c.Id) is { } f && Mods.DropRoom(f) >= 3);
+        var fit = CarFit.For(spec.Id)!;
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), spec.Id, spec.Version);
+        var model = CarModel.Get(spec.Id, 0);
+        var look = CarLook.Stock.With(Mods.Get("height"), 3);
+        var stance = Stance.For(fit, look);
+        Assert.True(stance.Drop > 1, $"{spec.Id} drop {stance.Drop}");
+        var (low, _) = CarKit.Resolve(mesh, model, look);
+        int moved = 0, kept = 0;
+        for (int i = 0; i < mesh.Vertices.Length; i += 13)
+        {
+            float x = mesh.Vertices[i], y = mesh.Vertices[i + 1], z = mesh.Vertices[i + 2];
+            if (Stance.IsWheel(fit, x, y, z)) { Assert.Equal(z, low.Vertices[i + 2]); kept++; }
+            else if (z > stance.Drop + .3) { Assert.Equal(z - stance.Drop, low.Vertices[i + 2], 3); moved++; }
+        }
+        Assert.True(moved > 100 && kept > 20, $"moved {moved} kept {kept}");
+    }
+
+    [Fact]
+    public void BrowsingManyLooksKeepsOnlyAFewComposites()
+    {
+        var spec = Catalog.ById[Catalog.StarterCar];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), spec.Id, spec.Version);
+        var model = CarModel.Get(spec.Id, 0);
+        var first = CarLook.Stock.With(Mods.Get("front"), 1);
+        var built = CarKit.Resolve(mesh, model, first).Mesh;
+        Assert.Same(built, CarKit.Resolve(mesh, model, first).Mesh);
+        for (int rim = 1; rim <= CarKit.Keep + 2; rim++) CarKit.Resolve(mesh, model, CarLook.Stock.With(Mods.Get("rims"), rim));
+        Assert.NotSame(built, CarKit.Resolve(mesh, model, first).Mesh); // the oldest was dropped, so memory stays bounded
+    }
+
+    [Fact]
+    public void TheTitleImageKeyChangesWithTheLook()
+    {
+        var d = new SaveData { Credits = 1e6 };
+        var car = Catalog.ById[Catalog.StarterCar];
+        d.Owned[car.Id] = 1;
+        string stock = Mods.Look(d, car.Id)?.Key ?? "stock";
+        Assert.True(Street.BuyMod(d, car, Mods.Get("spoiler"), 1));
+        string kit = Mods.Look(d, car.Id)!.Key;
+        Assert.NotEqual(stock, kit);
+        Assert.True(Street.BuyMod(d, car, Mods.Get("finish"), 3));
+        Assert.NotEqual(kit, Mods.Look(d, car.Id)!.Key);
+    }
+}

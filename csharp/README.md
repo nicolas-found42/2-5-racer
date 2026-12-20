@@ -18,6 +18,7 @@ The game looks for `data/cars` in the repository when run this way. Useful optio
 | `--render-dpr N` | force the world render density (the adaptive default drops to 1 when frames run slow on a Retina display) |
 | `--frames N --capture file.png` | run N frames, save the last one and exit |
 | `--shots <dir> [--size WxH] [--dpr N]` | render every screen to PNG without opening a window |
+| `--parts out.png --cars ford_gt,f150 --mod rims --option 5 --look paint=8,finish=1 --angle .25` | compare an option against a base look on the same vehicles |
 | `--icon out.png` | write the 1024 px app icon |
 
 Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; default `~/Library/Application Support/2-5 Racer`), `RACER_MUTE`.
@@ -41,6 +42,12 @@ Rendering has two layers. The world is drawn by `Renderer` into a low-resolution
 - `tests/Racer.Tests/Golden/` holds fixed reference traces for city placement, free roam, and the three races.
 
 Run `python3 tools/car_surface.py` to rebuild the meshes and catalog from the sibling `frankenrace` and `carmodels` checkouts with the source assets available. The importer uses NumPy, Numba, and Pillow. Run `python3 tools/car_fit.py` after changing any file in `data/cars/` to refresh `fit.json` (NumPy only, about three seconds), and `python3 tools/car_fit.py --check` to validate it. Run `racer --parts sheet.png --cars id1,id2 [--slot N] [--style S] [--angle A] [--cell PX]` for a headless contact sheet of the generated parts when changing a part shape (omit `--style` to see stock and all five styles side by side). Run `python3 tools/sanitize_car_names.py --check` to validate the catalog's display names and categories.
+
+## Workshop data
+
+`Mods` migrates the original five body slots to category IDs and tracks cosmetic ownership per car. `Workshop` keeps the active assemblies, tune values in thousandths, the shared bin, decal count and labour in the same career file. Snapshots and confirmation deadlines live only in memory. `Workshop.Check` validates mount dependencies, wheel dimensions and brake clearance during preview, confirmation and reload. The save includes a workshop checksum and keeps one previous career in `.bak`. An invalid file triggers recovery and a save warning. Back up the career before running an earlier binary, which can discard the new fields on write.
+
+The projector resolves panel picks on visible paint samples. Panel-local marks move with their component. Mesh files remain unchanged. In the native renderer the workbench approximates doors and glass with surface masks, wheel removal with triangle envelopes and internal parts with a schematic cabin. Dynamics use the existing arcade handling model. Workshop time is recorded in seconds without a real-time wait.
 
 ## Test
 

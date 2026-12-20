@@ -9,9 +9,17 @@ public sealed partial class GameUi
 {
     private static readonly Dictionary<string, string> KeyMap = new()
     {
-        ["ArrowLeft"] = "left", ["KeyA"] = "left", ["ArrowRight"] = "right", ["KeyD"] = "right",
-        ["ArrowUp"] = "up", ["KeyW"] = "up", ["ArrowDown"] = "down", ["KeyS"] = "down",
-        ["Space"] = "hb", ["ShiftLeft"] = "hb", ["ShiftRight"] = "hb",
+        ["ArrowLeft"] = "left",
+        ["KeyA"] = "left",
+        ["ArrowRight"] = "right",
+        ["KeyD"] = "right",
+        ["ArrowUp"] = "up",
+        ["KeyW"] = "up",
+        ["ArrowDown"] = "down",
+        ["KeyS"] = "down",
+        ["Space"] = "hb",
+        ["ShiftLeft"] = "hb",
+        ["ShiftRight"] = "hb",
     };
 
     /// <summary>The pad and keyboard fold into one steering reading per physics step.</summary>
@@ -49,6 +57,7 @@ public sealed partial class GameUi
         if (repeat && !(_screen != "" && code is "ArrowUp" or "ArrowDown" or "ArrowLeft" or "ArrowRight" or "Tab")) return;
         if (_app.State == GameState.Loading) return;
         if (_screen == "help" && code == "Escape") { Show("title"); return; }
+        if (_screen == "custom" && !racing && code is "Escape" or "Backspace") { CustomKey("Escape"); return; }
         if (code is "Escape" or "KeyP")
         {
             if (racing) Pause();
@@ -64,6 +73,7 @@ public sealed partial class GameUi
             _app.Save.Store(); ApplySettings();
             Toast(Set.Cam switch { "chase" => "Steady camera", "tight" => "Tight camera", _ => "Fixed camera" });
         }
+        else if (_screen == "custom" && CustomKey(code)) { }
         else if (_screen != "") MenuKey(code);
     }
 
@@ -77,6 +87,7 @@ public sealed partial class GameUi
 
     private void GoBack()
     {
+        if (_screen == "garage" && _selling) { Act("cancel", null); return; }
         string back = _screen switch { "settings" => _settingsFrom == "pause" ? "pause" : "title", "map" => "resume", "garage" or "dealer" => "leave", _ => "" };
         if (back != "") Act(back, null);
     }
@@ -90,15 +101,20 @@ public sealed partial class GameUi
         _p.FocusVisible = true;
         switch (code)
         {
-            case "Tab": case "ArrowDown": case "ArrowRight":
+            case "Tab":
+            case "ArrowDown":
+            case "ArrowRight":
                 if (code == "ArrowRight" && idx >= 0 && hits[idx].Action == "vol") { NudgeVolume(.05); return; }
                 _p.FocusKey = hits[(idx + 1) % hits.Count].Key; break;
-            case "ArrowUp": case "ArrowLeft":
+            case "ArrowUp":
+            case "ArrowLeft":
                 if (code == "ArrowLeft" && idx >= 0 && hits[idx].Action == "vol") { NudgeVolume(-.05); return; }
                 _p.FocusKey = hits[(idx + hits.Count - 1 + (idx < 0 ? 1 : 0)) % hits.Count].Key; break;
-            case "Enter": case "Space": case "NumpadEnter":
+            case "Enter":
+            case "Space":
+            case "NumpadEnter":
                 if (idx >= 0) Press(hits[idx]);
-                else if (hits.FirstOrDefault(h => h.Action is "go" or "drive") is { } go) Press(go);
+                else if (hits.FirstOrDefault(h => h.Action is "go" or "drive" or "custom" or "cancel") is { } go) Press(go);
                 break;
         }
     }
@@ -176,6 +192,7 @@ public sealed partial class GameUi
         _p.PressKey = null;
         bool wasDrag = _dragVol; _dragVol = false;
         if (wasDrag) { _app.Save.Store(); return; }
+        if (h?.Action == "bpick" && h.Key == pressed) { PickPaint(x, y); return; }
         if (h != null && h.Key == pressed) { _p.FocusKey = h.Key; Press(h); }
     }
 
@@ -188,6 +205,8 @@ public sealed partial class GameUi
     public void Wheel(float dy)
     {
         Touch();
+        if (_screen == "custom" && _bench) { BenchKey(dy > 0 ? "ArrowUp" : "ArrowDown"); return; }
+        if (_screen == "custom" && !_confirmPart) { CustomAction(dy > 0 ? "cprev" : "cnext", null); return; }
         if (_screen == "") return;
         _scroll = Math.Clamp(_scroll - dy * 40, 0, _scrollMax);
     }
@@ -212,12 +231,25 @@ public sealed partial class GameUi
         Touch();
         switch (i)
         {
+            case 3 when _screen == "custom": CustomKey(_bench ? "KeyF" : "KeyB"); break;
+            case 4 or 5 when _screen == "custom" && _bench: CustomKey(i == 4 ? "KeyQ" : "KeyE"); break;
             case 9: if (_app.State == GameState.Race) Pause(); else if (_screen == "pause") Resume(); break;
             case 3: if (_app.State == GameState.Race) Recover(); break;
-            case 4: Interact(); break;
+            case 4 when _screen == "": Interact(); break;
             case 8: if (_screen == "map") Resume(); else OpenMap(); break;
+            case 12 or 13 or 14 or 15 when _screen == "custom":
+                CustomKey(i switch { 12 => "ArrowUp", 13 => "ArrowDown", 14 => "ArrowLeft", _ => "ArrowRight" }); break;
+            case 1 when _screen is "garage" or "dealer": GoBack(); break;
+            case 4 or 5 when _screen is "garage" or "dealer" && !_selling:
+                if (_p.Active.FirstOrDefault(h => h.Action == (i == 4 ? "prev" : "next")) is { } arrow) Press(arrow);
+                break;
+            case 4 or 5 when _screen == "custom": CustomKey(i == 4 ? "KeyQ" : "KeyE"); break;
+            case 1 when _screen == "custom": CustomKey("Escape"); break;
+            case 2 when _screen == "custom": CustomKey("KeyV"); break;
+            case 0 when _screen == "custom": CustomKey("Enter"); break;
             case 12: case 14: if (_screen != "") MenuKey("ArrowUp"); break;
             case 13: case 15: if (_screen != "") MenuKey("ArrowDown"); break;
+            case 0 when _screen is "garage" or "dealer": MenuKey("Enter"); break;
             case 0:
                 if (_screen == "") break;
                 _p.FocusVisible = true;

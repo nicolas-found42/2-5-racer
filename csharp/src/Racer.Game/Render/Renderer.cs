@@ -26,7 +26,7 @@ public sealed partial class Renderer : IDisposable
     private readonly SKPaint _plain = new() { IsAntialias = false };
 
     /// <summary>The cosmetic parts the player's car wears, by car id; null for a stock car.</summary>
-    public Func<string, Loadout?>? PlayerParts;
+    public Func<string, CarLook?>? PlayerLook;
     public Renderer(MeshStore meshes) { Meshes = meshes; }
 
     public void ResizeView(double width, double height, double dpr)

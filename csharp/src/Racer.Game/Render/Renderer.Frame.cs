@@ -98,7 +98,8 @@ public sealed partial class Renderer
         double dark = Dark;
         var carMesh = Meshes.Get(car.Spec.Id);
         var carModel = CarModel.Get(car.Spec.Id, car.PaintIndex);
-        if (carMesh != null) (carMesh, carModel) = CarKit.Resolve(carMesh, carModel, PlayerParts?.Invoke(car.Spec.Id));
+        var playerLook = PlayerLook?.Invoke(car.Spec.Id);
+        if (carMesh != null) (carMesh, carModel) = CarKit.Resolve(carMesh, carModel, playerLook);
         if (V.Quality > 0)
         {
             var sh = _shadowCtx; sh.ResetMatrix(); sh.Clear(SKColors.Transparent);
@@ -113,6 +114,9 @@ public sealed partial class Renderer
             using var img = Wrap(_shadow);
             ctx.DrawImage(img, 0, 0, Pixels.Nearest, Alpha(dark != 0 ? .16 : .3));
         }
+        // Underglow sits on the road under the car, over its shadow and before the car itself.
+        if (carMesh != null && car.Sink < 0.2 && carModel.Shade is { } carShade && carShade.Neon >= 0)
+            DrawPlayerUnderglow(ctx, csx, csy, carModel, playerLook, carShade.Neon, V.Frame / 60.0);
         // --- sprites back to front ---
         Stack.Placed? playerLayer = null;
         foreach (int q in order)

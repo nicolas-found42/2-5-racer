@@ -87,6 +87,30 @@ public class MenuFlowTests
     }
 
     [Fact]
+    public void ControllerNavigatesTheGarageAndCheckoutAtMinimumSize()
+    {
+        using var g = new Scripted(800, 520);
+        g.StartRoam();
+        g.Save.D.Credits = 50000;
+        g.Save.D.Owned["ford_gt"] = 1;
+        g.App.Ui.Enter(Street.Shops[0]); g.Frames(3);
+        void Pad(int button) { g.App.Ui.PadEdge(button); g.Frames(3); }
+        Pad(5); Assert.Equal("ford_gt", g.App.Ui.SelectedId);
+        Pad(4); Assert.Equal(Catalog.StarterCar, g.App.Ui.SelectedId);
+        Pad(0); Assert.Equal("custom", g.Screen);
+        Pad(0); Pad(0); Pad(15); Pad(0);
+        Assert.False(g.App.Ui.ClickAction("cnext"));
+        Pad(13); Pad(0);
+        Assert.Equal(50000, g.Save.D.Credits);
+        Pad(0); Pad(0);
+        Assert.True(g.Save.D.Credits < 50000);
+        Pad(3); Pad(5);
+        Assert.True(g.App.Ui.ClickAction("bextra"));
+        Pad(1); Pad(1); Pad(1); Pad(1);
+        Assert.Equal("garage", g.Screen);
+    }
+
+    [Fact]
     public void GarageSellNeedsConfirmation()
     {
         using var g = new Scripted();
