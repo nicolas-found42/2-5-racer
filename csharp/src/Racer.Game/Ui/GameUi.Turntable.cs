@@ -11,7 +11,7 @@ public sealed partial class GameUi
     private double _shopMin, _shopMax;
     private (string Name, double Angle, double Elevation) _shopView;
 
-    private void DrawShopCar(CarSpec car, ModCategory? cat, float top, float bottom)
+    private void DrawShopCar(CarSpec car, ModCategory? cat, float top, float bottom, bool dealer = false)
     {
         var p = _p;
         if (_app.Meshes.Get(car.Id) is not { } source)
@@ -20,7 +20,7 @@ public sealed partial class GameUi
             return;
         }
         var stock = CarModel.Get(car.Id, D.Paint.GetValueOrDefault(car.Id));
-        var look = ShownLook(car);
+        var look = dealer ? null : ShownLook(car);
         var (mesh, model) = CarKit.Resolve(source, stock, look);
         var focus = cat?.Focus ?? ModFocus.Three;
         double elevation = focus == ModFocus.Top ? .61 : focus == ModFocus.Wheel ? .14 : .24;
@@ -47,20 +47,25 @@ public sealed partial class GameUi
         }
         var c = p.C;
         float h = bottom - top;
-        float upper = top + 148 * Math.Clamp(p.H / 740, .76f, 1.3f), lower = bottom - 46;
-        double zoom = Math.Min(p.W * .76 / Sim.Hypot(car.Sx, car.Sy), (lower - upper) / (_shopMax - _shopMin + 5));
+        float upper = top, lower = bottom - Math.Min(33, h * .085f);
+
+        double zoom = Math.Min(p.W * .735 / Sim.Hypot(car.Sx, car.Sy), (lower - upper) / (_shopMax - _shopMin + 5));
         float cx = p.W / 2, cy = (upper + lower) / 2 - (float)((_shopMin + _shopMax) * .5 * zoom);
         if (focus == ModFocus.Wheel && CarFit.For(car.Id) is { } fit)
         {
             int axle = cat!.Id.StartsWith("rear", StringComparison.Ordinal) ? 0 : 1;
             var wheel = fit.WheelAt(axle)!.Value;
-            zoom = Math.Min(h * .19 / wheel.R, p.W * .22 / wheel.R);
+            zoom = Math.Min(h * .24 / wheel.R, p.W * .22 / wheel.R);
             double x = wheel.X - car.Sx * .5, y = wheel.Face + wheel.CenterY - car.Sy * .5;
             cx -= (float)((x * Math.Cos(angle) - y * Math.Sin(angle)) * zoom);
-            cy = top + h * .66f - (float)(((x * Math.Sin(angle) + y * Math.Cos(angle)) * elevation - wheel.Z * Math.Sqrt(1 - elevation * elevation)) * zoom);
+            cy = top + h * .62f - (float)(((x * Math.Sin(angle) + y * Math.Cos(angle)) * elevation - wheel.Z * Math.Sqrt(1 - elevation * elevation)) * zoom);
         }
         c.Save();
-        c.ClipRect(new SKRect(0, top, p.W, bottom));
+        c.ClipRect(new SKRect(0, focus == ModFocus.Wheel ? 58 : top, p.W, bottom));
+        if (focus != ModFocus.Wheel)
+            Plinth(c, p.W * .5f, cy, Math.Min(p.W * .428f, h * 1.23f), Math.Min((bottom - cy) * .90f, (float)(Sim.Hypot(car.Sx, car.Sy) * zoom * elevation * .68)));
+        else
+            Plinth(c, p.W * .5f, top + h * .83f, p.W * .7f, h * .24f);
         using var shadow = new SKPaint { IsAntialias = true, Color = SKColors.Black.A(.68) };
         using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 9);
         shadow.MaskFilter = blur;
@@ -71,7 +76,8 @@ public sealed partial class GameUi
             EffectFx.Underglow(c, 0, 0, length * 1.42, half * 2, shade.Neon, _clock, look!["neonmode"], true);
         c.Restore();
         float extent = (float)(_shopSprite.Width * zoom / scale * .5);
-        c.DrawImage(_shopSprite, new SKRect(cx - extent, cy - extent, cx + extent, cy + extent), Pixels.Linear);
+        var spriteRect = new SKRect(cx - extent, cy - extent, cx + extent, cy + extent);
+        c.DrawImage(_shopSprite, spriteRect, Pixels.Linear);
         EffectFx.PreviewAfter(c, stock, model, look, cx, cy, zoom, angle, (int)p.W, (int)h, elevation);
         c.Restore();
     }

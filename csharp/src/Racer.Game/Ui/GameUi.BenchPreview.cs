@@ -66,6 +66,15 @@ public sealed partial class GameUi
         _preview = SKRect.Create(area.MidX - side / 2, cy - side / 2, side, side);
         _p.C.Save();
         _p.C.ClipRect(area);
+        if (elevation < .5)
+        {
+            float rx = (float)(Sim.Hypot(car.Sx, car.Sy) * zoom * .53);
+            Plinth(_p.C, area.MidX, cy, rx, Math.Min((area.Bottom - cy) * .95f, rx * .23f));
+            using var shade = new SKPaint { Color = SKColors.Black.A(.58), IsAntialias = true };
+            using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 5);
+            shade.MaskFilter = blur;
+            _p.C.DrawOval(area.MidX, cy, rx * .79f, Math.Min(22, rx * .08f), shade);
+        }
         _p.C.DrawImage(_shopSprite, _preview, Pixels.Linear);
         _p.C.Restore();
         if (painting) _p.AddHit(area, "bpick");
@@ -85,15 +94,57 @@ public sealed partial class GameUi
             c.DrawRoundRect(x, y, w, h, r, r, ink);
             ink.Color = Glass.A(.55); c.DrawRoundRect(x + 5, y + 5, w - 10, h - 10, r, r, ink);
         }
-        ink.Color = Glass; c.DrawRoundRect(-184, -137, 368, 274, 42, 42, ink);
+        ink.Color = Violet; c.DrawRoundRect(-186, -139, 372, 278, 44, 44, ink);
+        ink.Color = Tar; c.DrawRoundRect(-184, -137, 368, 274, 42, 42, ink);
+        void Stroke(float x0, float y0, float x1, float y1, float width, SKColor color)
+        {
+            ink.Color = color; ink.StrokeWidth = width; c.DrawLine(x0, y0, x1, y1, ink);
+        }
+        for (int j = -4; j <= 4; j++) Stroke(-150, 20 * j, 150, 20 * j, 1, Pit);
+        foreach (int side in new[] { -1, 1 })
+        {
+            for (int j = 0; j < 5; j++) Stroke(159 * side, -45 + 8 * j, 171 * side, -38 + 8 * j, 4, Violet);
+            Stroke(160 * side, 14, 160 * side, 84, 5, Pit);
+            Stroke(158 * side, 14, 158 * side, 84, 1, Fuel);
+            Stroke(150 * side, -94, 150 * side, 101, 2, Pit);
+        }
+        ink.Color = Pit; c.DrawRoundRect(-15, -41, 30, 112, 7, 7, ink);
+        ink.Color = Alloy; c.DrawCircle(0, -21, 8, ink);
+        Stroke(0, -21, 0, 8, 4, Alloy);
+        for (int j = 0; j < 4; j++) Stroke(-9, 27 + 9 * j, 9, 27 + 9 * j, 4, Violet);
         Part("dash", -145, -127, 290, 41, 15); Part("gauge", -103, -122, 65, 23);
         Part("steer", -99, -96, 56, 56, b.At("steer")?.Name == "Yoke" ? 6 : 28);
+        if (b.At("steer") != null)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                double a = Math.PI * .5 + i * Math.Tau / 3;
+                Stroke(-71, -68, -71 + (float)Math.Cos(a) * 23, -68 + (float)Math.Sin(a) * 23, 4, Alloy);
+            }
+            ink.Color = Fuel; c.DrawCircle(-71, -68, 6, ink);
+        }
+        if (b.At("gauge") != null)
+            for (int j = 0; j < 3; j++)
+            {
+                ink.Color = Tar; c.DrawCircle(-87 + 17 * j, -111, 7, ink);
+                Stroke(-87 + 17 * j, -111, -84 + 17 * j, -115, 2, Flare);
+            }
         Part("charm", -9, -82, 18, 25);
         for (int i = 0; i < 2; i++)
         {
             int x = i == 0 ? -73 : 73;
             string seat = i == 0 ? "driver" : "passenger";
             Part(seat, x - 50, -36, 100, 102, 17); Part(seat, x - 33, 52, 66, 21);
+            if (b.At(seat) is { } cushion)
+            {
+                for (int j = 0; j < 6; j++) Stroke(x - 23, -21 + j * 11, x + 23, -21 + j * 11, 2, Alloy.A(.44));
+                foreach (int side in new[] { -1, 1 })
+                {
+                    Stroke(x + side * 34, -26, x + side * 34, 48, 9, Tar.A(.55));
+                    if (cushion.Name == "Bucket") Stroke(x + side * 37, -28, x + side * 37, 45, 3, Ice);
+                }
+                Stroke(x - 14, 60, x + 14, 60, 3, Paper);
+            }
             if (b.At(seat)?.Name == "Harness") { Part(seat, x - 24, -26, 13, 80); Part(seat, x + 11, -26, 13, 80); }
             string bay = i == 0 ? "box1" : "box2";
             Part(bay, x - 42, 83, 84, 42, b.At(bay)?.Name == "Nitrous" ? 20 : 5);

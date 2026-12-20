@@ -174,7 +174,7 @@ public sealed partial class GameUi
         if (painting && display.At(Panel) != null && _quote?.Job is not (Job.Sheet or Job.Undo)) display.Stamp(Panel, Brush);
         if (painting && _quote?.Job == Job.Undo && display.At(Panel) is { } panel)
             display.Parts[Panel] = panel with { Marks = [.. panel.Marks.SkipLast(1)] };
-        Workshop(p, 92, h - 65);
+        Workshop(p, h * .54f);
         void Label(string text, float x, float y, float width, float height, SKColor col, float size = 16, Align align = Align.Left)
         {
             p.LabelMid(Text.Fit(text, Face.Body700, size, width - 8), align == Align.Center ? x + width / 2 : align == Align.Right ? x + width - 4 : x + 4,
@@ -182,20 +182,15 @@ public sealed partial class GameUi
         }
         void Button(string label, float x, float y, float width, float height, string action, string? val = null, bool on = false)
         {
-            var r = SKRect.Create(x, y, width, height);
-            p.Box(r, on ? Ice : Glass, 7); p.Border(r, on ? Ice : Alloy.A(.45), 1, 7);
-            Label(label, x, y, width, height, on ? Glass : SKColors.White, 16, Align.Center);
-            p.AddHit(r, action, val);
+            PitButton(SKRect.Create(x, y, width, height), label, action, val, on, w < 960 ? 17 : 21);
         }
-        p.Box(new SKRect(0, 0, w, 94), Glass);
-        Label("WORKBENCH", 16, 2, left - 20, 42, Ice, 22);
-        Label(car.Name, left, 2, w - left - 170, 42, Alloy, 18);
-        Label(Cash(D.Credits), w - 165, 2, 150, 42, SKColors.White, 20, Align.Right);
+        ShopBar("Workbench", null, car.Name);
+        p.Box(new SKRect(0, 57, w, 107), Tar);
         for (int i = 0; i < 5; i++)
-            Button(((BenchPage)i).ToString().ToUpperInvariant(), 12 + i * (w - 20) / 5, 46, (w - 20) / 5 - 5, 40, "bpage", i.ToString(), (int)_page == i);
-        p.Box(new SKRect(0, 94, left, h - 62), Glass);
-        float rowH = Math.Clamp((h - 212) / 8, 32, 47);
-        int rows = Math.Max(1, (int)((h - 210) / rowH)), first = Math.Clamp(_row - rows / 2, 0, Math.Max(0, n - rows));
+            Button(((BenchPage)i).ToString().ToUpperInvariant(), 12 + i * (w - 20) / 5, 61, (w - 20) / 5 - 5, 40, "bpage", i.ToString(), (int)_page == i);
+        p.Box(new SKRect(0, 106, left, h - 62), Glass);
+        float rowH = Math.Clamp((h - 218) / 8, 32, 47);
+        int rows = Math.Max(1, (int)((h - 218) / rowH)), first = Math.Clamp(_row - rows / 2, 0, Math.Max(0, n - rows));
         string[] values = [Shop.Mount(Panel).Name, Tools[_brush[1]], $"#{Brush.Color:X6}", $"{Brush.U}%", $"{Brush.V}%", $"{Brush.Radius}%", $"{Brush.Angle}°", Brush.Flip ? "Yes" : "No"];
         for (int i = first; i < Math.Min(n, first + rows); i++)
         {
@@ -212,10 +207,12 @@ public sealed partial class GameUi
                 name = (mount.Parent == null ? "" : "› ") + mount.Name;
                 detail = part?.Name ?? (mount.Required ? "Missing" : "Open");
             }
-            var r = SKRect.Create(9, 100 + (i - first) * rowH, left - 18, rowH - 3);
-            if (i == _row) p.Box(r, Ice.A(.19), 5);
-            Label(name, 13, r.Top, left * .52f, r.Height, i == _row ? Ice : SKColors.White, 16);
-            Label(detail, left * .54f, r.Top, left * .46f - 14, r.Height, Alloy, 15, Align.Right);
+            var r = SKRect.Create(9, 110 + (i - first) * rowH, left - 18, rowH - 3);
+            if (i == _row) { Slab(r, Fuel, 8); Slab(SKRect.Create(0, r.Top, 14, r.Height), Flare, 8); }
+            else if (p.HoverKey == "brow|" + i) Slab(r, Pit, 8);
+            else p.Box(SKRect.Create(r.Left + 9, r.Bottom, r.Width - 16, 1), Violet.A(.15));
+            Label(name, 18, r.Top, left * .52f, r.Height, i == _row ? Tar : Paper, 16);
+            Label(detail, left * .54f, r.Top, left * .46f - 22, r.Height, i == _row ? Tar : Alloy, 15, Align.Right);
             if (painting && i == 2) p.Box(SKRect.Create(left * .55f, r.MidY - 6, 12, 12), new SKColor(0xff000000u | (uint)Brush.Color), 3);
             p.AddHit(r, "brow", i.ToString());
         }
@@ -223,7 +220,7 @@ public sealed partial class GameUi
         Button("↑", 10, h - 104, 46, 35, "bup");
         Button("↓", left - 56, h - 104, 46, 35, "bdown");
         Label($"{(n == 0 ? 0 : _row + 1)} / {n}", 58, h - 104, left - 116, 35, Alloy, 15, Align.Center);
-        var area = new SKRect(left + 8, 138, w - 8, h - 146);
+        var area = new SKRect(left + 8, 150, w - 8, h - 146);
         string slot = socket?.Id ?? item?.Root.Slot ?? "";
         if (_page == BenchPage.Tune) DrawDyno(car, b, display, area);
         else if (slot is "driver" or "passenger" or "dash" or "steer" or "charm" or "box1" or "box2" or "gauge")
@@ -234,8 +231,8 @@ public sealed partial class GameUi
             $"Drive force {perf.Power:P0}    •    Grip {perf.Grip:P0}    •    Top speed {perf.Limit:P0}" :
             item != null ? $"{Shop.Mount(slot).Name}   /   {item.Root.Name}   {Cash(item.Root.Cost)}" :
             socket != null && b.At(slot) != null ? $"{socket.Name}    /    {Shop.Group(b, slot).Children.Count} attached" : "Parts inventory";
-        p.Box(new SKRect(left, 94, w, 138), Glass.A(.9));
-        Label(title, left + 4, 94, w - left - 8, 44, Ice, 18, Align.Center);
+        p.Box(new SKRect(left, 106, w, 150), Glass.A(.9));
+        Label(title, left + 4, 106, w - left - 8, 44, Ice, 18, Align.Center);
         string? measurement = null;
         if (slot is "fw" or "ft" or "rw" or "rt")
         {
@@ -258,7 +255,7 @@ public sealed partial class GameUi
         };
         Button("←", left + 14, h - 108, 53, 38, "bminus"); Button("→", w - 67, h - 108, 53, 38, "bplus");
         Label(adjust, left + 72, h - 108, w - left - 144, 38, SKColors.White, 17, Align.Center);
-        p.Box(new SKRect(0, h - 62, w, h), Glass);
+        p.Box(new SKRect(0, h - 62, w, h), Tar);
         string[] go = ["Remove", "Buy + fit", "Fit", "Apply tune", "Paint"], alt = ["Browse", "Buy to bin", "Sell", "Reset", "Undo"];
         Button("Esc   Back", 10, h - 53, w * .16f, 43, "bback");
         Button("Tab   Next", 16 + w * .16f, h - 53, w * .16f, 43, "bpage", Wrap((int)_page + 1, 5).ToString());
@@ -271,8 +268,8 @@ public sealed partial class GameUi
             p.Hits.Clear();
             p.Box(new SKRect(0, 0, w, h), SKColors.Black.A(.71));
             float cw = Math.Min(440, w - 28), x = (w - cw) / 2, y = h / 2 - 105;
-            p.Box(SKRect.Create(x, y, cw, 210), Glass, 15);
-            p.Border(SKRect.Create(x, y, cw, 210), Ice, 1, 15);
+            p.Box(SKRect.Create(x, y, cw, 210), Tar);
+            p.Box(SKRect.Create(x, y, cw, 4), Fuel);
             Label(q.Job + "   /   " + (item?.Root.Name ?? socket?.Name ?? (painting ? Shop.Mount(Panel).Name : "Setup")), x + 18, y + 8, cw - 36, 47, Ice, 22);
             Label($"{(q.Price < 0 ? "Receive" : "Cost")} {Cash(Math.Abs(q.Price))}    •    {q.Seconds}s labour", x + 18, y + 58, cw - 36, 32, SKColors.White, 18);
             Label($"Balance {Cash(D.Credits - q.Price)}    /    {Math.Max(0, Math.Ceiling(q.Until - _clock))}s left", x + 18, y + 92, cw - 36, 32, Alloy);

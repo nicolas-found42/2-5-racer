@@ -96,6 +96,28 @@ public static partial class Mods
 
     public static bool Fits(string carId, ModCategory c) => CarFit.For(carId) is { } fit && c.Fits(fit);
 
+    /// <summary>Installed workshop hardware takes precedence over cosmetic overlays.</summary>
+    public static string? HardwareConflict(BuildSheet? build, string category)
+    {
+        if (build == null) return null;
+        if (category is "rimsize" or "rearsize")
+        {
+            string axle = category == "rimsize" ? "f" : "r";
+            if (build.At(axle + "w") is { Diameter: > 0 } || build.At(axle + "t") is { Diameter: > 0 })
+                return "Size set in Workbench";
+        }
+        string? mount = category switch
+        {
+            "front" or "grille" or "headlightcovers" or "towhook" or "canards" => "front",
+            "rear" or "tailcovers" => "rear",
+            "bonnetpins" or "hood" => "hood",
+            "roof" or "exhaust" or "plate" => category,
+            "plateframe" => "plate",
+            _ => null
+        };
+        return mount != null && build.At(mount) == null ? "Missing " + Workshop.Mount(mount).Name : null;
+    }
+
     public static bool Owns(SaveData d, string carId, ModCategory c, int option)
     {
         if (option == 0) return true;

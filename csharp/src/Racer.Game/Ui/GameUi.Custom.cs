@@ -9,9 +9,10 @@ public sealed partial class GameUi
     private enum ShopLevel { Department, Category, Option }
     private ShopLevel _level;
     private int _department, _category, _option;
+    private double _railKick;
     private bool _confirmPart, _inspect;
-    private static readonly SKColor Ice = new(105, 230, 255), Alloy = new(191, 204, 211);
-    private static readonly SKColor Glass = new(5, 10, 16, 235);
+    private static readonly SKColor Ice = new(105, 230, 255), Alloy = new(204, 198, 226);
+    private static readonly SKColor Glass = new(21, 16, 39, 242);
 
     private static List<ModGroup> CustomGroups(CarSpec car) =>
         [.. Enum.GetValues<ModGroup>().Where(g => Mods.In(g).Any(c => Mods.Fits(car.Id, c)))];
@@ -31,6 +32,7 @@ public sealed partial class GameUi
     private static string? Prerequisite(ModCategory cat, CarLook installed)
     {
         string id = cat.Id;
+        if (Mods.HardwareConflict(installed.Build, id) is string conflict) return conflict;
         if (id == "kitcolor" && !Mods.In(ModGroup.Body).Any(c => c.Id != id && installed[c] > 0))
             return "Fit a body part first";
         if (cat.Group == ModGroup.Wheels && id is not ("rims" or "tyres" or "height" or "offset" or "camber" or "width" or "rearrims") && installed["rims"] == 0)
@@ -49,7 +51,6 @@ public sealed partial class GameUi
         _level = ShopLevel.Department;
         _department = _category = _option = 0;
         _confirmPart = _inspect = false;
-        _ang = .55;
         Show("custom");
     }
 
@@ -65,6 +66,7 @@ public sealed partial class GameUi
 
     private void UpdateCustom(double dt)
     {
+        _railKick *= Math.Exp(-dt * 22);
         if (_bench && _quote != null && _clock > _quote.Until) { _quote = null; Toast("Quote expired"); }
         if (_bench || _selected == null || _confirmPart || _inspect) return;
         double target = CustomCat(_selected) is { } c ? FocusAngle(c.Focus) : double.NaN;
@@ -96,96 +98,87 @@ public sealed partial class GameUi
         int price = options ? Mods.Price(car, cat!, _option) : 0;
         string status = need ?? (options ? fitted ? "Installed" : owned ? "Fit free" : Cash(price)
             : cat == null ? cats.Count + " categories" : "Installed  /  " + cat.Options[installed[cat]].Name);
-        float w = p.W, h = p.H, mid = w / 2, top = Math.Clamp(h * .105f, 56, 82), foot = h - Math.Clamp(h * .112f, 60, 94);
-        float s = Math.Clamp(h / 740, .76f, 1.3f);
-        Workshop(p, top, foot);
-        DrawShopCar(car, _inspect ? null : cat, top, foot);
-        p.Box(new SKRect(w * .045f, top - 43, w * .955f, top + 16), Glass, 18);
-        p.Border(new SKRect(w * .045f, top - 43, w * .955f, top + 16), Alloy, 2, 18);
-        p.Box(new SKRect(0, top, w, top + 2), Alloy);
-        p.LabelMid(path.ToUpperInvariant(), w * .045f + 20, top - 42, 42, Face.Body700, 21, SKColors.White, 1.7f);
-        p.LabelMid($"{index + 1:00}   /   {n:00}", w * .955f - 20, top - 42, 42, Face.Body700, 18, Ice, 1, Align.Right);
-        var title = new SKRect(mid - w * .23f, top - 2, mid + w * .23f, top + 38 * s);
-        p.Box(title, Glass, 16);
-        p.Border(title, Alloy, 1.5f, 16);
-        p.LabelMid(Name(index).ToUpperInvariant(), mid, title.Top, title.Height, Face.Body700, 23 * s, Ice, 1.4f, Align.Center);
-        using var arc = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2, Color = Alloy.A(.66) };
-        using var curve = new SKPath();
-        curve.MoveTo(w * .08f, top + 97 * s);
-        curve.QuadTo(mid, top - 4 * s, w * .92f, top + 97 * s);
-        p.C.DrawPath(curve, arc);
+        float w = p.W, h = p.H, mid = w / 2;
+        float foot = h - Math.Clamp(h * .099f, 58, 85), rail = foot - Math.Clamp(h * .146f, 76, 128);
+        Workshop(p, rail * .61f);
+        ShopBar("Customize", null, car.Name);
+        float edge = Math.Max(26, w * .037f), size = Math.Clamp(h * .081f, 36, 72);
+        string selected = Name(index).ToUpperInvariant();
+        size = Math.Min(size, size * (w * .6f) / Math.Max(1, Text.Measure(selected, Face.Disp900, size, .25f)));
+        DrawShopCar(car, _inspect ? null : cat, 99 + size, rail);
+        float title = 71;
+        string section = cat == null ? "Department" : path.ToUpperInvariant();
+        float length = Math.Min(w * .69f, Text.Measure(section, Face.Body700, 16, .65f) + 54);
+        Slab(SKRect.Create(edge - 6, title, length, 26), Flare, 7);
+        p.LabelMid(Text.Fit(section.ToUpperInvariant(), Face.Body700, 16, length - 36), edge + 10, title, 26, Face.Body700, 16, Paper, .65f);
+        SpeedText(selected, edge + 3, title + 31, size, size, Tar);
+        SpeedText(selected, edge, title + 27, size, size, Paper);
+        float sw = Math.Clamp(Text.Measure(status.ToUpperInvariant(), Face.Body700, 19) + 51, 120, w * .35f);
+        Slab(SKRect.Create(w - sw - edge, 76, sw, 40), Tar.A(.93));
+        SpeedText(Text.Fit(status.ToUpperInvariant(), Face.Disp900, 24, sw - 24), w - edge - sw / 2, 76, 40, 24, need != null ? Paper : fitted ? Ice : Fuel, Align.Center);
+
+        p.Box(new SKRect(0, rail, w, h), Tar);
+        p.Box(new SKRect(0, rail, w, rail + 2), Violet.A(.5));
+        float lane = (w - 108) / 5, rh = foot - rail - 17;
         for (int d = -Math.Min(2, (n - 1) / 2); d <= Math.Min(2, n / 2); d++)
         {
             int i = (index + n + d) % n;
-            float x = mid + w * (.2f * d - .012f * d * Math.Abs(d)), y = top + (69 + 7 * d * d) * s;
-            float r = (d == 0 ? 26 : Math.Abs(d) == 1 ? 19 : 14) * s;
-            var hit = new SKRect(x - .054f * w, y - 25, x + .054f * w, y + 25);
+            float x = mid + lane * d + (float)(_railKick * lane * .2);
+            bool on = d == 0;
+            var hit = SKRect.Create(x - lane / 2 + 2, rail + (on ? 0 : 10), lane - 4, rh + (on ? 10 : 0));
+            string command = options ? "copt" : "crow";
+            var active = p.HoverKey == command + "|" + i;
+            Slab(hit, on ? Fuel : active ? new SKColor(73, 54, 105) : Pit, Math.Min(19, lane * .11f));
             int rgb = options ? cat!.Options[i].Rgb : -1;
             if (rgb == -2) rgb = CarKit.BodyRgb(CarModel.Get(car.Id, D.Paint.GetValueOrDefault(car.Id)), installed);
-            ShopBadge(p.C, x, y, r, cat == null ? groups[i] : group, rgb, d == 0);
-            if (d != 0)
+            float radius = Math.Clamp((hit.Height - 29) / 2.4f, 11, 26);
+            float badgeY = hit.Top + (hit.Height - 23) * .5f;
+            if (cat == null || rgb >= 0) ShopBadge(p.C, x, badgeY, radius, cat == null ? groups[i] : group, rgb, on);
+            else if (options && cat.Id is "rims" or "rearrims" or "spoiler")
+                PartIcon(p.C, x, badgeY, radius, cat.Id, i, on);
+            else
             {
-                string name = Text.Fit(Name(i).ToUpperInvariant(), Face.Body700, 15, hit.Width - 6);
-                p.Box(new SKRect(hit.Left, y + r + 3, hit.Right, y + r + 25), Glass.A(.83), 7);
-                p.LabelMid(name, x, y + r + 3, 22, Face.Body700, 15, Alloy, 0, Align.Center);
+                SpeedText((i + 1).ToString("00"), x, badgeY - radius, radius * 2, radius * 1.95f, on ? Tar : Violet, Align.Center);
+                if (options && Mods.Owns(D, car.Id, cat, i))
+                    Slab(SKRect.Create(hit.Right - 27, hit.Top + 6, 13, 5), on ? Flare : Ice, 3);
             }
-            p.AddHit(hit, options ? "copt" : "crow", i.ToString());
+            var face = Face.Body700;
+            float fs = w < 960 ? 14 : 17;
+            p.LabelMid(Text.Fit(Name(i).ToUpperInvariant(), face, fs, hit.Width - 26), x - 3, hit.Bottom - 27, 24, face, fs, on ? Tar : Paper, 0, Align.Center);
+            p.AddHit(hit, command, i.ToString());
         }
-        float cy = top + 87 * s;
-        p.ArrowButton(new SKRect(12, cy - 25, 56, cy + 25), true, "cprev");
-        p.ArrowButton(new SKRect(w - 56, cy - 25, w - 12, cy + 25), false, "cnext");
-        float tagW = Math.Min(w * .255f, 305);
-        var tag = SKRect.Create(mid - tagW / 2, top + 99 * s, tagW, 30 * s);
-        p.Box(tag, Glass, 9); p.Border(tag, Alloy, 1, 9);
-        p.LabelMid(Text.Fit(status.ToUpperInvariant(), Face.Body700, 17 * s, tag.Width - 20), mid, tag.Top, tag.Height, Face.Body700, 17 * s,
-            need != null || !owned && price > D.Credits ? Col.Sun : fitted ? Col.Good : SKColors.White, .5f, Align.Center);
-        p.Box(new SKRect(w - 232, foot - 39, w, foot), Glass.A(.76), 12);
-        p.LabelMid(Cash(D.Credits), w - 30, foot - 40, 40, Face.Body700, 25, SKColors.White, 1.4f, Align.Right);
-        p.Box(new SKRect(0, foot, w, foot + 2), Alloy);
-        string action = !options ? "Open" : fitted ? "Installed" : owned ? "Fit" : price > D.Credits ? "Low cash" : "Buy";
-        float step = Math.Min(155, w * .169f);
-        string carName = Text.Fit(car.Name.ToUpperInvariant(), Face.Body700, 21, w - step * 4 - 60);
-        p.LabelMid(carName, 24, foot, h - foot, Face.Body700, 21, SKColors.White);
-        void Prompt(int slot, string key, string text, string? command)
-        {
-            float x = w - step * slot - 12;
-            var box = SKRect.Create(x, foot + (h - foot - 44) / 2, step - 4, 44);
-            p.Box(box, command != null && p.HoverKey == command + "|" ? Col.Ink3 : Glass.A(.8), 8);
-            p.LabelMid(key, x + 10, box.Top, 44, Face.Body700, 15, Ice);
-            p.LabelMid(text.ToUpperInvariant(), box.Right - 10, box.Top, 44, Face.Body700, 16, Alloy, .5f, Align.Right);
-            if (command != null) p.AddHit(box, command);
-        }
-        if (Racer.Core.Workshop.Supported(car.Id))
-        {
-            var bench = SKRect.Create(12, foot - 43, 180, 39);
-            p.Box(bench, Glass, 8); p.Border(bench, Ice, 1, 8);
-            p.LabelMid("B    WORKBENCH", bench.MidX, bench.Top, 39, Face.Body700, 17, Ice, 1, Align.Center);
-            p.AddHit(bench, "bench");
-        }
-        Prompt(4, "← →", "Browse", "cnext");
-        Prompt(3, _inspect ? "Q / E" : "V", _inspect ? "Orbit" : "View", "cview");
-        Prompt(2, "Enter", action, options && (need != null || fitted || !owned && price > D.Credits) ? null : "cbuy");
-        Prompt(1, "Esc", "Back", "cback");
+        PitButton(SKRect.Create(4, rail + 11, 48, rh), "‹", "cprev", size: 31);
+        PitButton(SKRect.Create(w - 52, rail + 11, 48, rh), "›", "cnext", size: 31);
+        float by = foot + 7, bh = h - foot - 14;
+        if (Racer.Core.Workshop.Supported(car.Id)) PitButton(SKRect.Create(12, by, w * .192f, bh), "B   Workbench", "bench", size: 20);
+        p.LabelMid($"{index + 1:00}  /  {n:00}", w * .22f, by, bh, Face.Pix, 14, Alloy);
+        string action = need != null ? "Locked" : !options ? "Open" : fitted ? "Installed" : owned ? "Fit" : price > D.Credits ? "Low cash" : "Buy";
+        PitButton(SKRect.Create(w * .36f, by, w * .16f, bh), "Esc   Back", "cback", size: 20);
+        PitButton(SKRect.Create(w * .525f, by, w * .185f, bh), _inspect ? "Q / E   Orbit" : "V   View", "cview", size: 20);
+        PitButton(SKRect.Create(w * .715f, by, w * .285f - 14, bh), "Enter   " + action, "cbuy", null, true, 23,
+            need == null && (!options || (!fitted && (owned || price <= D.Credits))));
         if (_confirmPart)
         {
             p.Hits.Clear();
-            p.Box(new SKRect(0, 0, w, h), SKColors.Black.A(.65));
+            p.Box(new SKRect(0, 0, w, h), Tar.A(.81));
             DrawCustomConfirm(car, cat!);
         }
     }
+
     private void DrawCustomConfirm(CarSpec car, ModCategory cat)
     {
+        var p = _p;
         int price = Mods.Price(car, cat, _option);
-        Dialog((x, w) =>
-        {
-            var f = new Flow(10);
-            FlowTitle(f, x, "Buy part?");
-            FlowPara(f, x, w, $"{cat.Options[_option].Name} ({cat.Name}) for {Cash(price)}. You keep it for this car and can swap back for free.");
-            FlowPara(f, x, w, $"Cash after: {Cash(D.Credits - price)}", Col.Sun);
-            FlowButton(f, x, w, "Buy · " + Cash(price), "cyes", null, Pane.Go, 26, D.Credits >= price);
-            FlowButton(f, x, w, "Cancel", "cno");
-            return f;
-        });
+        float w = Math.Min(478, p.W - 48), x = (p.W - w) / 2, y = (p.H - 242) / 2;
+        p.Box(SKRect.Create(x, y, w, 242), Tar);
+        p.Box(SKRect.Create(x, y, w, 4), Fuel);
+        Stripes(x + 23, y + 25, 30);
+        SpeedText("Buy part?", x + 70, y + 17, 46, 38, Paper);
+        p.LabelMid(Text.Fit(cat.Name + "   /   " + cat.Options[_option].Name, Face.Body700, 21, w - 52), x + 26, y + 71, 31, Face.Body700, 21, Ice);
+        p.LabelMid("Owned for this car. Refit free.", x + 26, y + 106, 26, Face.Body600, 17, Paper);
+        p.LabelMid("Balance after purchase   " + Cash(D.Credits - price), x + 26, y + 135, 25, Face.Body600, 17, Alloy);
+        PitButton(SKRect.Create(x + 20, y + 175, w * .4f - 16, 46), "Cancel", "cno");
+        PitButton(SKRect.Create(x + w * .4f + 10, y + 175, w * .6f - 30, 46), "Buy   " + Cash(price), "cyes", primary: true);
     }
 
     /// <summary>Fit the browsed option, or ask to buy it.</summary>
@@ -232,6 +225,7 @@ public sealed partial class GameUi
             case "cprev":
                 int i = value != null ? int.Parse(value) : (current + count + (action == "cprev" ? -1 : 1)) % count;
                 if (i == current) goto case "cbuy";
+                _railKick = (i - current + count) % count <= count / 2 ? 1 : -1;
                 if (_level == ShopLevel.Department) _department = i;
                 else if (_level == ShopLevel.Category) _category = i;
                 else _option = i;

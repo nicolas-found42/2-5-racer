@@ -102,6 +102,7 @@ public static class Street
     {
         if (option < 0 || option >= c.Options.Length || !Mods.Fits(car.Id, c)) return false;
         if (!data.Owned.TryGetValue(car.Id, out int has) || has == 0 || !Mods.Owns(data, car.Id, c, option)) return false;
+        if (option != 0 && Mods.HardwareConflict(data.Shop.Cars.GetValueOrDefault(car.Id), c.Id) != null) return false;
         Mods.Put(data, car.Id, c, option);
         return true;
     }
@@ -111,6 +112,7 @@ public static class Street
     {
         if (option <= 0 || option >= c.Options.Length || option > 62 || !Mods.Fits(car.Id, c)) return false;
         if (!data.Owned.TryGetValue(car.Id, out int has) || has == 0) return false;
+        if (Mods.HardwareConflict(data.Shop.Cars.GetValueOrDefault(car.Id), c.Id) != null) return false;
         if (!Mods.Owns(data, car.Id, c, option))
         {
             int price = Mods.Price(car, c, option);

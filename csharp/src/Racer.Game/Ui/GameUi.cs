@@ -73,7 +73,12 @@ public sealed partial class GameUi
     public void Show(string name, string? arg = null)
     {
         Touch();
-        if (_screen == "custom" && name != "custom") { _shopSprite?.Dispose(); _shopSprite = null; }
+        if (_screen is "garage" or "dealer" or "custom" && name is not ("garage" or "dealer" or "custom"))
+        {
+            _shopSprite?.Dispose(); _shopSprite = null;
+            _bay?.Dispose(); _bay = null;
+            _pick = null;
+        }
         _screen = name;
         _scroll = 0; _searchFocus = false; TextInputWanted?.Invoke(false);
         if (name == "settings" && arg != null) _settingsFrom = arg;
@@ -102,7 +107,7 @@ public sealed partial class GameUi
         if (_screen == "" || _screen is "garage" or "dealer" or "custom" || _toastA > 0 || _toastT > 0 || _searchFocus || _loading) Touch();
         if (_toastT > 0) _toastT -= dt;
         _toastA = Math.Clamp(_toastA + (_toastT > 0 ? 1 : -1) * dt * 4, 0, 1);
-        if (_screen is "garage" or "dealer" && _selected != null) _ang += dt * .55;
+        if (_screen is "garage" or "dealer" && _selected != null) _ang += dt * .28;
         if (_screen == "custom") UpdateCustom(dt);
     }
 
@@ -127,6 +132,7 @@ public sealed partial class GameUi
     public void Enter(Place place)
     {
         _app.State = GameState.Paused;
+        _ang = .48;
         _dealerCat = ""; _dealerQuery = "";
         _selected = place == Street.Shops[0] ? Catalog.ById[D.Car] : Cars.FirstOrDefault(c => D.Owned.GetValueOrDefault(c.Id) == 0) ?? Cars[0];
         _selling = false;
@@ -187,23 +193,23 @@ public sealed partial class GameUi
             case "quit": _app.Drive(null, At(Run!.Car)); break;
             case "prev":
             case "next":
-            {
-                var list = _screen == "garage" ? Owned() : DealerCars();
-                if (list.Count == 0) break;
-                int i = _selected == null ? 0 : list.IndexOf(_selected);
-                _selected = list[(i + list.Count + (a == "prev" ? -1 : 1)) % list.Count];
-                _selling = false;
-                Show(_screen);
-                break;
-            }
+                {
+                    var list = _screen == "garage" ? Owned() : DealerCars();
+                    if (list.Count == 0) break;
+                    int i = _selected == null ? 0 : list.IndexOf(_selected);
+                    _selected = list[(i + list.Count + (a == "prev" ? -1 : 1)) % list.Count];
+                    _selling = false;
+                    Show(_screen);
+                    break;
+                }
             case "dcat":
-            {
-                _dealerCat = v ?? "";
-                var list = DealerCars();
-                if (list.Count > 0 && (_selected == null || !list.Contains(_selected))) _selected = list[0];
-                Show("dealer");
-                break;
-            }
+                {
+                    _dealerCat = v ?? "";
+                    var list = DealerCars();
+                    if (list.Count > 0 && (_selected == null || !list.Contains(_selected))) _selected = list[0];
+                    Show("dealer");
+                    break;
+                }
             case "dclear":
                 _dealerCat = ""; _dealerQuery = "";
                 _selected = Cars.FirstOrDefault(c => d.Owned.GetValueOrDefault(c.Id) == 0) ?? Cars[0];
@@ -217,7 +223,7 @@ public sealed partial class GameUi
                 }
                 break;
             case "bench": OpenBench(); break;
-            case "bgo" or "balt" or "bextra" or "bback" or "bpage" or "bup" or "bdown" or "bminus" or "bplus" or "brow": BenchAction(a,v); break;
+            case "bgo" or "balt" or "bextra" or "bback" or "bpage" or "bup" or "bdown" or "bminus" or "bplus" or "brow": BenchAction(a, v); break;
             case "custom" or "cview" or "cback" or "crow" or "copt" or "cprev" or "cnext" or "cbuy" or "cyes" or "cno": CustomAction(a, v); break;
             case "askSell": _selling = true; KeepScrollShow(_screen); break;
             case "cancel": _selling = false; KeepScrollShow(_screen); break;
@@ -229,12 +235,12 @@ public sealed partial class GameUi
             case "home": _app.Drive(null, Street.Shops[1], false, run => run.Target = Street.Shops[0]); break;
             case "settings": _confirmReset = false; Show("settings", _screen); break;
             case "set":
-            {
-                var kv = v!.Split('=');
-                SetSetting(kv[0], kv[1]);
-                _app.Save.Store(); ApplySettings();
-                break;
-            }
+                {
+                    var kv = v!.Split('=');
+                    SetSetting(kv[0], kv[1]);
+                    _app.Save.Store(); ApplySettings();
+                    break;
+                }
             case "askerase": _confirmReset = true; break;
             case "noerase": _confirmReset = false; break;
             case "erase": _app.Save.Reset(); _confirmReset = false; ApplySettings(); _app.Drive(null, null, true); Toast("Progress erased"); break;

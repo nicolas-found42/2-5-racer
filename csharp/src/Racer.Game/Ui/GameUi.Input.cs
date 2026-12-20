@@ -87,6 +87,7 @@ public sealed partial class GameUi
 
     private void GoBack()
     {
+        if (_screen == "garage" && _selling) { Act("cancel", null); return; }
         string back = _screen switch { "settings" => _settingsFrom == "pause" ? "pause" : "title", "map" => "resume", "garage" or "dealer" => "leave", _ => "" };
         if (back != "") Act(back, null);
     }
@@ -113,7 +114,7 @@ public sealed partial class GameUi
             case "Space":
             case "NumpadEnter":
                 if (idx >= 0) Press(hits[idx]);
-                else if (hits.FirstOrDefault(h => h.Action is "go" or "drive") is { } go) Press(go);
+                else if (hits.FirstOrDefault(h => h.Action is "go" or "drive" or "custom" or "cancel") is { } go) Press(go);
                 break;
         }
     }
@@ -234,15 +235,21 @@ public sealed partial class GameUi
             case 4 or 5 when _screen == "custom" && _bench: CustomKey(i == 4 ? "KeyQ" : "KeyE"); break;
             case 9: if (_app.State == GameState.Race) Pause(); else if (_screen == "pause") Resume(); break;
             case 3: if (_app.State == GameState.Race) Recover(); break;
-            case 4: Interact(); break;
+            case 4 when _screen == "": Interact(); break;
             case 8: if (_screen == "map") Resume(); else OpenMap(); break;
             case 12 or 13 or 14 or 15 when _screen == "custom":
                 CustomKey(i switch { 12 => "ArrowUp", 13 => "ArrowDown", 14 => "ArrowLeft", _ => "ArrowRight" }); break;
+            case 1 when _screen is "garage" or "dealer": GoBack(); break;
+            case 4 or 5 when _screen is "garage" or "dealer" && !_selling:
+                if (_p.Active.FirstOrDefault(h => h.Action == (i == 4 ? "prev" : "next")) is { } arrow) Press(arrow);
+                break;
+            case 4 or 5 when _screen == "custom": CustomKey(i == 4 ? "KeyQ" : "KeyE"); break;
             case 1 when _screen == "custom": CustomKey("Escape"); break;
             case 2 when _screen == "custom": CustomKey("KeyV"); break;
             case 0 when _screen == "custom": CustomKey("Enter"); break;
             case 12: case 14: if (_screen != "") MenuKey("ArrowUp"); break;
             case 13: case 15: if (_screen != "") MenuKey("ArrowDown"); break;
+            case 0 when _screen is "garage" or "dealer": MenuKey("Enter"); break;
             case 0:
                 if (_screen == "") break;
                 _p.FocusVisible = true;

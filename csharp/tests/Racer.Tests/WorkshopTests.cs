@@ -159,6 +159,26 @@ public class WorkshopTests
         Assert.True(tuned.Car.Speed > stock.Car.Speed);
     }
 
+    [Theory]
+    [InlineData("fw", "rimsize", "rearsize")]
+    [InlineData("rw", "rearsize", "rimsize")]
+    public void FixedDiameterPreventsChargingForAnOverriddenSize(string slot, string locked, string available)
+    {
+        _data.Car = "ford_gt";
+        _data.Owned[_data.Car] = 1;
+        var car = Catalog.ById[_data.Car];
+        Assert.True(Street.BuyMod(_data, car, Mods.Get("rims"), 2));
+        Do(Job.Swap, index: Find(slot, 18));
+        double cash = _data.Credits;
+        Assert.Equal("Size set in Workbench", Mods.HardwareConflict(Build, locked));
+        Assert.False(Street.BuyMod(_data, car, Mods.Get(locked), 1));
+        Assert.Equal(cash, _data.Credits);
+        Assert.False(Mods.Owns(_data, car.Id, Mods.Get(locked), 1));
+        Assert.True(Street.BuyMod(_data, car, Mods.Get(available), 1));
+        Do(Job.Swap, index: Array.FindIndex(Workshop.Catalog, p => p.Slot == slot && p.Diameter == 0));
+        Assert.True(Street.BuyMod(_data, car, Mods.Get(locked), 1));
+    }
+
     [Fact]
     public void EverySupportedCarCanBeTakenApartAndRefitted()
     {
