@@ -9,8 +9,8 @@ public sealed partial class GameUi
 {
     private SKBitmap? _turn;
 
-    private SKBitmap? RenderCar(CarSpec car, int paint, double ang, int w, int h, SKBitmap? into, Loadout? parts = null)
-        => CarPreview.Render(_app.Meshes, car, paint, ang, w, h, into, parts);
+    private SKBitmap? RenderCar(CarSpec car, int paint, double ang, int w, int h, SKBitmap? into, CarLook? look = null)
+        => CarPreview.Render(_app.Meshes, car, paint, ang, w, h, into, look);
 
     private string CategoryLabel(string cat) => Categories.FirstOrDefault(c => c.Cat == cat).Label ?? "Street";
 
@@ -146,7 +146,7 @@ public sealed partial class GameUi
                 for (int i = 0; i < car.Paints.Count; i++)
                     p.Swatch(new SKRect(ax + i * 52, y + 14, ax + i * 52 + 44, y + 58), Pixels.Color(car.Paints[i].Body), i == paint, i.ToString());
             });
-            AddPartsBlock(actions, car, ax, colW);
+            if (CanCustomize(car)) FlowButton(actions, ax, colW, "Customize", "custom", null, Pane.Sunny);
             FlowButton(actions, ax, colW, D.Car == car.Id ? "Drive out" : "Switch & drive", "switch", null, Pane.Go);
             FlowButton(actions, ax, colW, cars.Count > 1 ? "Sell · " + Cash(Street.Resale(D, car)) : "Keep one car", "askSell", null, Pane.Plain, 26, cars.Count >= 2);
         }
@@ -167,7 +167,7 @@ public sealed partial class GameUi
             c.DrawRect(area, bg);
             bg.Shader.Dispose();
         }
-        _turn = RenderCar(car, paint, _ang, 432, 324, _turn, dealer ? null : ShownParts(car)) ?? _turn;
+        _turn = RenderCar(car, paint, _ang, 432, 324, _turn, dealer ? null : ShownLook(car)) ?? _turn;
         if (_turn != null && _app.Meshes.Get(car.Id) != null)
         {
             using var img = SKImage.FromPixels(_turn.PeekPixels());

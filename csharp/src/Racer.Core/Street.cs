@@ -87,7 +87,7 @@ public static class Street
     public static Place NextRace(SaveData data) => Races.FirstOrDefault(r => !Won(data, r)) ?? Shops[0];
     public static int Price(CarSpec car) => car.Price;
     public static double Resale(CarSpec car) => Price(car) * 0.6;
-    public static double Resale(SaveData data, CarSpec car) => Resale(car) + Parts.Spent(data, car) * 0.6;
+    public static double Resale(SaveData data, CarSpec car) => Resale(car) + (Mods.Spent(data, car) + (data.Shop.Cars.GetValueOrDefault(car.Id)?.Parts.Values.Sum(p=>p.Cost) ?? 0)) * 0.6;
 
     public static bool Buy(SaveData data, CarSpec car)
     {
@@ -97,39 +97,28 @@ public static class Street
         return true;
     }
 
-    /// <summary>Installs a style the car owns, or the stock look. Returns false for a style that is not owned or does not fit.</summary>
-    public static bool InstallPart(SaveData data, CarSpec car, int slot, int style)
+    /// <summary>Installs an option the car owns, or the stock look. False for an option that is not owned or does not fit.</summary>
+    public static bool InstallMod(SaveData data, CarSpec car, ModCategory c, int option)
     {
-        if (slot < 0 || slot >= Parts.Slots || style < 0 || style >= Parts.Styles(slot)) return false;
-        if (!Parts.Fits(car.Id, slot) || !data.Owned.TryGetValue(car.Id, out int has) || has == 0 || !Parts.Owns(data, car.Id, slot, style)) return false;
-        var installed = Parts.Installed(data, car.Id);
-        installed[slot] = style;
-        data.Parts[car.Id] = installed;
+        if (option < 0 || option >= c.Options.Length || !Mods.Fits(car.Id, c)) return false;
+        if (!data.Owned.TryGetValue(car.Id, out int has) || has == 0 || !Mods.Owns(data, car.Id, c, option)) return false;
+        Mods.Put(data, car.Id, c, option);
         return true;
     }
 
-    /// <summary>Pays for a style on first use, then installs it. Owned styles cost nothing to swap back.</summary>
-    public static bool BuyPart(SaveData data, CarSpec car, int slot, int style)
+    /// <summary>Pays for an option on first use, then installs it. Owned options cost nothing to swap back.</summary>
+    public static bool BuyMod(SaveData data, CarSpec car, ModCategory c, int option)
     {
-        if (slot < 0 || slot >= Parts.Slots || style <= 0 || style >= Parts.Styles(slot) || !Parts.Fits(car.Id, slot)) return false;
+        if (option <= 0 || option >= c.Options.Length || option > 62 || !Mods.Fits(car.Id, c)) return false;
         if (!data.Owned.TryGetValue(car.Id, out int has) || has == 0) return false;
-        if (!Parts.Owns(data, car.Id, slot, style))
+        if (!Mods.Owns(data, car.Id, c, option))
         {
-            int price = Parts.Price(car, slot, style);
+            int price = Mods.Price(car, c, option);
             if (price > data.Credits) return false;
             data.Credits -= price;
-            var owned = data.PartsOwned.GetValueOrDefault(car.Id) is { Length: Parts.Slots } o ? o : new int[Parts.Slots];
-            owned[slot] |= 1 << style;
-            data.PartsOwned[car.Id] = owned;
+            Mods.Own(data, car.Id, c, option);
         }
-        return InstallPart(data, car, slot, style);
-    }
-
-    public static bool SetPartColor(SaveData data, CarSpec car, int color)
-    {
-        if (color < 0 || color >= Parts.Colors.Length || !data.Owned.ContainsKey(car.Id)) return false;
-        data.PartColor[car.Id] = color;
-        return true;
+        return InstallMod(data, car, c, option);
     }
 
     public static bool Sell(SaveData data, CarSpec car)
@@ -139,7 +128,8 @@ public static class Street
         data.Owned.Remove(car.Id);
         data.Paint.Remove(car.Id);
         data.Credits += Resale(data, car);
-        data.Parts.Remove(car.Id); data.PartsOwned.Remove(car.Id); data.PartColor.Remove(car.Id);
+        data.Shop.Cars.Remove(car.Id);
+        data.Mods.Remove(car.Id); data.ModsOwned.Remove(car.Id);
         if (data.Car == car.Id) data.Car = other;
         return true;
     }
@@ -148,6 +138,7 @@ public static class Street
     {
         location ??= Shops[0];
         var car = Car.Make(data.Car, data.Paint.GetValueOrDefault(data.Car));
+        if (data.Shop.Cars.TryGetValue(data.Car, out var build)) car.Setup = build.Profile();
         car.X = location.X; car.Y = location.Y; car.A = location.A;
         return new Run { World = w, Car = car, State = RunState.Free, Target = NextRace(data) };
     }

@@ -6,6 +6,7 @@ namespace Racer.Game.Render;
 public struct ProjectOptions
 {
     public double Roll, Pitch, Spread = 1, Scale, Dark;
+    public PanelPoint?[]? Pick;
     public ProjectOptions() { }
 }
 
@@ -15,31 +16,42 @@ public struct ProjectOptions
 /// </summary>
 public static class CarProjector
 {
-    private const int Ss = 3;
+
     private sealed class Target
     {
         public required SKBitmap Bitmap;
         public required byte[] Samples;
         public required float[] Depth;
     }
-    private static readonly Dictionary<int, Target> Targets = [];
+    private static readonly Dictionary<(int Width, int Samples), Target> Targets = [];
     private static float[] _projected = [];
 
     /// <summary>Renders the car into a shared bitmap of width*width pixels. The result is only valid until the next call of the same size.</summary>
-    public static SKBitmap Project(CarModel m, CarMeshData mesh, double ang, ProjectOptions o, double sq)
+    public static SKBitmap Project(CarModel m, CarMeshData mesh, double ang, ProjectOptions o, double sq, int samples = 3)
     {
         var v = mesh.Vertices; var indices = mesh.Indices; var palette = mesh.Palette; var atlas = mesh.Atlas;
         double scale = o.Scale > 0 ? o.Scale : m.WorldScale;
-        double ss = Ss * scale;
+        double ss = samples * scale;
         double radius = Sim.Hypot(m.Sx, m.Sy) / 2 + m.Sz;
         int width = (int)(Math.Ceiling((radius * scale + 1) / 16) * 32);
-        int size = width * Ss;
+        int size = width * samples;
         Target t;
         lock (Targets)
         {
-            if (!Targets.TryGetValue(width, out t!))
-                Targets[width] = t = new Target { Bitmap = Pixels.Make(width, width), Samples = new byte[size * size * 4], Depth = new float[size * size] };
+            if (!Targets.TryGetValue((width, samples), out t!))
+            {
+                // A large turntable buffer can hold millions of samples. Keep only a few recent sizes.
+                while (Targets.Count >= 5)
+                {
+                    var old = Targets.Keys.First();
+                    Targets[old].Bitmap.Dispose();
+                    Targets.Remove(old);
+                }
+                Targets[(width, samples)] = t = new Target { Bitmap = Pixels.Make(width, width), Samples = new byte[size * size * 4], Depth = new float[size * size] };
+            }
         }
+        if (o.Pick!=null && o.Pick.Length!=width*width) throw new ArgumentException("Pick buffer size");
+        if (o.Pick!=null) Array.Clear(o.Pick);
         var pixels = t.Samples; var depth = t.Depth;
         Array.Clear(pixels); Array.Fill(depth, float.NegativeInfinity);
         double up = Math.Sqrt(1 - sq * sq), c = Math.Cos(ang), s = Math.Sin(ang);
@@ -60,12 +72,14 @@ public static class CarProjector
             double sky = horizon * horizon * (3 - 2 * horizon);
             double sun = Math.Pow(Math.Max(0, 2 * eye * (-.35 * nx - .38 * ny + .86 * nz) + .38 * up - .86 * sq), 32);
             pr[i + 5] = (float)(sky * (1 - o.Dark * .85));
+            pr[i + 6] = (float)eye;
             pr[i + 3] = (float)(.73 + .36 * light);
             pr[i + 4] = (float)(v[i + 8] / 255 * (22 * sun + 7 * sky) * (1 - o.Dark * .7));
             left = Math.Min(left, pr[i]); right = Math.Max(right, pr[i]);
             top = Math.Min(top, pr[i + 1]); bottom = Math.Max(bottom, pr[i + 1]);
         }
         var tint = m.Tint;
+        var shade = m.Shade;
         for (int tri = 0; tri < indices.Length; tri += 3)
         {
             int a = indices[tri] * 13, b = indices[tri + 1] * 13, d = indices[tri + 2] * 13;
@@ -108,11 +122,16 @@ public static class CarProjector
                         pixels[offset + ch] = Pixels.Clamp8(gloss + sky * (.045 + .05 * ch) * 255 + light * tn * (mode != 0 && !glass ? palette[texel + ch] / 255.0 : 1));
                     }
                     pixels[offset + 3] = 255;
-                    if (flags >= 128 && m.Paint != 0)
+                    bool body = false;
+                    // Some textured imports split saturated factory paint across flagged and
+                    // unflagged materials. Only extend the mask for a close chromatic match.
+                    bool secondary = shade!=null && mode is >0 and <127 && Math.Min(tint[0],Math.Min(tint[1],tint[2]))<.65;
+                    if ((flags >= 128 || secondary) && (m.Paint != 0 || shade != null))
                     {
                         double r = pixels[offset], g = pixels[offset + 1], bl = pixels[offset + 2];
                         double max = Math.Max(r, Math.Max(g, bl));
-                        if (max > tint[3] && Math.Max(Math.Abs(r / max - tint[0]), Math.Max(Math.Abs(g / max - tint[1]), Math.Abs(bl / max - tint[2]))) < .3)
+                        body = max > (shade == null ? tint[3] : Math.Min(tint[3], 12)) && Math.Max(Math.Abs(r / max - tint[0]), Math.Max(Math.Abs(g / max - tint[1]), Math.Abs(bl / max - tint[2]))) < (flags >= 128 ? .3 : .22);
+                        if (body && shade == null)
                         {
                             double lt = .38 + (.3 * r + .59 * g + .11 * bl) / 255;
                             pixels[offset] = Pixels.Clamp8((m.Paint >> 16) * lt);
@@ -120,32 +139,59 @@ public static class CarProjector
                             pixels[offset + 2] = Pixels.Clamp8((m.Paint & 255) * lt);
                         }
                     }
+                    if (shade != null)
+                    {
+                        double Lerp(int k) => v[a + k] * wa + v[b + k] * wb + v[d + k] * wd;
+                        if (o.Pick!=null && x%samples==0 && y%samples==0)
+                            o.Pick[x/samples+width*(y/samples)] = body ? shade.Locate(Lerp(0),Lerp(1),Lerp(2),Lerp(11),Lerp(12)) : null;
+                        shade.Pixel(pixels, offset, body, glass, Lerp(0), Lerp(1), Lerp(2), Lerp(10), Lerp(11), Lerp(12),
+                            pr[a + 6] * wa + pr[b + 6] * wb + pr[d + 6] * wd);
+                    }
                 }
         }
-        Resolve(pixels, width, t.Bitmap, Math.Max(1, (int)Math.Floor(left / Ss) - 1), Math.Max(1, (int)Math.Floor(top / Ss) - 1),
-            Math.Min(width - 2, (int)Math.Ceiling(right / Ss)), Math.Min(width - 2, (int)Math.Ceiling(bottom / Ss)));
+        Resolve(pixels, width, samples, t.Bitmap, Math.Max(1, (int)Math.Floor(left / samples) - 1), Math.Max(1, (int)Math.Floor(top / samples) - 1),
+            Math.Min(width - 2, (int)Math.Ceiling(right / samples)), Math.Min(width - 2, (int)Math.Ceiling(bottom / samples)));
         return t.Bitmap;
     }
 
     /// <summary>A one-pixel tent filter smooths changes in coverage as a narrow strip moves across the sample grid.</summary>
-    private static void Resolve(byte[] samples, int size, SKBitmap target, int left, int top, int right, int bottom)
+    private static void Resolve(byte[] data, int size, int samples, SKBitmap target, int left, int top, int right, int bottom)
     {
         var outPx = target.GetPixelSpan();
         outPx.Clear();
-        int stride = size * Ss;
+        int stride = size * samples;
         for (int y = top; y <= bottom; y++)
             for (int x = left; x <= right; x++)
             {
                 double r = 0, g = 0, b = 0, weight = 0;
-                int center = ((y * Ss + 1) * stride + x * Ss + 1) * 4;
+                if (samples == 1)
+                {
+                    int index=(y*stride+x)*4;
+                    if (data[index+3]!=0) Pixels.Put(outPx,index,data[index],data[index+1],data[index+2],255);
+                    continue;
+                }
+                if (samples == 2)
+                {
+                    int first = 8 * (y * stride + x);
+                    for (int dy = 0; dy < 2; dy++)
+                        for (int dx = 0; dx < 2; dx++)
+                        {
+                            int ix = first + (dy * stride + dx) * 4;
+                            if (data[ix + 3] == 0) continue;
+                            r += data[ix]; g += data[ix + 1]; b += data[ix + 2]; weight++;
+                        }
+                    if (weight > 0) Pixels.Put(outPx, (y * size + x) * 4, Pixels.Clamp8(r / weight), Pixels.Clamp8(g / weight), Pixels.Clamp8(b / weight), Pixels.Clamp8(255 * weight / 4));
+                    continue;
+                }
+                int center = ((y * samples + 1) * stride + x * samples + 1) * 4;
                 for (int row = -2; row <= 2; row++)
                 {
                     int p = center + row * stride * 4 - 8;
                     for (int col = -2; col <= 2; col++, p += 4)
                     {
-                        if (samples[p + 3] == 0) continue;
+                        if (data[p + 3] == 0) continue;
                         int w = (3 - Math.Abs(row)) * (3 - Math.Abs(col));
-                        weight += w; r += samples[p] * w; g += samples[p + 1] * w; b += samples[p + 2] * w;
+                        weight += w; r += data[p] * w; g += data[p + 1] * w; b += data[p + 2] * w;
                     }
                 }
                 if (weight == 0) continue;

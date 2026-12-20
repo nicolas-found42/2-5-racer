@@ -4,9 +4,10 @@ using Racer.Core;
 namespace Racer.Game.Render;
 
 /// <summary>
-/// Cosmetic parts. A car's mesh stays untouched; the parts are generated from its measured surface
-/// (see tools/car_fit.py), appended to a copy of the mesh and drawn with the same projector.
-/// Nothing here is modelled per car: every part is built from the car's own dimensions and contours.
+/// Cosmetic customization. A car's mesh stays untouched; parts are generated from its measured surface
+/// (see tools/car_fit.py and tools/car_mesh_fit.py), appended to a copy of the mesh, the body is lowered
+/// or the wheels pushed out by moving copied vertices, and paint, vinyls and tints are applied per pixel
+/// by the projector. Nothing here is modelled per car: every part is built from the car's own measurements.
 /// </summary>
 public static partial class CarKit
 {
@@ -19,35 +20,77 @@ public static partial class CarKit
     {
         public readonly Dictionary<string, (CarMeshData Mesh, CarModel Model)> ByKey = [];
         public readonly Queue<string> Order = new();
+        public readonly Dictionary<string, CarModel> Shaded = [];
     }
     private static readonly ConditionalWeakTable<CarMeshData, Composites> Cache = new();
 
-    /// <summary>The mesh and model to draw: the car itself when stock, otherwise a composite with its parts.</summary>
-    public static (CarMeshData Mesh, CarModel Model) Resolve(CarMeshData mesh, CarModel model, Loadout? loadout)
+    /// <summary>The body colour a look paints the car: the paint-shop colour, else the showroom paint.</summary>
+    public static int BodyRgb(CarModel model, CarLook? look)
     {
-        if (loadout == null || CarFit.For(model.Spec.Id) is not { } fit) return (mesh, model);
-        int body = model.Paint != 0 ? model.Paint : model.Spec.Factory;
-        var (_, rgb) = Parts.Colors[Math.Clamp(loadout.Color, 0, Parts.Colors.Length - 1)];
-        string key = loadout.Key + "|" + body;
+        int pick = look?[Mods.Get("paint")] ?? 0;
+        if (pick > 0) return Mods.PaintColors[pick].Rgb;
+        return model.Paint != 0 ? model.Paint : model.Spec.Factory;
+    }
+
+    /// <summary>The colour a "follow the body" swatch resolves to, or the swatch itself.</summary>
+    public static int Swatch(ModCategory c, int option, int body)
+    {
+        int rgb = c.Options[Math.Clamp(option, 0, c.Options.Length - 1)].Rgb;
+        return rgb < 0 ? body : rgb;
+    }
+
+    /// <summary>The mesh and model to draw: the car itself when stock, otherwise a composite and/or a shaded model.</summary>
+    public static (CarMeshData Mesh, CarModel Model) Resolve(CarMeshData mesh, CarModel model, CarLook? look)
+    {
+        if (look == null || look.IsStock || CarFit.For(model.Spec.Id) is not { } fit) return (mesh, model);
+        int body = BodyRgb(model, look);
         var table = Cache.GetOrCreateValue(mesh);
         lock (table)
         {
-            if (table.ByKey.TryGetValue(key, out var hit)) return hit;
-            var made = Compose(mesh, model, fit, loadout, rgb < 0 ? body : rgb);
-            table.ByKey[key] = made; table.Order.Enqueue(key);
-            while (table.Order.Count > Keep) table.ByKey.Remove(table.Order.Dequeue());
-            return made;
+            var made = (mesh, model);
+            if (look.HasGeometry)
+            {
+                string key = look.GeometryKey + "|" + body;
+                if (!table.ByKey.TryGetValue(key, out made))
+                {
+                    made = Compose(mesh, model, fit, look, body);
+                    table.ByKey[key] = made; table.Order.Enqueue(key);
+                    while (table.Order.Count > Keep)
+                    {
+                        string old = table.Order.Dequeue();
+                        table.ByKey.Remove(old);
+                        foreach (var k in table.Shaded.Keys.Where(k => k.StartsWith(old + "#", StringComparison.Ordinal)).ToList()) table.Shaded.Remove(k);
+                    }
+                }
+            }
+            string shadeKey = (look.HasGeometry ? look.GeometryKey + "|" + body : "stock") + "#" + look.Key + "|" + model.Paint;
+            if (!table.Shaded.TryGetValue(shadeKey, out var shaded))
+            {
+                if (table.Shaded.Count > 4 * Keep) table.Shaded.Clear();
+                shaded = table.Shaded[shadeKey] = CarShade.Apply(made.Item2, fit, look, body, look.HasGeometry ? Pad : 0);
+            }
+            return (made.Item1, shaded);
         }
     }
 
-    /// <summary>Builds the parts alone, for tests and contact sheets: vertices, indices and the highest point reached.</summary>
-    public static Builder Build(CarFit fit, int[] styles, int color)
+    /// <summary>The kit colour: the swatch, or the body colour for "Body colour".</summary>
+    public static int KitRgb(CarLook look, int body) => Swatch(Mods.Get("kitcolor"), look[Mods.Get("kitcolor")], body);
+
+    /// <summary>
+    /// Builds the body parts alone. When the kit follows the body colour and <paramref name="factory"/> is given, body-coloured
+    /// panels are made in the factory colour and flagged paintable, so the projector paints and finishes them like the body.
+    /// </summary>
+    public static Builder Build(CarFit fit, CarLook look, int body, int factory = -1)
     {
-        var b = new Builder { Rgb = color, Skin = color };
-        for (int slot = 0; slot < Parts.Slots; slot++)
+        int color = KitRgb(look, body);
+        bool follows = factory >= 0 && Mods.Get("kitcolor").Options[look["kitcolor"]].Rgb == -2;
+        if (follows) color = factory;
+        var b = new Builder { Rgb = color, Skin = color, Flags = follows ? 128 : 0 };
+        for (int slot = 0; slot < Mods.BodySlots.Length; slot++)
         {
-            int style = slot < styles.Length ? styles[slot] : 0;
+            int style = look[Mods.BodySlots[slot]];
             if (style <= 0 || !fit.Has((PartSlot)slot)) continue;
+            if (look.Build!=null && slot is 0 or 2 or 3 && look.Build.At(Mods.BodySlots[slot])==null) continue;
             switch ((PartSlot)slot)
             {
                 case PartSlot.Front: Front(b, fit, style, color); break;
@@ -57,33 +100,44 @@ public static partial class CarKit
                 case PartSlot.Spoiler: Spoiler(b, fit, style, color); break;
             }
         }
+        if (!fit.IsBike) Extras(b, fit, look, color);
+        if (!fit.IsBike) Details(b, fit, look, color);
+        if (look.Build!=null) Hardware(b,fit,look.Build);
         b.Constrain(fit);
         return b;
     }
 
-    private static (CarMeshData, CarModel) Compose(CarMeshData mesh, CarModel model, CarFit fit, Loadout loadout, int color)
+    private static (CarMeshData, CarModel) Compose(CarMeshData mesh, CarModel model, CarFit fit, CarLook look, int body)
     {
-        var b = Build(fit, loadout.Styles, color);
-        int count = mesh.Vertices.Length / 13;
-        var vertices = new float[mesh.Vertices.Length + b.Vertices.Count];
+        var parts = Build(fit, look, body, model.Spec.Factory);
+        var stance = Stance.For(fit, look);
+        var wheels = BuildWheels(fit, look, body, stance);
+        int count = mesh.Vertices.Length / 13, partCount = parts.Vertices.Count / 13;
+        var vertices = new float[mesh.Vertices.Length + parts.Vertices.Count + wheels.Vertices.Count];
         Array.Copy(mesh.Vertices, vertices, mesh.Vertices.Length);
-        for (int i = 0; i < mesh.Vertices.Length; i += 13) { vertices[i] += Pad; vertices[i + 1] += Pad; }
-        b.Vertices.CopyTo(vertices, mesh.Vertices.Length);
-        for (int i = mesh.Vertices.Length; i < vertices.Length; i += 13) { vertices[i] += Pad; vertices[i + 1] += Pad; }
-        var indices = new int[mesh.Indices.Length + b.Indices.Count];
+        stance.Move(fit, vertices, mesh.Vertices.Length, look.Build);
+        parts.Vertices.CopyTo(vertices, mesh.Vertices.Length);
+        for (int i = mesh.Vertices.Length; i < mesh.Vertices.Length + parts.Vertices.Count; i += 13)
+            vertices[i + 2] = (float)Math.Max(0.4, vertices[i + 2] - stance.Drop);
+        wheels.Vertices.CopyTo(vertices, mesh.Vertices.Length + parts.Vertices.Count);
+        for (int i = 0; i < vertices.Length; i += 13) { vertices[i] += Pad; vertices[i + 1] += Pad; }
+        var indices = new int[mesh.Indices.Length + parts.Indices.Count + wheels.Indices.Count];
         Array.Copy(mesh.Indices, indices, mesh.Indices.Length);
-        for (int i = 0; i < b.Indices.Count; i++) indices[mesh.Indices.Length + i] = b.Indices[i] + count;
+        if (look.Build!=null) HideDetachedWheels(indices,mesh,fit,look.Build);
+        for (int i = 0; i < parts.Indices.Count; i++) indices[mesh.Indices.Length + i] = parts.Indices[i] + count;
+        for (int i = 0; i < wheels.Indices.Count; i++) indices[mesh.Indices.Length + parts.Indices.Count + i] = wheels.Indices[i] + count + partCount;
 
         var seen = new HashSet<int>();
-        var cells = new List<byte>(mesh.Cells.Length + 3 * b.Boxes.Count * 8);
+        var cells = new List<byte>(mesh.Cells.Length + 3 * (parts.Boxes.Count + wheels.Boxes.Count) * 8);
+        int drop = (int)Math.Round(stance.Drop);
         for (int i = 0; i < mesh.Cells.Length; i += 3)
         {
-            int x = mesh.Cells[i] + Pad, y = mesh.Cells[i + 1] + Pad, z = mesh.Cells[i + 2];
-            seen.Add(x | y << 8 | z << 16);
+            int x = mesh.Cells[i] + Pad, y = mesh.Cells[i + 1] + Pad, z = Math.Max(0, mesh.Cells[i + 2] - drop);
+            if (!seen.Add(x | y << 8 | z << 16)) continue;
             cells.Add((byte)x); cells.Add((byte)y); cells.Add((byte)z);
         }
-        int top = Math.Max(model.Sz, (int)Math.Ceiling(b.MaxZ) + 1);
-        foreach (var (x0, x1, y0, y1, z0, z1) in b.Boxes)
+        int top = Math.Max(model.Sz, (int)Math.Ceiling(Math.Max(parts.MaxZ, wheels.MaxZ)) + 1);
+        foreach (var (x0, x1, y0, y1, z0, z1) in parts.Boxes.Select(b => b with { Z0 = b.Z0 - drop, Z1 = b.Z1 - drop }).Concat(wheels.Boxes))
         {
             for (int x = (int)Math.Floor(x0); x < Math.Ceiling(x1); x++)
                 for (int y = (int)Math.Floor(y0); y < Math.Ceiling(y1); y++)
@@ -102,7 +156,7 @@ public static partial class CarKit
         double ws = model.WorldScale;
         var m = new CarModel
         {
-            Spec = model.Spec, Name = model.Name + "+" + loadout.Key, Tint = model.Tint, Paint = model.Paint,
+            Spec = model.Spec, Name = model.Name + "+" + look.GeometryKey, Tint = model.Tint, Paint = model.Paint,
             Sx = sx, Sy = sy, Sz = top, WorldScale = ws,
             Sw = (int)Math.Ceiling(sx * ws), Sh = (int)Math.Ceiling(sy * ws), N = (int)Math.Ceiling(top * ws),
         };

@@ -4,15 +4,32 @@ using SkiaSharp;
 
 namespace Racer.Game.Platform;
 
-/// <summary>Headless, silent contact sheet: cars wearing every style of one slot, or a full kit, for reviewing the generated parts.</summary>
+/// <summary>Headless, silent contact sheet of customization options on real cars, for reviewing how they fit.</summary>
 public static class PartsSheet
 {
-    /// <summary>One row per car; each column is stock, then style 1.. of the slot, or a full kit when slot is negative.</summary>
-    public static int Run(string file, IReadOnlyList<string> ids, int slot, double angle, int cellSize = 320, int onlyStyle = -1)
+    /// <summary>Street and full kits used when no category is named.</summary>
+    public static readonly (string Id, int Option)[] StreetKit =
+        [("front", 2), ("skirts", 2), ("rear", 2), ("spoiler", 1), ("rims", 1), ("height", 2)];
+    public static readonly (string Id, int Option)[] FullKit =
+        [("front", 5), ("skirts", 5), ("rear", 5), ("hood", 5), ("spoiler", 5), ("fenders", 3), ("roof", 1), ("canards", 1), ("exhaust", 2),
+         ("rims", 9), ("rimsize", 2), ("height", 3), ("offset", 2), ("tint", 2), ("finish", 1), ("vinyl", 5)];
+
+    /// <summary>
+    /// One row per car. With a category, the columns are its options (or stock and one option); without one they are
+    /// stock, a street kit and a full kit. <paramref name="baseLook"/> is applied to every cell, e.g. "paint=3,finish=1".
+    /// </summary>
+    public static int Run(string file, IReadOnlyList<string> ids, string? category, double angle, int cellSize = 320, int onlyOption = -1, string? baseLook = null)
     {
         var meshes = new MeshStore(Paths.DataDir());
-        int cols = slot >= 0 ? (onlyStyle >= 0 ? 2 : Parts.Styles(slot)) : 3, cell = cellSize, rows = ids.Count;
-        using var sheet = new SKBitmap(cols * cell, rows * (cell * 3 / 4));
+        var cat = category != null ? Mods.Get(category) : null;
+        var start = CarLook.Stock;
+        foreach (var kv in (baseLook ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var p = kv.Split('=');
+            start = start.With(Mods.Get(p[0]), int.Parse(p[1]));
+        }
+        int cols = cat != null ? (onlyOption >= 0 ? 2 : cat.Options.Length) : 3, cell = cellSize, rows = ids.Count, ch = cell * 3 / 4;
+        using var sheet = new SKBitmap(cols * cell, rows * ch);
         using var cv = new SKCanvas(sheet);
         cv.Clear(new SKColor(40, 44, 56));
         for (int r = 0; r < rows; r++)
@@ -21,13 +38,11 @@ public static class PartsSheet
             meshes.Ensure(car.Id).Wait();
             for (int c = 0; c < cols; c++)
             {
-                int[] styles = new int[Parts.Slots];
-                int pick = onlyStyle >= 0 ? (c == 0 ? 0 : onlyStyle) : c;
-                if (slot >= 0) styles[slot] = pick;
-                else if (c > 0) for (int s = 0; s < Parts.Slots; s++) styles[s] = c == 1 ? Math.Min(2, Parts.Styles(s) - 1) : Parts.Styles(s) - 1;
-                var loadout = styles.All(s => s == 0) ? null : new Loadout(styles, 0);
-                using var shown = CarPreview.Render(meshes, car, 0, angle, cell, cell * 3 / 4, null, loadout);
-                cv.DrawBitmap(shown!, c * cell, r * (cell * 3 / 4));
+                var look = start;
+                if (cat != null) look = look.With(cat, onlyOption >= 0 ? (c == 0 ? 0 : onlyOption) : c);
+                else if (c > 0) foreach (var (id, opt) in c == 1 ? StreetKit : FullKit) look = look.With(Mods.Get(id), opt);
+                using var shown = CarPreview.Render(meshes, car, 0, angle, cell, ch, null, look);
+                cv.DrawBitmap(shown!, c * cell, r * ch);
             }
         }
         using var img = SKImage.FromBitmap(sheet);

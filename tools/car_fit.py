@@ -4,7 +4,8 @@ Reads the solid voxel cells stored in every data/cars/*.bin (x length toward the
 z up from the ground) and writes csharp/src/Racer.Core/Assets/fit.json. Besides the nose, tail,
 hood and deck landmarks it records compact surface profiles: a top height grid (tail to nose,
 five lateral stations), front and rear contours at five heights, the body-side width and lower
-edge along the sill, the wheel contact patches, the roof trailing edge and a body-style class.
+edge along the sill, the wheel contact patches, the roof trailing edge and a body-style class. car_mesh_fit.py adds the
+wheels measured from the triangles: tyre centre and radius, rim radius, tyre faces and arch gap.
 CarKit builds spoilers, bumpers, skirts and hoods from these numbers, so adding a car needs no
 hand modelling.
 
@@ -15,10 +16,13 @@ import json
 import math
 import struct
 import sys
+from concurrent.futures import ProcessPoolExecutor
 import gzip
 from pathlib import Path
 
 import numpy as np
+
+import car_mesh_fit
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / 'csharp/src/Racer.Core/Assets/catalog.json'
@@ -351,9 +355,19 @@ def fit_car(cells, category):
     }
 
 
+def fit_file(car):
+    """Voxel landmarks plus the wheel record measured from the triangles."""
+    path = ROOT / 'data/cars' / f"{car['id']}.bin"
+    fit = fit_car(read_cells(path), car['category'])
+    fit['wh'] = car_mesh_fit.measure(path, fit)
+    return fit
+
+
 def build():
     cars = json.loads(CATALOG.read_text(encoding='utf-8'))['cars']
-    return {car['id']: fit_car(read_cells(ROOT / 'data/cars' / f"{car['id']}.bin"), car['category']) for car in cars}
+    with ProcessPoolExecutor() as pool:
+        fits = list(pool.map(fit_file, cars, chunksize=8))
+    return {car['id']: fit for car, fit in zip(cars, fits)}
 
 
 def write(fit):
@@ -380,6 +394,7 @@ def problems(fit):
             bad.append(f'{cid}: slots do not match body class')
         if bike and f['body'] != 'bike':
             bad.append(f'{cid}: bike body mismatch')
+        bad.extend(car_mesh_fit.problems(cid, f))
         if f['body'] == 'bike':
             length = f['x1'] - f['x0'] + 1
             if not bike and (f['wheels'] or length > 105):

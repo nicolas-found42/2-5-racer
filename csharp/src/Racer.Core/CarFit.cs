@@ -6,6 +6,9 @@ namespace Racer.Core;
 
 public enum PartSlot { Front, Skirts, Rear, Hood, Spoiler }
 
+/// <summary>One measured wheel: centre (x, z), tyre and stock rim radii, outer and inner tyre faces as distances from the centre line, and the gap up to the arch.</summary>
+public readonly record struct Wheel(double X, double Z, double R, double Rim, double Face, double Inner, double Gap, double CenterY);
+
 /// <summary>Where cosmetic parts bolt onto one car, measured from its mesh by tools/car_fit.py. Voxel units; x runs to the nose.</summary>
 public sealed class CarFit
 {
@@ -60,6 +63,8 @@ public sealed class CarFit
     /// <summary>Lower edge z of the body side at the same stations.</summary>
     [JsonPropertyName("sgz")] public double[] SideGridZ { get; set; } = [];
     [JsonPropertyName("slots")] public List<string> Slots { get; set; } = [];
+    /// <summary>Wheels measured from the triangles by tools/car_mesh_fit.py: rear axle then front, WheelFields numbers each. Empty for bikes.</summary>
+    [JsonPropertyName("wh")] public double[] WheelData { get; set; } = [];
 
     public const int GridX = 17, GridY = 5, GridZ = 5, SideN = 9;
     public static readonly double[] YFrac = [0, .22, .44, .66, .84];
@@ -67,12 +72,24 @@ public sealed class CarFit
 
     public bool Has(PartSlot slot) => Slots.Contains(slot.ToString().ToLowerInvariant());
     public bool IsPickup => Body == "pickup";
+    public bool IsBike => Body == "bike";
+    public const int WheelFields = 8;
+    public bool HasWheels => WheelData.Length == 2 * WheelFields;
+    /// <summary>One axle (0 rear, 1 front) as measured; null for bikes.</summary>
+    public Wheel? WheelAt(int axle)
+    {
+        if (!HasWheels) return null;
+        var w = WheelData.AsSpan(axle * WheelFields, WheelFields);
+        return new Wheel(w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+    }
+    /// <summary>How far the body can drop before its lowest edge nears the ground (voxels).</summary>
+    public double Clearance => Math.Min(Math.Min(NoseZ, TailZ), SideGridZ.Length > 0 ? SideGridZ.Min() : SillZ);
     public bool IsHatch => Body == "hatch";
 
     private static (int I, double T) Cell(double[] nodes, double v)
     {
         if (nodes.Length < 2 || v <= nodes[0]) return (0, 0);
-        if (v >= nodes[^1]) return (nodes.Length - 1, 0);
+        if (v >= nodes[^1]) return (nodes.Length - 2, 1);
         int i = 0;
         while (i < nodes.Length - 2 && v > nodes[i + 1]) i++;
         return (i, (v - nodes[i]) / (nodes[i + 1] - nodes[i]));
@@ -99,7 +116,7 @@ public sealed class CarFit
 
     private static double Contour(double[] grid, double y, double z, double baseZ, double origin, double limit)
     {
-        if (grid.Length < GridZ * GridY) return limit;
+        if (grid.Length < GridZ * GridY) return origin;
         var (iz, tz) = Cell(ZOff, z - baseZ);
         // Contour rows are indexed by z (outer), columns by the lateral fraction |y-yc| / (0.84 hw).
         double gy = Math.Clamp(Math.Abs(y) / (YFrac[^1] * Math.Max(1, limit)), 0, 1.0) * (GridY - 1);
@@ -132,83 +149,4 @@ public sealed class CarFit
             ?? throw new InvalidOperationException("fit.json is not embedded");
         return JsonSerializer.Deserialize<Dictionary<string, CarFit>>(stream) ?? [];
     }
-}
-
-/// <summary>The five cosmetic slots, their styles, colours and prices.</summary>
-public static class Parts
-{
-    public const int Slots = 5;
-    public static readonly string[] SlotNames = ["Front", "Skirts", "Rear", "Hood", "Spoiler"];
-    /// <summary>Style 0 is the stock look and is always free.</summary>
-    public static readonly string[][] StyleNames =
-    [
-        ["Stock", "Contour lip", "GT splitter", "Corner kit", "Vented fascia", "Bull bar"],
-        ["Stock", "Aero blade", "Stepped splitter", "Vented skirt", "Winglet rail", "Widebody pods"],
-        ["Stock", "Spat lip", "Shark-fin diffuser", "GT3 diffuser", "Vented surround", "Rear bar"],
-        ["Stock", "Rally scoop", "Twin vents", "Power dome", "Carbon hood", "Gill louvers"],
-        ["Stock", "Deck lip", "Ducktail", "Sport wing", "GT swan-neck", "Active blade"],
-    ];
-    /// <summary>Colour 0 follows the car's paint.</summary>
-    public static readonly (string Name, int Rgb)[] Colors = [("Body", -1), ("Carbon", 0x4a5160), ("White", 0xecedf0), ("Red", 0xd62a2a)];
-    private static readonly double[] SlotRate = [.035, .030, .035, .045, .045];
-    private static readonly double[] StyleTier = [0, 1, 1.3, 1.6, 2.0, 1.9];
-
-    public static int Styles(int slot) => StyleNames[slot].Length;
-
-    public static int Price(CarSpec car, int slot, int style)
-    {
-        if (style <= 0) return 0;
-        return Math.Max(150, (int)Math.Round(car.Price * SlotRate[slot] * StyleTier[style] / 50) * 50);
-    }
-
-    /// <summary>The slots this car can take; bikes have none.</summary>
-    public static bool Fits(string carId, int slot) => CarFit.For(carId)?.Has((PartSlot)slot) ?? false;
-
-    public static int[] Installed(SaveData d, string carId)
-    {
-        var have = d.Parts.GetValueOrDefault(carId);
-        var owned = d.PartsOwned.GetValueOrDefault(carId);
-        var result = new int[Slots];
-        for (int s = 0; s < Slots; s++)
-        {
-            int style = have != null && s < have.Length ? have[s] : 0;
-            bool bought = owned != null && s < owned.Length && (owned[s] >> style & 1) != 0;
-            result[s] = style > 0 && style < Styles(s) && bought && Fits(carId, s) ? style : 0;
-        }
-        return result;
-    }
-
-    public static bool Owns(SaveData d, string carId, int slot, int style)
-    {
-        if (style <= 0) return true;
-        var owned = d.PartsOwned.GetValueOrDefault(carId);
-        return owned != null && slot < owned.Length && (owned[slot] >> style & 1) != 0;
-    }
-
-    public static int Color(SaveData d, string carId) => Math.Clamp(d.PartColor.GetValueOrDefault(carId), 0, Colors.Length - 1);
-
-    /// <summary>What the car wears, or null when it is stock.</summary>
-    public static Loadout? Loadout(SaveData d, string carId)
-    {
-        var styles = Installed(d, carId);
-        return styles.All(s => s == 0) ? null : new Loadout(styles, Color(d, carId));
-    }
-
-    /// <summary>Credits spent on a car's parts; selling the car returns part of it.</summary>
-    public static double Spent(SaveData d, CarSpec car)
-    {
-        var owned = d.PartsOwned.GetValueOrDefault(car.Id);
-        if (owned == null) return 0;
-        double total = 0;
-        for (int s = 0; s < Math.Min(Slots, owned.Length); s++)
-            for (int style = 1; style < Styles(s); style++)
-                if ((owned[s] >> style & 1) != 0) total += Price(car, s, style);
-        return total;
-    }
-}
-
-/// <summary>A set of part styles, one per slot, and a colour.</summary>
-public sealed record Loadout(int[] Styles, int Color)
-{
-    public string Key => string.Join("", Styles) + ":" + Color;
 }

@@ -1,0 +1,336 @@
+using Racer.Core;
+
+namespace Racer.Game.Render;
+
+/// <summary>
+/// Layered per-pixel livery. Paint is the base; fitted panel masks (hood, roof, trunk) recolor body panels;
+/// the original vinyl pattern sits on top; then a second vinyl, a decal and a race number each get their own
+/// colour, transform stack (scale, rotation, position, mirror, opacity) and alpha blend. Every layer is evaluated
+/// from car-space position and normal only, so it conforms to any body without UVs or per-pixel allocations.
+/// </summary>
+public sealed partial class CarShade
+{
+    private static readonly double[] LiveryScale = [1, .75, 1.25, 1.5, 2, .5];
+    private static readonly double[] LiveryRot = [0, -15, 15, -30, 30, 45, 90];
+    private static readonly double[] LiveryPosX = [0, .08, -.08, .16, -.16];
+    private static readonly double[] LiveryPosY = [0, .09, -.09, .18, -.18];
+    private static readonly double[] LiveryAlpha = [1, .8, .6, .4, .25];
+
+    // 3x5 glyphs, top row in the highest three bits.
+    private static readonly int[] DigitBits =
+    [
+        0b111_101_101_101_111, // 0
+        0b010_110_010_010_111, // 1
+        0b111_001_111_100_111, // 2
+        0b111_001_111_001_111, // 3
+        0b101_101_111_001_001, // 4
+        0b111_100_111_001_111, // 5
+        0b111_100_111_101_111, // 6
+        0b111_001_010_010_010, // 7
+        0b111_101_111_101_111, // 8
+        0b111_101_111_001_111, // 9
+    ];
+
+    private int Vinyl2, Vinyl2Rgb, Decal, DecalRgb, Number, NumberRgb;
+    private int PanelHood = -1, PanelRoof = -1, PanelTrunk = -1;
+    private double V2Scale = 1, V2Cos = 1, V2Sin, V2Dx, V2Dy, V2Alpha = 1;
+    private bool V2Mirror;
+    private double DScale = 1, DCos = 1, DSin, DDx, DDy, DAlpha = 1;
+    private bool DMirror;
+    private double NScale = 1, NCos = 1, NSin, NDx, NDy, NAlpha = 1;
+    private bool NMirror;
+    private int NumA = -1, NumB = -1;
+    // Fitted panel landmarks in the drawn mesh's coordinates.
+    private double FitHx, FitDx, FitRx;
+
+    /// <summary>Reads the livery categories from a look and fits their masks to this car. Called after CarShade.Apply initializes the base fields.</summary>
+    public void ApplyLivery(CarFit fit, CarLook look)
+    {
+        double shift = X0 - fit.X0;
+        FitHx = fit.Hx + shift;
+        FitDx = fit.Dx + shift;
+        FitRx = fit.RoofX + shift;
+
+        PanelHood = PanelRgb(look, "panelhood");
+        PanelRoof = PanelRgb(look, "panelroof");
+        PanelTrunk = PanelRgb(look, "paneltrunk");
+
+        Vinyl2 = look["vinyl2"];
+        Vinyl2Rgb = SwatchRgb(look, "vinyl2color");
+        V2Scale = Pick(LiveryScale, look["vinyl2scale"]);
+        double rot = Pick(LiveryRot, look["vinyl2rotate"]) * Math.PI / 180;
+        V2Cos = Math.Cos(rot); V2Sin = Math.Sin(rot);
+        V2Dx = Pick(LiveryPosX, look["vinyl2x"]);
+        V2Dy = Pick(LiveryPosY, look["vinyl2y"]);
+        V2Mirror = look["vinyl2mirror"] != 0;
+        V2Alpha = Pick(LiveryAlpha, look["vinyl2opacity"]);
+
+        Decal = look["decal"];
+        DecalRgb = SwatchRgb(look, "decalcolor");
+        DScale = Pick(LiveryScale, look["decalscale"]);
+        rot = Pick(LiveryRot, look["decalrotate"]) * Math.PI / 180;
+        DCos = Math.Cos(rot); DSin = Math.Sin(rot);
+        DDx = Pick(LiveryPosX, look["decalx"]);
+        DDy = Pick(LiveryPosY, look["decaly"]);
+        DMirror = look["decalmirror"] != 0;
+        DAlpha = Pick(LiveryAlpha, look["decalopacity"]);
+
+        Number = look["number"];
+        NumberRgb = SwatchRgb(look, "numbercolor");
+        NScale = Pick(LiveryScale, look["numberscale"]);
+        rot = Pick(LiveryRot, look["numberrotate"]) * Math.PI / 180;
+        NCos = Math.Cos(rot); NSin = Math.Sin(rot);
+        NDx = Pick(LiveryPosX, look["numberx"]);
+        NDy = Pick(LiveryPosY, look["numbery"]);
+        NMirror = look["numbermirror"] != 0;
+        NAlpha = Pick(LiveryAlpha, look["numberopacity"]);
+        string text = Mods.NumberText(Number);
+        NumA = text.Length >= 1 ? text[0] - '0' : -1;
+        NumB = text.Length >= 2 ? text[1] - '0' : -1;
+    }
+
+    private static int PanelRgb(CarLook look, string id)
+    {
+        var c = Mods.Get(id);
+        int o = look[c];
+        return o > 0 ? c.Options[o].Rgb : -1;
+    }
+
+    private static int SwatchRgb(CarLook look, string id)
+    {
+        var c = Mods.Get(id);
+        int rgb = c.Options[look[c]].Rgb;
+        return rgb < 0 ? look[Mods.Get("paint")] : rgb;
+    }
+
+    private static double Pick(double[] values, int option) => values[Math.Clamp(option, 0, values.Length - 1)];
+
+    /// <summary>The final body colour of one pixel before finish shading. Position and normal are car space.</summary>
+    public int LiveryRgb(double x, double y, double z, double nx, double ny, double nz)
+    {
+        int rgb = Paint;
+        if ((PanelHood >= 0 || PanelRoof >= 0 || PanelTrunk >= 0) && nz > .3)
+        {
+            int panel = -1;
+            if (PanelHood >= 0 && x >= FitHx - .5) panel = PanelHood;
+            else if (PanelRoof >= 0 && x >= FitRx - .5 && x <= FitHx + .5) panel = PanelRoof;
+            else if (PanelTrunk >= 0 && x <= FitDx + .5) panel = PanelTrunk;
+            if (panel >= 0) rgb = MixRgb(rgb, panel, Smooth(.3, .62, nz));
+        }
+        if (Vinyl > 0 && Pattern(x, y, z, nx, ny, nz)) rgb = VinylRgb;
+
+        if (Vinyl2 > 0 && SurfaceQr(x, y, z, nx, ny, nz, out double q, out double r, out int face))
+        {
+            if (face != 0 || SideBand(z))
+            {
+                Transform(ref q, ref r, V2Scale, V2Cos, V2Sin, V2Dx, V2Dy, V2Mirror);
+                if (SecondPattern(Vinyl2, q, r, face)) rgb = MixRgb(rgb, Vinyl2Rgb, V2Alpha);
+            }
+        }
+        if (Decal > 0 && SideQr(x, y, z, nx, ny, nz, out q, out r))
+        {
+            Transform(ref q, ref r, DScale, DCos, DSin, DDx, DDy, DMirror);
+            if (DecalHit(Decal, q, r)) rgb = MixRgb(rgb, DecalRgb, DAlpha);
+        }
+        if (Number > 0 && NumA >= 0 && SideQr(x, y, z, nx, ny, nz, out q, out r))
+        {
+            Transform(ref q, ref r, NScale, NCos, NSin, NDx, NDy, NMirror);
+            if (NumberHit(q, r)) rgb = MixRgb(rgb, NumberRgb, NAlpha);
+        }
+        return rgb;
+    }
+
+    private bool SideBand(double z)
+    {
+        double t = z / H;
+        return t > .1 && t < .88;
+    }
+
+    /// <summary>Centred, height-normalised surface coordinates per face: 0 side, 1 top, 2 end. Mirrored across the centreline.</summary>
+    private bool SurfaceQr(double x, double y, double z, double nx, double ny, double nz, out double q, out double r, out int face)
+    {
+        bool top = nz > .55, end = !top && Math.Abs(nx) > Math.Abs(ny);
+        if (top)
+        {
+            q = (x - X0 - .5 * L) / H;
+            r = (y - Yc) / H;
+            face = 1;
+            return true;
+        }
+        if (end)
+        {
+            q = (y - Yc) / H;
+            r = z / H - .46;
+            face = 2;
+            return true;
+        }
+        q = (x - X0 - .5 * L) / H;
+        if (y < Yc) q = -q;
+        r = z / H - .46;
+        face = 0;
+        return true;
+    }
+
+    /// <summary>Side-face coordinates (q along the car, r up), mirrored across the car's centreline so both flanks read outward.</summary>
+    private bool SideQr(double x, double y, double z, double nx, double ny, double nz, out double q, out double r)
+    {
+        bool top = nz > .55, end = !top && Math.Abs(nx) > Math.Abs(ny);
+        q = r = 0;
+        if (top || end) return false;
+        double t = z / H;
+        if (t <= .1 || t >= .9) return false;
+        q = (x - X0 - .5 * L) / H;
+        if (y < Yc) q = -q;
+        r = t - .46;
+        return true;
+    }
+
+    private void Transform(ref double q, ref double r, double scale, double cos, double sin, double dx, double dy, bool mirror)
+    {
+        double aspect = L / H;
+        q -= dx * aspect;
+        r -= dy;
+        if (mirror) q = -q;
+        q /= scale;
+        r /= scale;
+        double tq = q * cos - r * sin;
+        r = q * sin + r * cos;
+        q = tq;
+    }
+
+    private bool SecondPattern(int style, double q, double r, int face)
+    {
+        switch (style)
+        {
+            case 1: return Math.Abs(Math.Abs(r) - .13) < .045; // twin lengthwise stripes
+            case 2: return Math.Abs(r) < .085; // centre band
+            case 3: return Math.Abs(r) < .06 || Math.Abs(Math.Abs(r) - .18) < .032; // trident bands
+            case 4: return Math.Abs(q + r * .9 - .05) < .075; // diagonal slash
+            case 5: return Math.Abs(r - .12 * Math.Sin(q * 8)) < .05; // chevron wave
+            case 6: // polka dots
+            {
+                double u = Frac(q * 3.2) - .5, v = Frac(r * 3.2) - .5;
+                return u * u + v * v < .055;
+            }
+            case 7: // overlapping scale arcs
+            {
+                double u = Frac(q * 4) - .5, v = Frac(r * 4) - .5;
+                double ring = u * u + v * v;
+                return ring < .2 && ring > .09;
+            }
+            case 8: return Noise(q * 4.5 + 3.1, r * 4.5, 1.7) > .55; // camo blobs
+            case 9: return Noise(q * 11, r * 11, 2.3) > .67; // splatter
+            case 10: // hex mesh lines
+            {
+                double a = q / .22, c = r / .2 + (Math.Floor(a) % 2 == 0 ? .5 : 0);
+                return Frac(a) < .16 || Math.Abs(Frac(c) - .5) > .37;
+            }
+            case 11: return r > -.4 && r < .34 && q > .1 + .2 * Tri(r * 6 + q * 1.5); // flames from the nose
+            case 12: return Math.Abs(r - .1 * Math.Sin(q * 10)) < .042; // wave pinstripe
+            case 13: return q < -.35 && Math.Abs(r) < .3; // rear quarter panel
+            case 14: // sunburst rays
+            {
+                double rr = q * q + r * r;
+                if (rr > .36 * .36 || rr < .01) return false;
+                return Frac(Math.Atan2(r, q) / Math.PI * 5 + .5) < .5;
+            }
+            default: // fade speckle toward the sill
+            {
+                if (r > .12) return false;
+                double k = Math.Clamp((.14 - r) * 2.2, 0, .85);
+                return Hash(Math.Floor(q * 7), Math.Floor(r * 9), 1.3) < k;
+            }
+        }
+    }
+
+    private bool DecalHit(int style, double q, double r)
+    {
+        switch (style)
+        {
+            case 1: // star
+            {
+                double rr = q * q + r * r;
+                if (rr > .055) return false;
+                double a = Math.Atan2(r, q);
+                double rad = .075 + .14 * Tri(a * 5 / (2 * Math.PI) + .5);
+                return rr < rad * rad;
+            }
+            case 2: return Math.Abs(q) * .72 + Math.Abs(r) < .2; // diamond
+            case 3: // crown
+            {
+                if (r < -.16 || r > .2 || Math.Abs(q) > .24) return false;
+                if (r < .04) return true;
+                double t = (r - .04) / .16;
+                return t < .45 + .55 * Math.Abs(Math.Cos(q * 13 + 1.57)) && Math.Abs(q) > .015;
+            }
+            case 4: // bolt
+            {
+                if (Math.Abs(q) > .16 || Math.Abs(r) > .22) return false;
+                double edge = .62 - r * 2.2;
+                return Math.Abs(q - edge * .16) < .055 + (r > 0 ? .02 : 0);
+            }
+            case 5: return Math.Abs(r) < .045 || Math.Abs(Math.Abs(r) - .13) < .045; // triple bars
+            case 6: // ring
+            {
+                double rr = q * q + r * r;
+                return rr < .05 && rr > .022;
+            }
+            case 7: // wing
+            {
+                if (r < -.08 || r > .18 || Math.Abs(q) > .3) return false;
+                double slope = .1 - Math.Abs(q) * .55;
+                return r > slope - .06 && r < slope + .08;
+            }
+            case 8: // chevrons
+            {
+                if (Math.Abs(r) > .22 || Math.Abs(q) > .26) return false;
+                double f = (q + Math.Abs(r) * .75) * 3.2 + .5;
+                return Frac(f) < .34;
+            }
+            default: // crest shield
+            {
+                if (r < -.2 || r > .2) return false;
+                double half = r > 0 ? .2 - r * .45 : .2 + r * .35;
+                if (Math.Abs(q) > half) return false;
+                return !(Math.Abs(q) < half - .04 && Math.Abs(r) < .165) || Math.Abs(r) > .13;
+            }
+        }
+    }
+
+    private bool NumberHit(double q, double r)
+    {
+        const double gh = .56, rows = 5;
+        double cellH = gh / rows, cellW = cellH * 1.08;
+        double gw = cellW * 3, gap = cellW * .5;
+        int count = NumB >= 0 ? 2 : 1;
+        double total = gw * count + gap * (count - 1);
+        if (r < -gh * .5 || r >= gh * .5) return false;
+        double x = q + total * .5;
+        if (x < 0 || x >= total) return false;
+        int row = (int)Math.Floor((gh * .5 - r) / cellH);
+        if (row < 0 || row >= 5) return false;
+        for (int i = 0; i < count; i++)
+        {
+            double x0 = i * (gw + gap);
+            if (x >= x0 && x < x0 + gw)
+            {
+                int col = Math.Clamp((int)Math.Floor((x - x0) / cellW), 0, 2);
+                int digit = i == 0 ? NumA : NumB;
+                if (digit < 0) return false;
+                int bit = (4 - row) * 3 + (2 - col);
+                return (DigitBits[digit] >> bit & 1) != 0;
+            }
+        }
+        return false;
+    }
+
+    private static int MixRgb(int under, int over, double k)
+    {
+        if (k >= .999) return over;
+        k = Math.Clamp(k, 0, 1);
+        double r = ((under >> 16) & 255) * (1 - k) + ((over >> 16) & 255) * k;
+        double g = ((under >> 8) & 255) * (1 - k) + ((over >> 8) & 255) * k;
+        double b = (under & 255) * (1 - k) + (over & 255) * k;
+        return ((int)Math.Round(r) << 16) | ((int)Math.Round(g) << 8) | (int)Math.Round(b);
+    }
+}

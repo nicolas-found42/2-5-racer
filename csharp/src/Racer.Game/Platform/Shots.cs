@@ -59,8 +59,26 @@ public static class Shots
         // garage and dealer: what happens when the car drives into the bay
         app.Ui.Enter(Street.Shops[0]); Until(() => app.Meshes.Get(Catalog.StarterCar) != null, "mesh"); Frames(10); Shot("garage");
         app.Save.D.Credits = 50000;
-        Click("pslot", "4"); Click("pstyle", "3"); Frames(20); Shot("garage-try");
-        Click("pbuy"); Click("pslot", "3"); Click("pstyle", "1"); Click("pbuy"); Click("pcol", "1"); Frames(20); Shot("garage-parts");
+        Click("custom"); Shot("customize");
+        Click("bench"); Shot("workbench");
+        Click("bpage", "1"); for (int i = 0; i < 9; i++) Click("bdown"); Click("bplus"); Shot("workbench-cabin");
+        Click("bpage", "3"); Click("brow", "4"); for (int i = 0; i < 18; i++) Click("bplus"); Shot("workbench-tune");
+        Click("bpage", "4"); Shot("workbench-paint");
+        Click("bback");
+        Click("cbuy");
+        for (int i = 0; i < 4; i++) Click("cnext");
+        Click("cbuy");
+        for (int i = 0; i < 3; i++) Click("cnext");
+        Frames(30); Shot("garage-wing");
+        Click("cback"); Click("cback");
+        Click("cbuy"); Click("cbuy"); Click("cnext"); Shot("garage-try");
+        Click("cbuy"); Shot("custom-confirm"); Click("cyes");
+        Click("cback"); Click("cback"); Click("cnext"); Click("cbuy"); Click("cbuy");
+        Click("cnext"); Click("cnext"); Frames(16); Shot("custom-rims"); Click("cbuy"); Click("cyes");
+        Click("cback"); Click("cback"); Click("cnext"); Click("cbuy"); Click("cbuy");
+        for (int i = 0; i < 8; i++) Click("cnext");
+        Shot("custom-paint"); Click("cbuy"); Click("cyes");
+        Click("cback"); Click("cback"); Click("cback"); Shot("garage-parts");
         app.Ui.Enter(Street.Shops[1]); Frames(5);
         Until(() => app.Meshes.Get(app.Ui.SelectedId ?? Catalog.StarterCar) != null, "dealer mesh"); Frames(20); Shot("dealer");
         // race: countdown, then finish

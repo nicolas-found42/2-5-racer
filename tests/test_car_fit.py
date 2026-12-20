@@ -33,9 +33,8 @@ class TestCarFit(unittest.TestCase):
         import json
         stored = json.loads(car_fit.FIT.read_text(encoding='utf-8'))
         cars = {c['id']: c for c in json.loads(car_fit.CATALOG.read_text(encoding='utf-8'))['cars']}
-        for cid in ('cobra', 'ford_gt', 'f150'):
-            cells = car_fit.read_cells(car_fit.ROOT / 'data/cars' / f'{cid}.bin')
-            self.assertEqual(car_fit.fit_car(cells, cars[cid]['category']), stored[cid])
+        for cid in ('cobra', 'ford_gt', 'f150', 'mcla_vp_vw_golf_83'):
+            self.assertEqual(car_fit.fit_file(cars[cid]), stored[cid])
 
 
 if __name__ == '__main__':

@@ -12,6 +12,8 @@ public sealed class CarModel
     public int Sx, Sy, Sz;
     public double WorldScale;
     public int Sw, Sh, N;
+    /// <summary>Per-pixel customization shading, or null for factory paint.</summary>
+    public CarShade? Shade;
 
     private static readonly Dictionary<string, CarModel> Models = [];
 

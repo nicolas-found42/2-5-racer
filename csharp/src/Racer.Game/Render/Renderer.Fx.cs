@@ -72,6 +72,12 @@ public sealed partial class Renderer
                 int s = ToInt32(P.Size[i]) != 0 ? ToInt32(P.Size[i]) : 1;
                 ctx.DrawRect(ToInt32(sx), ToInt32(sy), s, s, fill);
             }
+            else if (P.Kind[i] == 2)
+            {
+                double fade = P.Life[i] / P.MaxLife[i];
+                int r = Math.Max(2, Math.Min(10, ToInt32(P.Size[i])));
+                EffectFx.Flame(ctx, sx, sy, r * 1.8, (P.Col[i].Red << 16) | (P.Col[i].Green << 8) | P.Col[i].Blue, Math.Min(1, fade * 1.4));
+            }
             else
             {
                 int r = Math.Max(1, Math.Min(9, ToInt32(P.Size[i])));
@@ -99,10 +105,30 @@ public sealed partial class Renderer
     {
         var car = run.Car;
         double ca = Math.Cos(car.A), sa = Math.Sin(car.A);
+        var look = PlayerLook?.Invoke(car.Spec.Id);
+        var shade = PlayerShade(car, look);
+        var style = Mods.ResolveStyle(look);
+        // Stock smoke keeps its old grey; upgraded smoke reads the colour from the shaded car.
+        int smokeRgb = shade != null ? shade.Smoke : 0xe2e2e2;
+        SKColor smoke = new((byte)((smokeRgb >> 16) & 255), (byte)((smokeRgb >> 8) & 255), (byte)(smokeRgb & 255), 255);
         bool sliding = car.Slip > 26;
         bool wheelspin = car.Thr > .5 && car.Speed < 100 && run.State != RunState.Count;
         if (sliding && car.Speed > 50 && Rng.NextDouble() < .6)
-            SpawnP(0, car.X - ca * 11, car.Y - sa * 11, 2, car.Vx * .2, car.Vy * .2, 10, .5, 2, 6, new SKColor(0xe2, 0xe2, 0xe2));
+            SpawnP(0, car.X - ca * 11, car.Y - sa * 11, 2, car.Vx * .2, car.Vy * .2, 10, .5, 2, 6, smoke);
+        if ((sliding || wheelspin) && car.Speed > 15 && Rng.NextDouble() < .55)
+        {
+            double side = Rng.NextDouble() < .5 ? -5.5 : 5.5;
+            SpawnP(0, car.X - ca * 10 - sa * side, car.Y - sa * 10 + ca * side, 1, car.Vx * .22 - sa * side * .2, car.Vy * .22 + ca * side * .2, 8, .42, 2, 5, smoke);
+        }
+        // Exhaust / nitrous flames: short additive bursts on hard throttle at the tail.
+        if (style.FlameOption > 0 && style.FlameRgb >= 0 && car.Thr > .55 && run.State != RunState.Count && Rng.NextDouble() < (car.Thr > .9 ? .8 : .45))
+        {
+            int rgb = style.FlameRgb;
+            var col = new SKColor((byte)((rgb >> 16) & 255), (byte)((rgb >> 8) & 255), (byte)(rgb & 255), 255);
+            double side = (Rng.NextDouble() < .5 ? -1 : 1) * 3.0;
+            double vx = car.Vx * .8 - ca * 8 - sa * side * 2, vy = car.Vy * .8 - sa * 8 + ca * side * 2;
+            SpawnP(2, car.X - ca * 11 - sa * side, car.Y - sa * 11 + ca * side, 3, vx, vy, 6, .14 + Rng.NextDouble() * .08, 2, 5, col);
+        }
         if (car.Speed > 15 && (sliding || wheelspin || car.Hb || car.Brk > .5))
             foreach (double side in new[] { -5.5, 5.5 })
                 foreach (double along in new[] { -9.0, 9.0 })

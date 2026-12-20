@@ -73,6 +73,7 @@ public sealed partial class GameUi
     public void Show(string name, string? arg = null)
     {
         Touch();
+        if (_screen == "custom" && name != "custom") { _shopSprite?.Dispose(); _shopSprite = null; }
         _screen = name;
         _scroll = 0; _searchFocus = false; TextInputWanted?.Invoke(false);
         if (name == "settings" && arg != null) _settingsFrom = arg;
@@ -98,10 +99,11 @@ public sealed partial class GameUi
     {
         _clock += dt;
         // the HUD, the turntable, the fading toast and the blinking caret change every frame; other screens only on input
-        if (_screen == "" || _screen is "garage" or "dealer" || _toastA > 0 || _toastT > 0 || _searchFocus || _loading) Touch();
+        if (_screen == "" || _screen is "garage" or "dealer" or "custom" || _toastA > 0 || _toastT > 0 || _searchFocus || _loading) Touch();
         if (_toastT > 0) _toastT -= dt;
         _toastA = Math.Clamp(_toastA + (_toastT > 0 ? 1 : -1) * dt * 4, 0, 1);
         if (_screen is "garage" or "dealer" && _selected != null) _ang += dt * .55;
+        if (_screen == "custom") UpdateCustom(dt);
     }
 
     // ----- game flow -----
@@ -190,7 +192,7 @@ public sealed partial class GameUi
                 if (list.Count == 0) break;
                 int i = _selected == null ? 0 : list.IndexOf(_selected);
                 _selected = list[(i + list.Count + (a == "prev" ? -1 : 1)) % list.Count];
-                _selling = false; ClearPreview();
+                _selling = false;
                 Show(_screen);
                 break;
             }
@@ -207,14 +209,16 @@ public sealed partial class GameUi
                 _selected = Cars.FirstOrDefault(c => d.Owned.GetValueOrDefault(c.Id) == 0) ?? Cars[0];
                 Show("dealer");
                 break;
-            case "paint": d.Paint[_selected!.Id] = int.Parse(v!); _app.Save.Store(); KeepScrollShow(_screen); break;
+            case "paint": Street.InstallMod(d, _selected!, Mods.Get("paint"), 0); d.Paint[_selected!.Id] = int.Parse(v!); _app.Save.Store(); KeepScrollShow(_screen); break;
             case "buy":
                 if (Street.Buy(d, _selected!))
                 {
                     _app.Save.Store(); _app.Audio.Buy(); KeepScrollShow(_screen); Toast("Delivered to garage");
                 }
                 break;
-            case "pslot" or "pstyle" or "pbuy" or "pcol": PartAction(a, v); break;
+            case "bench": OpenBench(); break;
+            case "bgo" or "balt" or "bextra" or "bback" or "bpage" or "bup" or "bdown" or "bminus" or "bplus" or "brow": BenchAction(a,v); break;
+            case "custom" or "cview" or "cback" or "crow" or "copt" or "cprev" or "cnext" or "cbuy" or "cyes" or "cno": CustomAction(a, v); break;
             case "askSell": _selling = true; KeepScrollShow(_screen); break;
             case "cancel": _selling = false; KeepScrollShow(_screen); break;
             case "sell":
