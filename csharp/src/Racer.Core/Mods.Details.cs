@@ -42,14 +42,14 @@ public static partial class Mods
         };
         yield return new ModCategory
         {
-            Id = "headlightcovers", Name = "Headlight covers", Group = ModGroup.Extras, Kind = ModKind.Geometry, Focus = ModFocus.Front, Rate = .008,
+            Id = "headlightcovers", Name = "Headlight covers", Group = ModGroup.Extras, Kind = ModKind.Shading, Focus = ModFocus.Front, Rate = .008,
             Options = [O("Stock", 0), O("Clear covers", .8), O("Yellow covers", .9), O("Smoked covers", 1),
                 O("Blackout covers", 1.2), O("Carbon eyelids", 1.4)],
             Fits = Car,
         };
         yield return new ModCategory
         {
-            Id = "tailcovers", Name = "Tail light covers", Group = ModGroup.Extras, Kind = ModKind.Geometry, Focus = ModFocus.Rear, Rate = .008,
+            Id = "tailcovers", Name = "Tail light covers", Group = ModGroup.Extras, Kind = ModKind.Shading, Focus = ModFocus.Rear, Rate = .008,
             Options = [O("Stock", 0), O("Clear covers", .8), O("Smoked covers", 1), O("Red covers", .9),
                 O("Blackout covers", 1.2), O("Carbon eyelids", 1.4)],
             Fits = Car,

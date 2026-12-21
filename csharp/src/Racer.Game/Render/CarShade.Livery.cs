@@ -42,14 +42,24 @@ public sealed partial class CarShade
     private int NumA = -1, NumB = -1;
     // Fitted panel landmarks in the drawn mesh's coordinates.
     private double FitHx, FitDx, FitRx;
+    private double DoorCenter, DoorBottom, DoorTop, DoorHalf, CabinFront;
 
     /// <summary>Reads the livery categories from a look and fits their masks to this car. Called after CarShade.Apply initializes the base fields.</summary>
-    public void ApplyLivery(CarFit fit, CarLook look)
+    public void ApplyLivery(CarFit fit, CarLook look, CarMeshData? source = null)
     {
         double shift = X0 - fit.X0;
         FitHx = fit.Hx + shift;
         FitDx = fit.Dx + shift;
         FitRx = fit.RoofX + shift;
+
+        // Position graphics between the arches and below the window line, in the same
+        // padded and lowered coordinates used by the rasterizer.
+        double drop = Stance.For(fit, look).Drop;
+        DoorCenter = (fit.SkirtX0 + fit.SkirtX1) * .5 + shift;
+        DoorHalf = Math.Max(1, (fit.SkirtX1 - fit.SkirtX0) * .48);
+        DoorBottom = Math.Max(.12 * H, fit.SillZ - drop + 1.8);
+        DoorTop = Math.Min(Belt - 1.0, .52 * H);
+        CabinFront = Math.Max(FitHx + .035 * L, fit.SkirtX1 + shift);
 
         PanelHood = PanelRgb(look, "panelhood");
         PanelRoof = PanelRgb(look, "panelroof");
@@ -84,9 +94,70 @@ public sealed partial class CarShade
         NDy = Pick(LiveryPosY, look["numbery"]);
         NMirror = look["numbermirror"] != 0;
         NAlpha = Pick(LiveryAlpha, look["numberopacity"]);
+        if (source != null && (Decal != 0 || Number != 0))
+            FitOpenSide(fit, source.Cells, drop);
+        FitGraphic(ref DScale, ref DDx, ref DDy, DCos, DSin, .30, .23);
+        FitGraphic(ref NScale, ref NDx, ref NDy, NCos, NSin, .19, .135);
         string text = Mods.NumberText(Number);
         NumA = text.Length >= 1 ? text[0] - '0' : -1;
         NumB = text.Length >= 2 ? text[1] - '0' : -1;
+    }
+
+    // Open-sided cars may carry a narrow sill below an empty cockpit.
+    // Find the continuous band of exterior skin shared by the two sides.
+    private void FitOpenSide(CarFit fit, byte[] cells, double drop)
+    {
+        int lo = (int)Math.Ceiling(DoorBottom + drop), hi = (int)Math.Floor(DoorTop + drop);
+        if (hi <= lo + 3) return;
+        int x0 = (int)(fit.SkirtX0 * .8 + fit.SkirtX1 * .2);
+        int x1 = (int)(fit.SkirtX0 * .2 + fit.SkirtX1 * .8);
+        int width = x1 - x0 + 1;
+        if (width < 4) return;
+        var rows = new byte[width * (hi - lo + 1)];
+        var outer = new byte[rows.Length];
+        for (int i = 0; i < cells.Length; i += 3)
+        {
+            int x = cells[i], z = cells[i + 2];
+            if (z < lo || z > hi || x < x0 || x > x1) continue;
+            double side = cells[i + 1] + .5 - fit.Yc;
+            if (Math.Abs(side) < .68 * fit.Hw) continue;
+            int index = (z - lo) * width + x - x0;
+            rows[index] |= (byte)(side > 0 ? 1 : 2);
+            outer[index] = Math.Max(outer[index], (byte)Math.Abs(side));
+        }
+        for (int z = lo + 4; z <= hi; z++)
+        {
+            int covered = 0;
+            for (int i = 0; i < width; i++)
+                if (rows[(z - lo) * width + i] == 3) covered++;
+            if (covered >= .70 * width) continue;
+            DoorTop = z - drop;
+            break;
+        }
+        // A raised side skirt can split a digit across two vertical panels.
+        // Move the whole graphic above a continuous ledge, leaving isolated
+        // door handles and badges out of the fit.
+        for (int z = lo + 1; z <= DoorTop + drop - 6; z++)
+        {
+            int ledge = 0;
+            for (int i = (z - lo) * width; i < (z - lo + 1) * width; i++)
+                if (rows[i] == 3 && rows[i - width] == 3 && outer[i - width] >= outer[i] + 2)
+                    ledge++;
+            if (ledge >= .55 * width) DoorBottom = z + .5 - drop;
+        }
+    }
+
+    // Reserve space for the *rotated* graphic, then map the position controls
+    // into the remaining travel. Clipping the pixels alone cuts digits in half.
+    private void FitGraphic(ref double scale, ref double x, ref double y, double cos, double sin, double w, double h)
+    {
+        double rx = Math.Abs(cos) * w + Math.Abs(sin) * h;
+        double ry = Math.Abs(sin) * w + Math.Abs(cos) * h;
+        double half = Math.Max(.5, (DoorTop - DoorBottom) * .5);
+        double limit = Math.Min(DoorHalf / rx, half / ry) / H;
+        scale = Math.Min(scale, limit * (.55 + .20 * scale));
+        x *= Math.Min(1, Math.Max(0, DoorHalf - scale * H * rx) / (.16 * L));
+        y *= Math.Max(0, half - scale * H * ry) / (.18 * H);
     }
 
     private static int PanelRgb(CarLook look, string id)
@@ -106,9 +177,13 @@ public sealed partial class CarShade
     private static double Pick(double[] values, int option) => values[Math.Clamp(option, 0, values.Length - 1)];
 
     /// <summary>The final body colour of one pixel before finish shading. Position and normal are car space.</summary>
-    public int LiveryRgb(double x, double y, double z, double nx, double ny, double nz)
+    public int LiveryRgb(double x, double y, double z, double nx, double ny, double nz) =>
+        DoorGraphic(PanelLayers(x, y, z, nx, ny, nz), x, y, z, nx, ny, nz);
+
+    private int PanelLayers(double x, double y, double z, double nx, double ny, double nz)
     {
         int rgb = Paint;
+        if (AboveBeltGlass(x, z, nx, ny, nz)) return rgb;
         if ((PanelHood >= 0 || PanelRoof >= 0 || PanelTrunk >= 0) && nz > .3)
         {
             int panel = -1;
@@ -127,8 +202,17 @@ public sealed partial class CarShade
                 if (SecondPattern(Vinyl2, q, r, face)) rgb = MixRgb(rgb, Vinyl2Rgb, V2Alpha);
             }
         }
+        return rgb;
+    }
+
+    // Graphics can cover a baked-in factory race number on the exterior door,
+    // even when the contrasting print fails the body-paint colour test.
+    private int DoorGraphic(int rgb, double x, double y, double z, double nx, double ny, double nz)
+    {
+        double q, r;
         if (Decal > 0 && SideQr(x, y, z, nx, ny, nz, out q, out r))
         {
+            // Keep decals a tidy graphic on the panel: never a giant patch spanning the whole flank.
             Transform(ref q, ref r, DScale, DCos, DSin, DDx, DDy, DMirror);
             if (DecalHit(Decal, q, r)) rgb = MixRgb(rgb, DecalRgb, DAlpha);
         }
@@ -139,6 +223,12 @@ public sealed partial class CarShade
         }
         return rgb;
     }
+
+    // Some imported meshes paint bright reflections directly into the door texture.
+    // Conservatively exclude the side glass and both sloping windscreens from every layer.
+    private bool AboveBeltGlass(double x, double z, double nx, double ny, double nz) =>
+        z > DoorTop && x >= X0 + .025 * L && x <= CabinFront &&
+        (Math.Abs(ny) > .48 || Math.Abs(nx) > .28 && nz < .9);
 
     private bool SideBand(double z)
     {
@@ -176,12 +266,11 @@ public sealed partial class CarShade
     {
         bool top = nz > .55, end = !top && Math.Abs(nx) > Math.Abs(ny);
         q = r = 0;
-        if (top || end) return false;
-        double t = z / H;
-        if (t <= .1 || t >= .9) return false;
-        q = (x - X0 - .5 * L) / H;
+        if (top || end || Math.Abs(y - Yc) < .68 * Hw) return false;
+        if (z < DoorBottom || z > DoorTop || Math.Abs(x - DoorCenter) > DoorHalf) return false;
+        q = (x - DoorCenter) / H;
         if (y < Yc) q = -q;
-        r = t - .46;
+        r = (z - (DoorTop + DoorBottom) * .5) / H;
         return true;
     }
 
@@ -266,10 +355,10 @@ public sealed partial class CarShade
             case 4: // bolt
             {
                 if (Math.Abs(q) > .16 || Math.Abs(r) > .22) return false;
-                double edge = .62 - r * 2.2;
-                return Math.Abs(q - edge * .16) < .055 + (r > 0 ? .02 : 0);
+                double edge = .38 * r + (r > 0 ? -.035 : .035);
+                return Math.Abs(q - edge) < .055 + .04 * (1 - Math.Abs(r) / .22);
             }
-            case 5: return Math.Abs(r) < .045 || Math.Abs(Math.Abs(r) - .13) < .045; // triple bars
+            case 5: return Math.Abs(q) < .28 && (Math.Abs(r) < .045 || Math.Abs(Math.Abs(r) - .13) < .045); // triple bars
             case 6: // ring
             {
                 double rr = q * q + r * r;
@@ -299,7 +388,7 @@ public sealed partial class CarShade
 
     private bool NumberHit(double q, double r)
     {
-        const double gh = .56, rows = 5;
+        const double gh = .27, rows = 5;
         double cellH = gh / rows, cellW = cellH * 1.08;
         double gw = cellW * 3, gap = cellW * .5;
         int count = NumB >= 0 ? 2 : 1;

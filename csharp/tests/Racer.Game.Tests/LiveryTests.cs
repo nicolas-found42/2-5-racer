@@ -218,6 +218,62 @@ public class LiveryTests
         Assert.True(nums.Hits > 4);
     }
 
+    [Theory]
+    [InlineData("mcla_vpd_lr_hse_08")]
+    [InlineData("gt4_niss0090")]
+    [InlineData("mc3_vp_montecarlo_78")]
+    [InlineData("gt4_daih0015")]
+    public void LoweredAndPaddedCarsKeepGraphicsOffBrightAndTaggedWindows(string id)
+    {
+        var fit = CarFit.For(id)!;
+        var look = Look(("vinyl", 1), ("vinyl2", 2), ("vinyl2scale", 5),
+            ("decal", 2), ("decalscale", 4), ("decalrotate", 3), ("decaly", 3),
+            ("number", 11), ("numberscale", 4), ("numbery", 3), ("height", 4));
+        var shade = CarShade.Apply(CarModel.Get(id), fit, look, BasePaint, CarKit.Pad).Shade!;
+        int hits = 0;
+        foreach (int side in new[] { -1, 1 })
+        for (double x = fit.SkirtX0 + CarKit.Pad; x <= fit.SkirtX1 + CarKit.Pad; x++)
+        for (double z = 1; z < shade.H; z++)
+        {
+            double y = shade.Yc + side * .85 * shade.Hw;
+            var rgb = shade.LiveryRgb(x, y, z, 0, side, 0);
+            if (z > shade.Belt)
+            {
+                Assert.Equal(BasePaint, rgb);
+                Assert.Null(shade.Locate(x, y, z, side, 0));
+            }
+            else if (rgb != BasePaint) hits++;
+            byte[] pixel = [184, 187, 192, 255];
+            shade.Pixel(pixel, 0, true, true, x, y, z, 0, side, 0, .9);
+            Assert.True(pixel.AsSpan().SequenceEqual(new byte[] { 184, 187, 192, 255 }));
+        }
+        Assert.True(hits > 0);
+    }
+
+    [Fact]
+    public void RaceNumberClearsTheAstraRaisedSideSkirt()
+    {
+        const string id = "gt4_opel0002";
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var fit = CarFit.For(id)!;
+        var look = Look(("number", 8), ("numbercolor", 5), ("numberscale", 4));
+        var shade = CarShade.Apply(CarModel.Get(id), fit, look, BasePaint, 0, mesh).Shade!;
+        foreach (int side in new[] { -1, 1 })
+        {
+            int hits = 0;
+            for (double x = fit.SkirtX0; x < fit.SkirtX1; x += .5)
+            for (double z = 1; z < shade.H; z += .5)
+            {
+                if (shade.LiveryRgb(x, fit.Yc + side * 30, z, 0, side, 0) == BasePaint) continue;
+                // This mesh's protruding sill ends at row 12 on both sides.
+                Assert.InRange(z, 13, shade.Belt);
+                hits++;
+            }
+            Assert.True(hits > 20);
+        }
+    }
+
     [Fact]
     public void LiveryPixelsDoNotAllocate()
     {

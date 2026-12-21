@@ -59,12 +59,12 @@ public static class EffectFx
             case 3: rgb = Cycle(rgb, t); break;
         }
         using var paint = new SKPaint { IsAntialias = false, BlendMode = additive ? SKBlendMode.Plus : SKBlendMode.SrcOver };
-        paint.Color = new SKColor(255, 255, 255, (byte)Pixels.Clamp8(a * .85 * 255));
+        paint.Color = new SKColor(255, 255, 255, (byte)Pixels.Clamp8(a * .70 * 255));
         var soft = Sprite(rgb, 0);
         cv.DrawImage(soft, SKRect.Create((float)(cx - rx), (float)(cy - ry), (float)(rx * 2), (float)(ry * 2)), Pixels.Linear, paint);
-        paint.Color = new SKColor(255, 255, 255, (byte)Pixels.Clamp8(a * .75 * 255));
+        paint.Color = new SKColor(255, 255, 255, (byte)Pixels.Clamp8(a * .42 * 255));
         var core = Sprite(rgb, 1);
-        cv.DrawImage(core, SKRect.Create((float)(cx - rx * .62), (float)(cy - ry * .62), (float)(rx * 1.24), (float)(ry * 1.24)), Pixels.Linear, paint);
+        cv.DrawImage(core, SKRect.Create((float)(cx - rx * .52), (float)(cy - ry * .52), (float)(rx * 1.04), (float)(ry * 1.04)), Pixels.Linear, paint);
     }
 
     /// <summary>A tyre smoke puff in the chosen colour.</summary>
@@ -85,51 +85,59 @@ public static class EffectFx
 
     public static double PreviewUnderglowWidth(CarModel stock, double scale) => Math.Max(4, stock.Sx * scale * .62);
 
-    /// <summary>Turntable effects: underglow, coloured tyre smoke and exhaust flames from the car's shade and look.</summary>
-    public static void PreviewBefore(SKCanvas cv, CarModel stock, CarModel model, CarLook? look, double x, double y, double scale, double ang, int w, int h)
+    /// <summary>Turntable effects: underglow and exhaust flames from the car's shade and look.</summary>
+    public static void PreviewBefore(SKCanvas cv, CarModel stock, CarModel model, CarLook? look, double x, double y, double scale, double ang, CarFit? fit, double elevation, double clock = 0)
     {
-        if (model.Shade is not { } shade || shade.Neon < 0) return;
         var style = Mods.ResolveStyle(look);
-        double cx = x, cy = y + stock.Sz * scale * .18;
-        double rx = PreviewUnderglowWidth(stock, scale), ry = Math.Max(2, rx * .42);
-        Underglow(cv, cx, cy, rx, ry, shade.Neon, 0, style.NeonMode, false);
-    }
-
-    public static void PreviewAfter(SKCanvas cv, CarModel stock, CarModel model, CarLook? look, double x, double y, double scale, double ang, int w, int h, double elevation = Stack.Sq)
-    {
-        if (model.Shade is not { } shade) return;
-        double cs = Math.Cos(ang), sn = Math.Sin(ang);
-        double cy = y + stock.Sz * scale * .18;
-        // Coloured tyre smoke curls out behind the rear wheels.
-        bool smoke = false;
-        if (look != null && Mods.ById.TryGetValue("smoke", out var sc)) smoke = look[sc] > 0;
-        if (smoke)
+        if (model.Shade is { Neon: >= 0 } shade)
         {
-            for (int i = 0; i < 6; i++)
-            {
-                double side = (i % 2 == 0 ? -1 : 1) * stock.Sy * .42;
-                double along = -stock.Sx * (.34 + .08 * (i / 2));
-                double px = x + (along * cs - side * sn) * scale;
-                double py = y + (along * sn + side * cs) * scale * elevation + stock.Sz * scale * .10 + (i / 2) * 2 * scale * .4;
-                double r = (4.2 + (i / 2) * 1.1) * scale;
-                SmokePuff(cv, px, py, r, shade.Smoke, .62 - .09 * (i / 2));
-            }
+            // Faint ground-plane halo under the car footprint; the main underglow read comes from CarShade's
+            // neon wash on the lower body so nothing spills out as a coloured blob across the floor.
+            double cx = x, cy = y;
+            double rx = fit != null ? fit.L * .45 : stock.Sx * .46;
+            double ry = fit != null ? Math.Max(fit.Hw, fit.W / 2) : stock.Sy * .46;
+            cv.Save();
+            cv.Translate((float)cx, (float)cy);
+            cv.Scale(1f, (float)elevation);
+            cv.RotateRadians((float)ang);
+            cv.Scale((float)scale, (float)scale);
+            Underglow(cv, 0, 0, rx * .86, ry * .80, shade.Neon, clock, style.NeonMode, true, 0.32f);
+            cv.Restore();
         }
-        // Exhaust / nitrous flames at the tail.
-        var style = Mods.ResolveStyle(look);
-        if (style.FlameOption > 0 && style.FlameRgb >= 0)
+        // Exhaust / nitrous flames: drawn on the ground layer behind the car so overlaps are occluded by the body.
+        if (style.FlameOption > 0 && style.FlameRgb >= 0 && fit != null && !fit.IsBike)
         {
             int rgb = style.FlameRgb;
-            for (int i = 0; i < 3; i++)
+            if (look?.Build is { } sheet && sheet.At("exhaust") == null) return;
+            if (model.Outlets.Length > 0)
             {
-                double side = (i - 1) * stock.Sy * .22;
-                double along = -stock.Sx * (.46 + .06 * i);
-                double px = x + (along * cs - side * sn) * scale;
-                double py = y + (along * sn + side * cs) * scale * elevation - stock.Sz * scale * .22;
-                double r = (3.4 + i * .8) * scale;
-                Flame(cv, px, py, r, rgb, .85 - i * .16);
-                Flame(cv, px, py, r * .45, 0xfff4d6, .7 - i * .12);
+                foreach (var outlet in model.Outlets) Jet(outlet);
+            }
+            else
+            {
+                // Factory meshes don't supply pipe sockets. Use the measured lower valance.
+                double z = Math.Max(2.8, fit.TailZ + 1.6) - Stance.For(fit, look!).Drop;
+                Jet(new V3(fit.X0, fit.Yc - .20 * fit.Hw, z));
+                Jet(new V3(fit.X0, fit.Yc + .20 * fit.Hw, z));
+            }
+            void Jet(V3 outlet)
+            {
+                for (int i = 5; i >= 0; i--)
+                {
+                    double bx = outlet.X - (1.0 + 2.05 * i);
+                    var (px, py) = Project(stock, x, y, scale, ang, elevation, bx, outlet.Y, outlet.Z - .10 * i);
+                    double r = (2.1 + .52 * i) * scale;
+                    Flame(cv, px, py, r, rgb, .78 - .11 * i);
+                    if (i < 2) Flame(cv, px, py, r * .42, 0xfff4d6, .5 - .12 * i);
+                }
             }
         }
+    }
+
+    private static (double X, double Y) Project(CarModel stock, double cx, double cy, double scale, double ang, double elevation, double vx, double vy, double vz)
+    {
+        double rx = vx - stock.Sx / 2.0, ry = vy - stock.Sy / 2.0;
+        double c = Math.Cos(ang), s = Math.Sin(ang), up = Math.Sqrt(Math.Max(.05, 1 - elevation * elevation));
+        return (cx + (rx * c - ry * s) * scale, cy + (rx * s + ry * c) * scale * elevation - vz * scale * up);
     }
 }

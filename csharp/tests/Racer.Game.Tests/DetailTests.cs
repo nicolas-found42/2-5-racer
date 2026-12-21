@@ -17,8 +17,8 @@ public class DetailTests
         Assert.Contains(cats, c => c.Id == "plate");
         Assert.Contains(cats, c => c.Id == "plateframe");
         Assert.Contains(cats, c => c.Id == "bonnetpins");
-        Assert.Contains(cats, c => c.Id == "headlightcovers");
-        Assert.Contains(cats, c => c.Id == "tailcovers");
+        Assert.True(Mods.Get("headlightcovers").Kind == ModKind.Shading);
+        Assert.True(Mods.Get("tailcovers").Kind == ModKind.Shading);
         Assert.All(cats, c =>
         {
             Assert.Equal(ModGroup.Extras, c.Group);

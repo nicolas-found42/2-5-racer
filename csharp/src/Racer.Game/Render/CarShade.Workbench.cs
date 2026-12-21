@@ -9,7 +9,7 @@ public sealed partial class CarShade
     private BuildSheet? _work;
     public PanelPoint? Locate(double x, double y, double z, double ny, double nz)
     {
-        if (nz > .45 && z > Belt * .65)
+        if (nz > .45 && z > Belt * .65 && (z <= DoorTop || nz > .90 || x > CabinFront))
         {
             double start = Math.Clamp(FitDx, X0 + .12 * L, X0 + .42 * L);
             double end = Math.Clamp(FitHx, X0 + .58 * L, X1 - .12 * L);
@@ -19,8 +19,8 @@ public sealed partial class CarShade
             return new("roof", (x - start) / (end - start), v);
         }
         double u = (x - X0) / L;
-        if (Math.Abs(ny) < .42 || u is < .29 or > .71 || z < .14 * H || z > Belt + 2) return null;
-        return new(y > Yc ? "left" : "right", (u - .29) / .42, (z - .14 * H) / Math.Max(1, Belt + 2 - .14 * H));
+        if (Math.Abs(ny) < .42 || u is < .29 or > .71 || z < .14 * H || z > DoorTop) return null;
+        return new(y > Yc ? "left" : "right", (u - .29) / .42, (z - .14 * H) / Math.Max(1, DoorTop - .14 * H));
     }
 
     private int WorkshopRgb(int rgb, double x, double y, double z, double ny, double nz)

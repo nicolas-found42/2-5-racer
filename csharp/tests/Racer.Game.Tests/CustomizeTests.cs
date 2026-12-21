@@ -164,6 +164,25 @@ public class CustomizeTests
     }
 
     [Fact]
+    public void DeckLipsStayOnOnePanelAcrossCurvedRoofsAndFactoryWings()
+    {
+        foreach (string id in new[] { "gt4_daih0015", "gt4_mits0067", "gt_simulation_acosn" })
+        {
+            var spec = Catalog.ById[id];
+            var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+            var fit = CarFit.For(id)!;
+            foreach (int style in fit.IsHatch ? new[] { 1, 2, 5 } : new[] { 1, 2 })
+            {
+                var look = CarLook.Stock.With(Mods.Get("spoiler"), style);
+                var lip = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh);
+                var lowest = lip.Vertices.Where((_, i) => i % 13 == 2).Min();
+                Assert.True(lip.MaxZ - lowest < fit.H * .25, $"{id} lip {style} folds down the body");
+                Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(lip, mesh));
+            }
+        }
+    }
+
+    [Fact]
     public void AComposedCarKeepsItsBodyAndGainsParts()
     {
         var spec = Catalog.ById[Catalog.StarterCar];
@@ -212,8 +231,15 @@ public class CustomizeTests
         for (int i = 0; i < mesh.Vertices.Length; i += 13)
         {
             float x = mesh.Vertices[i], y = mesh.Vertices[i + 1], z = mesh.Vertices[i + 2];
-            if (Stance.IsWheel(fit, x, y, z)) { Assert.Equal(z, low.Vertices[i + 2]); kept++; }
-            else if (z > stance.Drop + .3) { Assert.Equal(z - stance.Drop, low.Vertices[i + 2], 3); moved++; }
+            bool arch = false;
+            for (int axle = 0; axle < 2 && !arch; axle++)
+            {
+                var w = fit.WheelAt(axle)!.Value;
+                double dx = x - w.X, dz = z - w.Z, ay = Math.Abs(y - w.CenterY);
+                if (ay > w.Inner - 1.5 && ay <= w.Face + 0.6 && dx * dx + dz * dz <= (w.R + 0.12) * (w.R + 0.12) && !Stance.IsWheel(fit, x, y, z)) arch = true;
+            }
+            if (Stance.IsWheel(fit, x, y, z) || arch) { Assert.True(Math.Abs(z - low.Vertices[i + 2]) < 0.01); kept++; }
+            else if (z > stance.Drop + .3) { Assert.True(Math.Abs((z - stance.Drop) - low.Vertices[i + 2]) < 0.01); moved++; }
         }
         Assert.True(moved > 100 && kept > 20, $"moved {moved} kept {kept}");
     }

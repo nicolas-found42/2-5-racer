@@ -20,7 +20,7 @@ public static partial class CarKit
     /// <summary>Approximate visible tail surface x at (y, z).</summary>
     internal static double RearSurf(CarFit f, double y, double z) => Math.Max(f.X0 - 0.8, f.RearX(y, z) - 0.9);
     /// <summary>Approximate visible top surface z at (x, y).</summary>
-    internal static double TopSurf(CarFit f, double x, double y) => Math.Max(0.5, Math.Min(f.H + 1.2, f.TopAt(x, y) + 0.9));
+    internal static double TopSurf(CarFit f, double x, double y) => Math.Max(0.5, Math.Min(f.H + 1.2, f.TopAt(x, y) + 0.35));
 
     /// <summary>Front lip wraps out to this half width; keep clear of tyres and the pad edge.</summary>
     internal static double WrapHalf(CarFit f) => Math.Min(f.Hw * 0.94, f.Hw + 1.5);
@@ -39,11 +39,12 @@ public static partial class CarKit
             double y = y0 + (y1 - y0) * i / (stations - 1);
             double lo = Math.Min(zLo(y), zHi(y) - 0.5), hi = Math.Max(zLo(y) + 0.5, zHi(y));
             lo = Math.Max(1.2, lo); hi = Math.Min(f.H + 1.0, hi);
-            double midZ = (lo + hi) * 0.5;
-            double surf = FrontSurf(f, y, midZ);
-            double x = FrontWrap(f, y, midZ, proud);
-            double xBack = Math.Min(x - thick, surf - 1.2);
-            rings.Add([new V3(xBack, y, lo), new V3(x, y, lo), new V3(x, y, hi), new V3(xBack, y, hi)]);
+            // Sample the nose contour at both edges of the patch so raked fascias do not leave it
+            // floating at one end and buried at the other.
+            double surfLo = FrontSurf(f, y, lo), surfHi = FrontSurf(f, y, hi);
+            double xLo = FrontWrap(f, y, lo, proud), xHi = FrontWrap(f, y, hi, proud);
+            double xBackLo = Math.Min(xLo - thick, surfLo - 1.2), xBackHi = Math.Min(xHi - thick, surfHi - 1.2);
+            rings.Add([new V3(xBackLo, y, lo), new V3(xLo, y, lo), new V3(xHi, y, hi), new V3(xBackHi, y, hi)]);
         }
         b.With(rgb, () => b.Loft(rings), gloss, flags);
     }
@@ -59,11 +60,10 @@ public static partial class CarKit
         {
             double y = y0 + (y1 - y0) * i / (stations - 1);
             double lo = Math.Max(1.2, Math.Min(zLo(y), zHi(y) - 0.5)), hi = Math.Min(f.H + 1.0, Math.Max(zLo(y) + 0.5, zHi(y)));
-            double midZ = (lo + hi) * 0.5;
-            double surf = RearSurf(f, y, midZ);
-            double x = RearWrap(f, y, midZ, proud);
-            double xIn = Math.Max(x + thick, surf + 1.2);
-            rings.Add([new V3(x, y, lo), new V3(xIn, y, lo), new V3(xIn, y, hi), new V3(x, y, hi)]);
+            double surfLo = RearSurf(f, y, lo), surfHi = RearSurf(f, y, hi);
+            double xLo = RearWrap(f, y, lo, proud), xHi = RearWrap(f, y, hi, proud);
+            double xInLo = Math.Max(xLo + thick, surfLo + 1.2), xInHi = Math.Max(xHi + thick, surfHi + 1.2);
+            rings.Add([new V3(xLo, y, lo), new V3(xInLo, y, lo), new V3(xInHi, y, hi), new V3(xHi, y, hi)]);
         }
         b.With(rgb, () => b.Loft(rings), gloss, flags);
     }

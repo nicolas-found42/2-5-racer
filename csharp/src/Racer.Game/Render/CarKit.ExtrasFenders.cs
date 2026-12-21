@@ -5,30 +5,33 @@ namespace Racer.Game.Render;
 public static partial class CarKit
 {
     /// <summary>Flares on all four wheel arches, wide enough to cover the tyre even when the wheels are pushed out.</summary>
-    private static void Fenders(Builder b, CarFit f, int style, double push)
+    private static void Fenders(Builder b, CarFit f, int style, Stance stance)
     {
         for (int axle = 0; axle < 2; axle++)
             foreach (int s in new[] { -1, 1 })
-                Arch(b, f, axle, s, style, push);
+                Arch(b, f, axle, s, style, stance);
     }
 
     /// <summary>One flare lofted around the arch lip, in the plane of the wheel; (rho, y) sections are radius from the hub and distance from the centre line.</summary>
-    private static void Arch(Builder b, CarFit f, int axle, int s, int style, double push)
+    private static void Arch(Builder b, CarFit f, int axle, int s, int style, Stance stance)
     {
         var w = f.WheelAt(axle)!.Value;
         double k = Scale(f), cx = w.X, cz = w.Z;
         double r0 = w.R + Math.Max(0.35, Math.Min(w.Gap, 3.5) - 0.25);
         double bodyW = Math.Min(f.Hw - 0.2, Math.Max(w.Face + 0.4, f.SideAt(cx).W + 0.3));
-        double tyreOut = w.Face + push;
+        // The body drops after assembly. Leave room above the tyre
+        // crown and cover the same width and offset used by the rim.
+        r0 = Math.Max(r0, w.R + stance.Drop + .35);
+        double tyreOut = w.Face + stance.Push + stance.Width;
         // Radial band, outward reach from the body, extra cover past the tyre, superellipse power (1 round, lower squarer).
         var (band, reach, cover, p) = style switch
         {
-            1 => (Clamp(0.11 * w.R, 1.2, 1.8), 1.1 * k, 0.5, 1.0),
-            2 => (Clamp(0.26 * w.R, 2.6, 4.2), 2.9 * k, 1.2, 0.94),
-            3 => (Clamp(0.25 * w.R, 2.6, 4.0), 3.1 * k, 1.2, 0.36),
-            _ => (Clamp(0.40 * w.R, 3.8, 6.6), 5.2 * k, 2.0, 0.78),
+            1 => (Clamp(0.145 * w.R, 1.6, 2.2), 0.95 * k, 0.35, 1.0),
+            2 => (Clamp(0.19 * w.R, 1.9, 2.9), 1.55 * k, 0.7, 0.96),
+            3 => (Clamp(0.18 * w.R, 1.9, 2.8), 1.7 * k, 0.7, 0.66),
+            _ => (Clamp(0.205 * w.R, 2.1, 3.0), 1.95 * k, 0.8, 0.9),
         };
-        double yIn = bodyW - 1.3;
+        double root = bodyW - 1.3;
         double yTop = Math.Min(f.Hw + 7.0, Math.Max(bodyW + reach, tyreOut + cover));
         double r1Max = r0 + band;
 
@@ -36,11 +39,14 @@ public static partial class CarKit
         bool front = axle == 1;
         double bottomAhead = front ? f.NoseZ : f.SideAt(cx + r1Max).Z;
         double bottomBehind = front ? f.SideAt(cx - r1Max).Z : f.TailZ;
-        double EndAngle(double bottom) => Math.Asin(Clamp((Clamp(bottom + 0.6, cz - 0.3 * r0, cz + 0.5 * r0) - cz) / r0, -0.6, 0.8));
+        // Invert the same superellipse used in Dir. A circular angle makes
+        // squared flares hang below the rocker at both ends.
+        double AngleInput(double v) => Math.CopySign(Math.Pow(Math.Min(1, Math.Abs(v)), 1 / p), v);
+        double EndAngle(double bottom) => Math.Asin(AngleInput(Clamp((bottom + .6 - cz) / r0, -.3, .5)));
         double ta = EndAngle(bottomAhead), tb = Math.PI - EndAngle(bottomBehind);
         double aheadRoom = (f.X1 - 2.0 - cx) / r1Max, behindRoom = (f.X0 + 2.0 - cx) / r1Max;
-        if (aheadRoom < 1) ta = Math.Max(ta, Math.Acos(Clamp(aheadRoom, -0.2, 1)));
-        if (behindRoom > -1) tb = Math.Min(tb, Math.Acos(Clamp(behindRoom, -1, 0.2)));
+        if (aheadRoom < 1) ta = Math.Max(ta, Math.Acos(AngleInput(Math.Max(-.2, aheadRoom))));
+        if (behindRoom > -1) tb = Math.Min(tb, Math.Acos(AngleInput(Math.Min(.2, behindRoom))));
         if (tb - ta < 1.2) { double m = (ta + tb) * 0.5; ta = m - 0.6; tb = m + 0.6; }
 
         (double X, double Z) Dir(double t)
@@ -57,6 +63,12 @@ public static partial class CarKit
             double t = ta + (tb - ta) * i / (n - 1);
             double e = Smooth(Math.Min(t - ta, tb - t) / 0.5);
             var (dx, dz) = Dir(t);
+            double yIn = root;
+            if (b.Source != null)
+            {
+                double surface = MeshSide(b.Source, f, cx + r1Max * dx, cz + r1Max * dz, s);
+                yIn = Math.Min(root, Math.Max(bodyW - 5, surface - .95));
+            }
             double yOut = style == 1 ? yIn + 0.8 + (yTop - yIn - 0.8) * (0.6 + 0.4 * e) : yIn + 0.9 + (yTop - yIn - 0.9) * (0.3 + 0.7 * e);
             double r1 = r0 + band * (0.6 + 0.4 * e);
             // Never rise above the body's own top at the flare's inner edge: the flare follows the fender instead of floating.
@@ -74,13 +86,15 @@ public static partial class CarKit
                 _ => [(r0, yIn), (r0, yOut - 0.6), (r0 + 0.6, yOut), (r0 + 0.45 * bd, yOut - 0.12 * m), (r0 + 0.82 * bd, yIn + 0.42 * m), (r1, yIn + 0.1 * m), (r1, yIn)],
             };
             rings.Add([.. sec.Select(q => new V3(cx + q.R * dx, f.Yc + s * q.Y, cz + q.R * dz))]);
-            if (style == 2 && i % 3 == 0 && i > 0 && i < n - 1)
+            if (i == n / 3 || i == 2 * n / 3)
+                rings[^1][^1] = Seat(b, rings[^1][^1]);
+            if ((style == 5 || style == 2) && i % 3 == 0 && i > 0 && i < n - 1)
             {
                 double rb = r0 + 0.72 * bd, u = (rb - (r0 + 0.55 * bd)) / Math.Max(0.1, (r1 - 0.3) - (r0 + 0.55 * bd));
                 bolts.Add((rb, (yOut - 0.12 * m) + ((yIn + 0.4 * m) - (yOut - 0.12 * m)) * Clamp(u, 0, 1), dx, dz));
             }
         }
-        if (style == 1) Detail(b, Dark, 40, () => b.Loft(rings, true, false));
+        if (style == 1) Detail(b, 0x2a2e36, 55, () => b.Loft(rings, true, false));
         else Painted(b, 110, () => b.Loft(rings, true, false));
         for (int i = 0; i + 1 < n; i += 3)
         {
@@ -90,7 +104,7 @@ public static partial class CarKit
         foreach (var (rho, y, dx, dz) in bolts)
         {
             var at = new V3(cx + rho * dx, f.Yc + s * (y - 0.35), cz + rho * dz);
-            Detail(b, Chrome, 120, () => b.Tube([at, at + new V3(0, s * 0.95, 0)], 0.52 * Math.Max(0.8, k), 6, false));
+            Detail(b, Shade(b.Skin, 0.55), 55, () => b.Tube([at, at + new V3(0, s * 0.62, 0)], 0.36 * Math.Max(0.8, k), 6, false));
         }
     }
 }

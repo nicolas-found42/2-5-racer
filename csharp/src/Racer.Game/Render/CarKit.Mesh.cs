@@ -20,7 +20,7 @@ public readonly record struct V3(double X, double Y, double Z)
 
 public static partial class CarKit
 {
-    internal const int Carbon = 0x3a3f4b, Dark = 0x242832, Deeper = 0x15171d, Steel = 0x59606c, Chrome = 0xaab1bc, Lamp = 0xf2e9c8, Red = 0xd62a2a, White = 0xecedf0;
+    internal const int Carbon = 0x272c35, Dark = 0x1b1f26, Deeper = 0x0d1015, Steel = 0x4c5562, Chrome = 0x959fab, Lamp = 0xf2e9c8, Red = 0xbe2424, White = 0xd6d9de;
     internal static int Shade(int rgb, double k) => ((int)Math.Clamp(((rgb >> 16) & 255) * k, 0, 255) << 16) | ((int)Math.Clamp(((rgb >> 8) & 255) * k, 0, 255) << 8) | (int)Math.Clamp((rgb & 255) * k, 0, 255);
 
     /// <summary>Collects boxes, lofted sections, plates and tubes as flat-shaded triangles in the car mesh layout.</summary>
@@ -32,6 +32,8 @@ public static partial class CarKit
         public int Rgb;
         public int Skin;
         public int Gloss = 36;
+        public CarMeshData? Source;
+        public readonly List<V3> Outlets = [];
         public int Flags;
         public double MaxZ, MinX = double.MaxValue, MaxX = double.MinValue, MinY = double.MaxValue, MaxY = double.MinValue;
 
@@ -108,7 +110,7 @@ public static partial class CarKit
             if (!double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)) return;
             int r = Rgb >> 16 & 255, g = Rgb >> 8 & 255, bl = Rgb & 255;
             float x = (float)p.X, y = (float)p.Y, z = (float)p.Z;
-            Vertices.AddRange([x, y, z, 0, 0, r, g, bl, Gloss, Flags, (float)normal.X, (float)normal.Y, (float)normal.Z]);
+            Vertices.AddRange([x, y, z, 0, 0, r, g, bl, Gloss, Flags | 256, (float)normal.X, (float)normal.Y, (float)normal.Z]);
             MinX = Math.Min(MinX, p.X); MaxX = Math.Max(MaxX, p.X);
             MinY = Math.Min(MinY, p.Y); MaxY = Math.Max(MaxY, p.Y);
             MaxZ = Math.Max(MaxZ, p.Z);
@@ -279,29 +281,6 @@ public static partial class CarKit
         {
             make(centre - yOut, centre - yIn);
             make(centre + yIn, centre + yOut);
-        }
-
-        /// <summary>Append a temporary builder's geometry scaled about a pivot (used to shrink roadster/kei-car parts).</summary>
-        public void Append(Builder src, V3 pivot, double sx, double sy, double sz)
-        {
-            int baseVertex = Vertices.Count / 13;
-            for (int i = 0; i < src.Vertices.Count; i += 13)
-            {
-                double x = pivot.X + (src.Vertices[i] - pivot.X) * sx;
-                double y = pivot.Y + (src.Vertices[i + 1] - pivot.Y) * sy;
-                double z = Math.Max(0.45, pivot.Z + (src.Vertices[i + 2] - pivot.Z) * sz);
-                Vertices.Add((float)x); Vertices.Add((float)y); Vertices.Add((float)z);
-                for (int j = 3; j < 13; j++) Vertices.Add(src.Vertices[i + j]);
-                MinX = Math.Min(MinX, x); MaxX = Math.Max(MaxX, x); MinY = Math.Min(MinY, y); MaxY = Math.Max(MaxY, y); MaxZ = Math.Max(MaxZ, z);
-            }
-            foreach (int ix in src.Indices) Indices.Add(ix + baseVertex);
-            foreach (var (x0, x1, y0, y1, z0, z1) in src.Boxes)
-            {
-                double ax = pivot.X + (x0 - pivot.X) * sx, bx = pivot.X + (x1 - pivot.X) * sx;
-                double ay = pivot.Y + (y0 - pivot.Y) * sy, by = pivot.Y + (y1 - pivot.Y) * sy;
-                double az = pivot.Z + (z0 - pivot.Z) * sz, bz = pivot.Z + (z1 - pivot.Z) * sz;
-                AddBox(Math.Min(ax, bx), Math.Max(ax, bx), Math.Min(ay, by), Math.Max(ay, by), Math.Max(0.3, Math.Min(az, bz)), Math.Max(az, bz));
-            }
         }
 
         /// <summary>Clamp every emitted vertex and shadow box into the padded byte-cell envelope.</summary>
