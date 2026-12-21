@@ -29,11 +29,19 @@ class TestCarFit(unittest.TestCase):
                     self.assertFalse(f['wheels'], cid)
                     self.assertLessEqual(f['x1'] - f['x0'] + 1, 105, cid)
 
+    def test_factory_wing_is_not_a_bumper(self):
+        import json
+        fit = json.loads(car_fit.FIT.read_text(encoding='utf-8'))
+        for cid in ('gt4_opel0002', 'gt4_vxhl0001', 'gt4_lnca0003'):
+            car = fit[cid]
+            self.assertLess(car['tz'], .4 * car['h'], cid)
+            self.assertGreater(car['rg'][0], 0, cid)
+
     def test_fit_is_reproducible_from_the_meshes(self):
         import json
         stored = json.loads(car_fit.FIT.read_text(encoding='utf-8'))
         cars = {c['id']: c for c in json.loads(car_fit.CATALOG.read_text(encoding='utf-8'))['cars']}
-        for cid in ('cobra', 'ford_gt', 'f150', 'mcla_vp_vw_golf_83'):
+        for cid in ('cobra', 'ford_gt', 'f150', 'mcla_vp_vw_golf_83', 'gt4_opel0002'):
             self.assertEqual(car_fit.fit_file(cars[cid]), stored[cid])
 
 

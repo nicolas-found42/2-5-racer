@@ -19,7 +19,14 @@ public static partial class CarKit
 
     private static (double X0, double X1, double S) SkirtSpan(CarFit f)
     {
-        double x0 = f.SkirtX0 + 1.4, x1 = f.SkirtX1 - 1.4;
+        double x0 = f.SkirtX0, x1 = f.SkirtX1;
+        // The sampled sill can end short of the arch. Carry the return to
+        // the wheel opening, staying outside the tyre even at hub height.
+        if (!Utility(f) && f.WheelAt(0) is { } rear && f.WheelAt(1) is { } front)
+        {
+            x0 = Math.Max(x0 - 3, rear.X + rear.R + .8);
+            x1 = Math.Min(x1 + 3, front.X - front.R - .8);
+        }
         if (x1 - x0 < 14) { x0 = f.SkirtX0; x1 = f.SkirtX1; }
         if (x1 - x0 < 6) x1 = x0 + 6;
         return (x0, x1, x1 - x0);
@@ -34,7 +41,7 @@ public static partial class CarKit
         double step = (f.SkirtX1 - f.SkirtX0) / (CarFit.SideN - 1);
         var left = f.SideAt(x - step);
         var right = f.SideAt(x + step);
-        return ((left.W + 2 * w + right.W) * .25 + .12, Math.Max(1.1, (left.Z + 2 * z + right.Z) * .25));
+        return ((left.W + 2 * w + right.W) * .25 + .12, Math.Max(1.1, (left.Z + 2 * z + right.Z + 6 * f.SillZ) * .1));
     }
 
     private static V3[] SideRing(double c, int s, double surf, double u0, double u1, double u2, double zBot, double zTop)
@@ -49,9 +56,19 @@ public static partial class CarKit
     }
 
     /// <summary>Loft a side profile along x on both sides of the car; section(surf, t, sillZ) returns (u0, u1, u2, zBot, zTop).</summary>
-    private static void SideLoft(Builder b, CarFit f, double x0, double x1, int n, int rgb, int gloss,
+    private static void SideLoft(Builder b, CarFit f, double x0, double x1, int n, int? trim, int gloss,
         Func<double, double, double, (double U0, double U1, double U2, double ZBot, double ZTop)> section)
     {
+        bool coupled = b.SidePanels != null && x1 - x0 >= 16;
+        if (coupled)
+        {
+            // Leave room for the arch to turn into the sill. The dark
+            // splitter continues to the wheel under the painted shoulder.
+            double run = Clamp(f.R * .34, 2.7, 4.5);
+            double inset = trim == null ? run : Math.Min(1.5, run * .4);
+            x0 += inset;
+            x1 -= inset;
+        }
         for (int s = -1; s <= 1; s += 2)
         {
             var rings = new List<V3[]>();
@@ -60,18 +77,45 @@ public static partial class CarKit
                 double t = i / (double)(n - 1), x = x0 + (x1 - x0) * t;
                 var (surf, zl) = SkirtSide(f, x);
                 var (u0, u1, u2, zb, zt) = section(surf, t, zl);
+                double root = surf + u2 - .42;
+                if (trim == null)
+                {
+                    double shoulder = 1 - Smooth(Math.Min(t, 1 - t) / .17);
+                    zt = coupled ? zl + 2.45 + .32 * shoulder : Math.Max(zt, zl + 2.4 + shoulder);
+                    u2 += (.84 - u2) * shoulder;
+                    if (b.Source != null)
+                    {
+                        double side = MeshSide(b.Source, f, x, zt, s, surf);
+                        u0 = Math.Min(u0, Clamp(side - surf - .6, -5, 0));
+                        root = Clamp(side - .16, surf - 2.5, surf + u2 - .12);
+                    }
+                }
                 if (zt < zb + 0.55) zt = zb + 0.55;
                 // Many rockers curl several voxels inboard below the door.
                 // Carry the inner return into that curve without moving the outer face.
                 var rel = SideRing(f.Yc, s, surf, Math.Min(u0, -3.2), u1, u2, zb, zt);
                 var abs = new V3[rel.Length];
                 for (int j = 0; j < rel.Length; j++) abs[j] = new V3(x, rel[j].Y, rel[j].Z);
+                if (trim == null)
+                {
+                    // Sweep the shoulder into the actual door instead of
+                    // capping a vertical box with a reflective horizontal shelf.
+                    double shoulder = Math.Min(surf + u2 - .12, .6 * (surf + u2) + .4 * root);
+                    abs[3] = new V3(x, f.Yc + s * shoulder, zb + .64 * (zt - zb));
+                    abs[4] = new V3(x, f.Yc + s * root, zt);
+                }
                 // Carry the inner return to the curved sill at the two mounting stations.
                 if (i == n / 4 || i == n - 1 - n / 4)
                     abs[^1] = Seat(b, abs[^1]);
                 rings.Add(abs);
             }
-            b.With(rgb, () => b.Loft(rings), gloss, rgb == b.Skin ? b.Flags : 0);
+            if (coupled && trim == null)
+            {
+                b.SidePanels![s < 0 ? 0 : 1] = rings;
+                b.AddLoftBox(rings);
+                continue;
+            }
+            b.With(trim ?? b.Skin, () => b.Loft(rings, smooth: true), gloss, trim == null ? b.Flags : 0);
         }
     }
 
@@ -80,7 +124,7 @@ public static partial class CarKit
         var (x0, x1, _) = SkirtSpan(f);
         if (Utility(f)) { UtilityBoard(b, f, x0, x1, x1 - x0, 4.4, 1.5, false); return; }
         // Slim body-colour blade tucked against the sill with a slim dark lower lip.
-        SideLoft(b, f, x0, x1, 13, b.Skin, 105, (surf, t, zl) =>
+        SideLoft(b, f, x0, x1, 13, null, 105, (surf, t, zl) =>
         {
             double ef = 0.22 + 0.78 * Smooth(Math.Min(t, 1 - t) / 0.14);
             return (-1.10, 0.10, 0.98 * ef, Math.Max(1.25, zl - 0.95 * ef), zl + 2.15 * (0.52 + 0.48 * ef));
@@ -98,7 +142,7 @@ public static partial class CarKit
         var (x0, x1, S) = SkirtSpan(f);
         if (Utility(f)) { UtilityBoard(b, f, x0, x1, S, 4.8, 1.7, false); return; }
         // Two-tier stepped blade: painted upper cove and dark lower splitter.
-        SideLoft(b, f, x0, x1, 13, b.Skin, 105, (surf, t, zl) =>
+        SideLoft(b, f, x0, x1, 13, null, 105, (surf, t, zl) =>
         {
             double ef = 0.25 + 0.75 * Smooth(Math.Min(t, 1 - t) / 0.13);
             double zt = zl + 1.95 * (0.52 + 0.48 * ef);
@@ -116,7 +160,7 @@ public static partial class CarKit
     {
         var (x0, x1, S) = SkirtSpan(f);
         if (Utility(f)) { UtilityBoard(b, f, x0, x1, S, 5.1, 1.8, true); return; }
-        SideLoft(b, f, x0, x1, 13, b.Skin, 105, (surf, t, zl) =>
+        SideLoft(b, f, x0, x1, 13, null, 105, (surf, t, zl) =>
         {
             double ef = 0.24 + 0.76 * Smooth(Math.Min(t, 1 - t) / 0.13);
             return (-1.10, 0.10, 0.98 * ef, Math.Max(1.20, zl - 0.98 * ef), zl + 2.05 * (0.52 + 0.48 * ef));
@@ -154,33 +198,18 @@ public static partial class CarKit
     {
         var (x0, x1, S) = SkirtSpan(f);
         if (Utility(f)) { UtilityBoard(b, f, x0, x1, S, 4.4, 1.6, true); return; }
-        // Carbon blade with compact painted end winglets.
-        SideLoft(b, f, x0, x1, 11, Carbon, 80, (surf, t, zl) =>
+        // Roll the painted shoulder up at the arches. The carbon edge
+        // follows the same sill instead of adding separate flat end plates.
+        SideLoft(b, f, x0, x1, 21, null, 105, (_, t, zl) =>
         {
-            double ef = 0.30 + 0.70 * Smooth(Math.Min(t, 1 - t) / 0.12);
-            double zt = zl + 1.70 * (0.58 + 0.42 * ef);
-            return (-1.05, 0.12, 1.02 * ef, Math.Max(1.20, zl - 1.20 * ef), zt);
+            double wing = 1 - Smooth(Math.Min(t, 1 - t) / .19);
+            return (-1.05, .22, .84 + .25 * wing, Math.Max(1.2, zl - .65), zl + 2.4 + 1.25 * wing);
         });
-        for (int s = -1; s <= 1; s += 2)
+        SideLoft(b, f, x0, x1, 21, Carbon, 80, (_, t, zl) =>
         {
-            foreach (double xe in new[] { x0 + 1.5, x1 - 1.5 })
-            {
-                var (surf, zl) = SkirtSide(f, xe);
-                // A taper along the rail reads as an end fairing, while a
-                // plate across the sill looks like a leg dangling below it.
-                double dir = xe > (x0 + x1) * .5 ? -1 : 1;
-                double y = f.Yc + s * (surf + 1.38);
-                var plate = new[]
-                {
-                    new V3(xe, y, zl - .54),
-                    new V3(xe + dir * 5.6, y, zl - .64),
-                    new V3(xe + dir * 4.3, y, zl + .05),
-                    new V3(xe + dir * .55, y, zl + 1.95),
-                    new V3(xe, y, zl + 1.7),
-                };
-                Painted(b, 105, () => b.Slab(plate, new V3(0, s * 2.25, 0), new V3(0, s, 0)));
-            }
-        }
+            double wing = 1 - Smooth(Math.Min(t, 1 - t) / .16);
+            return (-1.05, .66, 1.12 + .22 * wing, Math.Max(1.1, zl - 1.05), zl + .08 + .84 * wing);
+        });
     }
 
     /// <summary>Utility running board that meets the sill along its full length, with tread strips, brackets and an optional hoop rail.</summary>
@@ -303,7 +332,7 @@ public static partial class CarKit
         }
 
         // Clean body-colour rocker blade with a slim dark lower step and tapered ends.
-        SideLoft(b, f, x0, x1, 13, b.Skin, 105, (surf, t, zl) =>
+        SideLoft(b, f, x0, x1, 13, null, 105, (surf, t, zl) =>
         {
             double ef = 0.24 + 0.76 * Smooth(Math.Min(t, 1 - t) / 0.14);
             double zt = zl + 2.0 * (0.50 + 0.50 * ef);

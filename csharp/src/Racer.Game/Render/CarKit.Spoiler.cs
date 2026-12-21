@@ -72,6 +72,24 @@ public static partial class CarKit
     {
         double w = DeckHalf(f);
         double xAnchor = f.X0 + Math.Max(2.4, Math.Min(0.045 * f.L, 7.2));
+        // A raised factory wing can be the first hit over the boot. Fit a
+        // short trailing lip on its blade instead of a second deck across it.
+        if (style is 1 or 2 && b.Source != null)
+        {
+            double mount = xAnchor + 1;
+            double deck = MeshTopOf(b, f, mount + .075 * f.L, f.Yc);
+            double top = MeshTopOf(b, f, mount, f.Yc);
+            if (top - deck > .09 * f.H &&
+                Math.Abs(MeshTopOf(b, f, mount, f.Yc - .72 * w) - top) < 1.5 &&
+                Math.Abs(MeshTopOf(b, f, mount, f.Yc + .72 * w) - top) < 1.5)
+            {
+                double chord = style == 1 ? 2.4 : 3.6;
+                double rise = style == 1 ? .85 : 1.55;
+                SpanWedge(b, f, w * .8, mount - chord * .36, chord, t => rise * (1 - t),
+                    Carbon, 75, edgeShift: .2, embed: .35);
+                return;
+            }
+        }
         switch (style)
         {
             case 1:

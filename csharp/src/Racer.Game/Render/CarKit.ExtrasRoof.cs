@@ -26,7 +26,8 @@ public static partial class CarKit
                 break;
             }
             case 4:
-                LightBar(b, f, m.Front - 1.6 * k, m.Half * 0.9, Surf(m.Front - 1.6 * k, f.Yc) + 1.5 * k, k, (y) => Surf(m.Front - 1.6 * k, y));
+                double mount = m.Front - Clamp(len * .17, 2.0, 6.0);
+                LightBar(b, f, mount, m.Half * .85, Surf(mount, f.Yc) + .55 * k, k, y => Surf(mount, y));
                 break;
             default:
             {
@@ -246,8 +247,8 @@ public static partial class CarKit
     /// <summary>A dark lamp bar on two short mounts, lamps facing forward.</summary>
     private static void LightBar(Builder b, CarFit f, double xC, double half, double zBot, double k, Func<double, double> surf)
     {
-        double depth = 2.2 * k, hb = Clamp(2.4 * k, 1.9, 2.8), yM = half * 0.6;
-        zBot = Math.Max(zBot, Math.Max(surf(f.Yc - yM), surf(f.Yc + yM)) + 1.0 * k);
+        double depth = 2.2 * k, hb = Clamp(1.65 * k, 1.4, 2.2), yM = half * 0.6;
+        zBot = Math.Max(zBot, Math.Max(surf(f.Yc - yM), surf(f.Yc + yM)) + .55 * k);
         foreach (int s in new[] { -1, 1 })
         {
             double y = f.Yc + s * yM;

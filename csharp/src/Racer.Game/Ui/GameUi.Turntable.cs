@@ -10,6 +10,7 @@ public sealed partial class GameUi
     private SKImage? _shopSprite;
     private double _shopMin, _shopMax;
     private (string Name, double Angle, double Elevation) _shopView;
+    private (double Scale, (int Width, double X, double Y) Crop) _shopProjection;
 
     private void DrawShopCar(CarSpec car, ModCategory? cat, float top, float bottom, bool dealer = false)
     {
@@ -25,14 +26,9 @@ public sealed partial class GameUi
         var focus = cat?.Focus ?? ModFocus.Three;
         double elevation = focus == ModFocus.Top ? .61 : focus == ModFocus.Wheel ? .14 : .24;
         double angle = Math.Round(_ang, 2);
-        double scale = 510.0 / Sim.Hypot(car.Sx, car.Sy);
         var key = (model.Name, angle, elevation);
         if (_shopSprite == null || key != _shopView)
         {
-            var sprite = CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale }, elevation, 2);
-            _shopSprite?.Dispose();
-            _shopSprite = SKImage.FromBitmap(sprite);
-            _shopView = key;
             // Frame the stock silhouette, leaving room for the roof and aero. Adding parts
             // must never make the car shrink while comparing options at a fixed angle.
             _shopMin = _shopMax = 0;
@@ -51,6 +47,8 @@ public sealed partial class GameUi
 
         double zoom = Math.Min(p.W * .735 / Sim.Hypot(car.Sx, car.Sy), (lower - upper) / (_shopMax - _shopMin + 5));
         float cx = p.W / 2, cy = (upper + lower) / 2 - (float)((_shopMin + _shopMax) * .5 * zoom);
+        var options = new ProjectOptions { Scale = (focus == ModFocus.Top ? 768 : 510) / Sim.Hypot(car.Sx, car.Sy), Studio = true };
+        float spriteX = cx, spriteY = cy;
         if (focus == ModFocus.Wheel && CarFit.For(car.Id) is { } fit)
         {
             int axle = cat!.Id.StartsWith("rear", StringComparison.Ordinal) ? 0 : 1;
@@ -59,6 +57,23 @@ public sealed partial class GameUi
             double x = wheel.X - car.Sx * .5, y = wheel.Face + wheel.CenterY - car.Sy * .5;
             cx -= (float)((x * Math.Cos(angle) - y * Math.Sin(angle)) * zoom);
             cy = top + h * .62f - (float)(((x * Math.Sin(angle) + y * Math.Cos(angle)) * elevation - wheel.Z * Math.Sqrt(1 - elevation * elevation)) * zoom);
+            // Render the selected axle at display resolution. Cropping here
+            // avoids allocating a full zoomed car for a single visible wheel.
+            spriteX = p.W / 2;
+            spriteY = (top + bottom) / 2;
+            double density = Math.Min(p.Scale, 1280 / Math.Max(p.W, h));
+            options.Scale = zoom * density;
+            options.Crop = ((int)Math.Ceiling(Math.Max(p.W, h) * density) + 4,
+                (spriteX - cx) / zoom, (spriteY - cy) / zoom);
+        }
+        var projection = (options.Scale, options.Crop);
+        if (_shopSprite == null || key != _shopView || projection != _shopProjection)
+        {
+            var sprite = CarProjector.Project(model, mesh, angle, options, elevation, 2);
+            _shopSprite?.Dispose();
+            _shopSprite = SKImage.FromBitmap(sprite);
+            _shopView = key;
+            _shopProjection = projection;
         }
         c.Save();
         c.ClipRect(new SKRect(0, focus == ModFocus.Wheel ? 58 : top, p.W, bottom));
@@ -68,8 +83,8 @@ public sealed partial class GameUi
             Plinth(c, p.W * .5f, top + h * .83f, p.W * .7f, h * .24f);
         CarPreview.DrawFootprint(c, car, cx, cy, zoom, angle, elevation);
         if (look != null) EffectFx.PreviewBefore(c, stock, model, look, cx, cy, zoom, angle, CarFit.For(car.Id), elevation, _clock);
-        float extent = (float)(_shopSprite.Width * zoom / scale * .5);
-        var spriteRect = new SKRect(cx - extent, cy - extent, cx + extent, cy + extent);
+        float extent = (float)(_shopSprite.Width * zoom / options.Scale * .5);
+        var spriteRect = new SKRect(spriteX - extent, spriteY - extent, spriteX + extent, spriteY + extent);
         c.DrawImage(_shopSprite, spriteRect, Pixels.Linear);
         c.Restore();
     }

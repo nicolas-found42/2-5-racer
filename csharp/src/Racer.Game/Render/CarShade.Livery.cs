@@ -16,21 +16,6 @@ public sealed partial class CarShade
     private static readonly double[] LiveryPosY = [0, .09, -.09, .18, -.18];
     private static readonly double[] LiveryAlpha = [1, .8, .6, .4, .25];
 
-    // 3x5 glyphs, top row in the highest three bits.
-    private static readonly int[] DigitBits =
-    [
-        0b111_101_101_101_111, // 0
-        0b010_110_010_010_111, // 1
-        0b111_001_111_100_111, // 2
-        0b111_001_111_001_111, // 3
-        0b101_101_111_001_001, // 4
-        0b111_100_111_001_111, // 5
-        0b111_100_111_101_111, // 6
-        0b111_001_010_010_010, // 7
-        0b111_101_111_101_111, // 8
-        0b111_101_111_001_111, // 9
-    ];
-
     private int Vinyl2, Vinyl2Rgb, Decal, DecalRgb, Number, NumberRgb;
     private int PanelHood = -1, PanelRoof = -1, PanelTrunk = -1;
     private double V2Scale = 1, V2Cos = 1, V2Sin, V2Dx, V2Dy, V2Alpha = 1;
@@ -96,8 +81,8 @@ public sealed partial class CarShade
         NAlpha = Pick(LiveryAlpha, look["numberopacity"]);
         if (source != null && (Decal != 0 || Number != 0))
             FitOpenSide(fit, source.Cells, drop);
-        FitGraphic(ref DScale, ref DDx, ref DDy, DCos, DSin, .30, .23);
-        FitGraphic(ref NScale, ref NDx, ref NDy, NCos, NSin, .19, .135);
+        FitGraphic(ref DScale, ref DDx, ref DDy, DCos, DSin, .31, .23);
+        FitGraphic(ref NScale, ref NDx, ref NDy, NCos, NSin, .22, .16);
         string text = Mods.NumberText(Number);
         NumA = text.Length >= 1 ? text[0] - '0' : -1;
         NumB = text.Length >= 2 ? text[1] - '0' : -1;
@@ -215,11 +200,24 @@ public sealed partial class CarShade
             // Keep decals a tidy graphic on the panel: never a giant patch spanning the whole flank.
             Transform(ref q, ref r, DScale, DCos, DSin, DDx, DDy, DMirror);
             if (DecalHit(Decal, q, r)) rgb = MixRgb(rgb, DecalRgb, DAlpha);
+            else if (Math.Abs(q) <= .31 && Math.Abs(r) <= .23 &&
+                (DecalHit(Decal, q - .01, r) || DecalHit(Decal, q + .01, r) ||
+                 DecalHit(Decal, q, r - .01) || DecalHit(Decal, q, r + .01)))
+                rgb = MixRgb(rgb, Contrast(DecalRgb), .78 * DAlpha);
         }
         if (Number > 0 && NumA >= 0 && SideQr(x, y, z, nx, ny, nz, out q, out r))
         {
             Transform(ref q, ref r, NScale, NCos, NSin, NDx, NDy, NMirror);
-            if (NumberHit(q, r)) rgb = MixRgb(rgb, NumberRgb, NAlpha);
+            // Give the number a contrasting backing over baked lettering.
+            // Its border shares the glyph transform, opacity and door mask.
+            q -= .105 * r;
+            double dx = (NumB >= 0 ? .203 : .113) - Math.Abs(q), dy = .16 - Math.Abs(r);
+            double edge = Math.Min(Math.Min(dx, dy), (dx + dy - .025) * .707);
+            if (edge >= 0)
+            {
+                int ink = edge < .009 || NumberHit(q, r) ? NumberRgb : Contrast(NumberRgb);
+                rgb = MixRgb(rgb, ink, NAlpha);
+            }
         }
         return rgb;
     }
@@ -347,10 +345,12 @@ public sealed partial class CarShade
             case 2: return Math.Abs(q) * .72 + Math.Abs(r) < .2; // diamond
             case 3: // crown
             {
-                if (r < -.16 || r > .2 || Math.Abs(q) > .24) return false;
-                if (r < .04) return true;
-                double t = (r - .04) / .16;
-                return t < .45 + .55 * Math.Abs(Math.Cos(q * 13 + 1.57)) && Math.Abs(q) > .015;
+                double u = Math.Abs(q);
+                if (r < -.16 || r > .2 || u > .24) return false;
+                if (r < -.10) return u < .18 && r < -.12;
+                if (u > .18 + (r + .10) * .20) return false;
+                return r < Math.Max(.20 - 1.58 * u, 1.16 * u - .11)
+                    && Math.Abs(r + .045) + Math.Abs(u - .095) >= .032;
             }
             case 4: // bolt
             {
@@ -366,9 +366,12 @@ public sealed partial class CarShade
             }
             case 7: // wing
             {
-                if (r < -.08 || r > .18 || Math.Abs(q) > .3) return false;
-                double slope = .1 - Math.Abs(q) * .55;
-                return r > slope - .06 && r < slope + .08;
+                double u = Math.Abs(q);
+                if (u > .30) return false;
+                double v = r - .42 * u;
+                return v is > -.015 and < .052
+                    || u < .236 && v is > -.10 and < -.041
+                    || u < .153 && v is > -.177 and < -.125;
             }
             case 8: // chevrons
             {
@@ -386,31 +389,27 @@ public sealed partial class CarShade
         }
     }
 
+    private static int Contrast(int rgb) =>
+        .3 * (rgb >> 16) + .59 * (rgb >> 8 & 255) + .11 * (rgb & 255) > 135 ? 0x12171e : 0xf6f5ed;
+
+    // Vector strokes in a unit box keep diagonals and chamfered corners
+    // smooth when the race plate is rotated or viewed from close up.
     private bool NumberHit(double q, double r)
     {
-        const double gh = .27, rows = 5;
-        double cellH = gh / rows, cellW = cellH * 1.08;
-        double gw = cellW * 3, gap = cellW * .5;
-        int count = NumB >= 0 ? 2 : 1;
-        double total = gw * count + gap * (count - 1);
-        if (r < -gh * .5 || r >= gh * .5) return false;
-        double x = q + total * .5;
-        if (x < 0 || x >= total) return false;
-        int row = (int)Math.Floor((gh * .5 - r) / cellH);
-        if (row < 0 || row >= 5) return false;
-        for (int i = 0; i < count; i++)
-        {
-            double x0 = i * (gw + gap);
-            if (x >= x0 && x < x0 + gw)
-            {
-                int col = Math.Clamp((int)Math.Floor((x - x0) / cellW), 0, 2);
-                int digit = i == 0 ? NumA : NumB;
-                if (digit < 0) return false;
-                int bit = (4 - row) * 3 + (2 - col);
-                return (DigitBits[digit] >> bit & 1) != 0;
-            }
-        }
-        return false;
+        bool second = NumB >= 0 && q > 0;
+        int digit = second ? NumB : NumA;
+        double centre = NumB < 0 ? 0 : second ? .089 : -.089;
+        double x = .5 + (q - centre) / .15, y = .5 - r / .247;
+        if (x < 0 || x > 1 || y < 0 || y > 1) return false;
+        if (digit == 1) return x is > .38 and < .72 || y < .32 && Math.Abs(y + .55 * x - .33) < .115;
+        if (digit == 7) return y < .18 || Math.Abs(x + .65 * y - .96) < .165;
+        if (digit == 4) return x is > .53 and < .82 || y is > .55 and < .72
+            || y <= .55 && Math.Abs(x + .76 * y - .54) < .148;
+        if (Math.Min(x, 1 - x) + 1.6 * Math.Min(y, 1 - y) < .145) return false;
+        if (y < .175 || y > .825) return true;
+        if (Math.Abs(y - .5) < .082 && digit != 0) return true;
+        if (x < .29) return y < .5 ? digit is 0 or 5 or 6 or 8 or 9 : digit is 0 or 2 or 6 or 8;
+        return x > .71 && (y < .5 ? digit is not (5 or 6) : digit != 2);
     }
 
     private static int MixRgb(int under, int over, double k)

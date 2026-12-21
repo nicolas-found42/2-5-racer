@@ -11,7 +11,7 @@ public static partial class CarKit
         double half = Math.Min(TailW(f), f.Hw * 0.92);
         // Exhausts exit at the lower bumper valance so centred tips never collide with the licence plate.
         double zE = Math.Max(2.8, f.Tz + 1.15);
-        const int TipMetal = 0x5a6472;
+        const int TipMetal = 0x777e89;
 
         switch (style)
         {
@@ -48,7 +48,7 @@ public static partial class CarKit
         double surf = RearSurf(f, y, z);
         double xIn = Math.Min(f.X0 + 0.12 * f.L, surf + 5.5);
         if (xIn < surf + 1.2) xIn = surf + 1.2;
-        double xOut = Math.Max(f.X0 - 7.4, surf - proud);
+        double xOut = Math.Max(f.X0 - 7.4, surf - .74 * proud);
         if (xOut > xIn - 2.2) xOut = xIn - 2.2;
 
         b.Outlets.Add(new V3(xOut, y, z));
@@ -69,24 +69,17 @@ public static partial class CarKit
             }
             return ring;
         }
-        // Dark valance surround seats the tip visually into the bumper skin.
-        double sy0 = Math.Max(f.Yc - f.Hw * 0.94, y - ry * 1.16), sy1 = Math.Min(f.Yc + f.Hw * 0.94, y + ry * 1.16);
-        double sz0 = Math.Max(1.8, z - rz * 1.20), sz1 = Math.Min(f.H + 1, z + rz * 1.20);
-        RearPatch(b, f, sy0, sy1, _ => sz0, _ => sz1, 0.30, 0.90, Deeper, 30, 0, 4);
-
-        double dx = xOut - xIn;
-        var rings = new List<V3[]>
-        {
-            Ring(xIn, 0.86), Ring(xIn + dx * 0.55, 1.0), Ring(xIn + dx * 0.86, 1.0), Ring(xOut, 1.05),
-        };
-        b.With(rgb, () => b.Loft(rings, true, true), gloss, 0);
-        var bore = new V3[sides];
-        for (int i = 0; i < sides; i++)
-        {
-            double a = Math.PI * 2 * i / sides;
-            bore[i] = new V3(xOut - 0.07, y + Math.Cos(a) * ry * 0.68, z + Math.Sin(a) * rz * 0.68);
-        }
-        Detail(b, Deeper, 20, () => b.Poly(bore, V3.Back));
+        // A round collar tapers into the bumper instead of leaving square
+        // corners outside the tube. The rolled mouth has a real inner wall.
+        var collar = new[] { Ring(surf + .95, .97), Ring(surf - .12, 1.17), Ring(surf - .32, 1.06) };
+        Detail(b, Deeper, 30, () => b.Loft(collar, false));
+        var mouth = Ring(xOut, 1.0);
+        var edge = Ring(xOut - .05, .81);
+        var bore = Ring(xOut + .55, .77);
+        Detail(b, rgb, gloss, () => b.Loft([Ring(xIn, .83), Ring(surf, .95), mouth], false));
+        Detail(b, 0xb0b7c0, 125, () => b.Loft([mouth, edge], false));
+        Detail(b, 0x23262b, 22, () => b.Loft([edge, bore], false));
+        Detail(b, 0x0c0d0f, 10, () => b.Poly(bore, V3.Back));
     }
 
     /// <summary>Compact side-exit pipes hugging the rocker just ahead of the rear wheel.</summary>

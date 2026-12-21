@@ -86,6 +86,8 @@ public static partial class CarKit
         bool follows = factory >= 0 && Mods.Get("kitcolor").Options[look["kitcolor"]].Rgb == -2;
         if (follows) color = factory;
         var b = new Builder { Rgb = color, Skin = color, Flags = follows ? 128 : 0, Source = mesh };
+        if (look["fenders"] > 1 && fit.HasWheels && look["skirts"] > 0 && !Utility(fit))
+            b.SidePanels = new List<V3[]>?[2];
         for (int slot = 0; slot < Mods.BodySlots.Length; slot++)
         {
             int style = look[Mods.BodySlots[slot]];
@@ -196,8 +198,15 @@ public static partial class CarKit
         Array.Copy(mesh.Vertices, vertices, mesh.Vertices.Length);
         stance.Move(fit, vertices, mesh.Vertices.Length, look.Build);
         parts.Vertices.CopyTo(vertices, mesh.Vertices.Length);
+        double exposure = partCount == 0 ? 1 : DoorExposure(mesh, model, fit);
         for (int i = mesh.Vertices.Length; i < mesh.Vertices.Length + parts.Vertices.Count; i += 13)
+        {
             vertices[i + 2] = (float)Math.Max(0.4, vertices[i + 2] - stance.Drop);
+            if (((int)vertices[i + 9] & 128) == 0) continue;
+            double weight = 1 - Smooth((vertices[i + 2] + stance.Drop - fit.SillZ) / Math.Max(1, fit.HoodZ - fit.SillZ));
+            for (int c = 5; c <= 7; c++)
+                vertices[i + c] = (float)Math.Min(255, vertices[i + c] * (1 + weight * (exposure - 1)));
+        }
         wheels.Vertices.CopyTo(vertices, mesh.Vertices.Length + parts.Vertices.Count);
         for (int i = 0; i < vertices.Length; i += 13) { vertices[i] += Pad; vertices[i + 1] += Pad; }
         var indices = new int[mesh.Indices.Length + parts.Indices.Count + wheels.Indices.Count];

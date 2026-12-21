@@ -163,10 +163,190 @@ public class CustomizeTests
         Assert.True(misses.Count == 0, string.Join(", ", misses));
     }
 
+    [Theory]
+    [InlineData("gt4_bmw_0004")]
+    [InlineData("gt4_subr0017")]
+    public void SlimPlateKeepsItsCarrierAgainstRecessedPanels(string id)
+    {
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var look = CarLook.Stock.With(Mods.Get("plate"), 3);
+        var plate = CarKit.Build(CarFit.For(id)!, look, spec.Factory, spec.Factory, mesh);
+        Assert.NotEmpty(plate.Indices);
+        Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(plate, mesh));
+    }
+
+    [Fact]
+    public void StudioLightingPreservesSilhouetteAndPaintPicker()
+    {
+        const string id = "gt4_daih0015";
+        var spec = Catalog.ById[id];
+        var source = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var look = CarLook.Stock.With(Mods.Get("paint"), 5).With(Mods.Get("rims"), 1);
+        var (mesh, model) = CarKit.Resolve(source, CarModel.Get(id), look);
+        var options = new ProjectOptions { Scale = 1.5 };
+        int width = CarProjector.Project(model, mesh, .45, options, .22, 2).Width;
+        var original = new PanelPoint?[width * width];
+        options.Pick = original;
+        var a = CarProjector.Project(model, mesh, .45, options, .22, 2).Pixels;
+        options.Pick = new PanelPoint?[original.Length];
+        options.Studio = true;
+        var b = CarProjector.Project(model, mesh, .45, options, .22, 2).Pixels;
+        Assert.Contains(original, point => point != null);
+        Assert.True(original.SequenceEqual(options.Pick));
+        Assert.Equal(a.Select(p => p.Alpha), b.Select(p => p.Alpha));
+        Assert.False(a.SequenceEqual(b));
+    }
+
+    [Fact]
+    public void BrightBakedGlassRejectsPaintWithoutTintingBrightTrim()
+    {
+        const string id = "gt_simulation_mmgrr";
+        var look = CarLook.Stock.With(Mods.Get("paint"), 5).With(Mods.Get("tint"), 3);
+        var model = CarShade.Apply(CarModel.Get(id), CarFit.For(id)!, look, 0xff0000, 0);
+        byte[] original = [195, 204, 211];
+        foreach (double side in new[] { -1.0, 1.0 })
+        {
+            byte[] pixel = [.. original];
+            model.Shade!.Pixel(pixel, 0, true, false, 75, 32 + side * 28, 39, 0, side, .1, .8);
+            Assert.Equal(original, pixel);
+            byte[] door = [145, 20, 27];
+            model.Shade.Pixel(door, 0, true, false, 75, 32 + side * 28, 39, 0, side, .1, .8);
+            Assert.NotEqual(new byte[] { 145, 20, 27 }, door);
+            model.Shade.Pixel(pixel, 0, true, false, 75, 32 + side * 28, 24, 0, side, .1, .8);
+            Assert.NotEqual(original, pixel);
+        }
+    }
+
+    [Theory]
+    [InlineData("gt4_daih0015")]
+    [InlineData("gt4_mits0067")]
+    [InlineData("gt_simulation_c_67n")]
+    public void PaintedFlaresAndSkirtsFormOneClosedPanelOnEachSide(string id)
+    {
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var fit = CarFit.For(id)!;
+        foreach (int skirt in Enumerable.Range(1, 5))
+        foreach (int flare in Enumerable.Range(2, 3))
+        {
+            var look = CarLook.Stock.With(Mods.Get("skirts"), skirt).With(Mods.Get("fenders"), flare)
+                .With(Mods.Get("height"), 3).With(Mods.Get("offset"), 2);
+            var kit = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh);
+            string label = $"{id} skirt {skirt}, flare {flare}";
+            var v = kit.Vertices;
+            var edges = new Dictionary<(V3, V3), int>();
+            var adjacent = new Dictionary<V3, HashSet<V3>>();
+            V3 Point(int i)
+            {
+                int p = kit.Indices[i] * 13;
+                return new V3(v[p], v[p + 1], v[p + 2]);
+            }
+            // Weld by position because sharp creases duplicate vertices.
+            // An open seam has one incident face, an internal cap has three.
+            for (int i = 0; i < kit.Indices.Count; i += 3)
+            {
+                if (((int)v[kit.Indices[i] * 13 + 9] & 128) == 0) continue;
+                for (int j = 0; j < 3; j++)
+                {
+                    var a = Point(i + j);
+                    var b = Point(i + (j + 1) % 3);
+                    if (!adjacent.TryGetValue(a, out var neighbors)) adjacent[a] = neighbors = [];
+                    neighbors.Add(b);
+                    var edge = edges.ContainsKey((b, a)) ? (b, a) : (a, b);
+                    edges[edge] = edges.GetValueOrDefault(edge) + 1;
+                }
+            }
+            Assert.NotEmpty(edges);
+            Assert.True(edges.Values.All(n => n == 2), label + " seam is open or has an internal face");
+            foreach (int sign in new[] { -1, 1 })
+            {
+                var remaining = adjacent.Keys.Where(p => sign * (p.Y - fit.Yc) > 0).ToHashSet();
+                var queue = new Queue<V3>();
+                queue.Enqueue(remaining.First());
+                while (queue.TryDequeue(out var point))
+                    if (remaining.Remove(point))
+                        foreach (var neighbor in adjacent[point]) queue.Enqueue(neighbor);
+                Assert.True(remaining.Count == 0, label + " disconnected");
+            }
+            Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(kit, mesh));
+        }
+    }
+
+    [Theory]
+    [InlineData("gt4_lnca0003")]
+    [InlineData("gt4_daih0015")]
+    public void RearBarFollowsThePaintAndSeatsOnTheLowerBumper(string id)
+    {
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var fit = CarFit.For(id)!;
+        var look = CarLook.Stock.With(Mods.Get("rear"), 5);
+        var kit = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh);
+        var paint = Enumerable.Range(0, kit.Vertices.Count / 13)
+            .Where(i => ((int)kit.Vertices[i * 13 + 9] & 128) != 0).ToArray();
+        Assert.NotEmpty(paint);
+        Assert.All(paint, i => Assert.InRange((double)kit.Vertices[i * 13 + 2], fit.Tz, fit.Tz + 10));
+        Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(kit, mesh));
+    }
+
+    [Fact]
+    public async Task SirionFrontReturnCoversTheWheelWellOpening()
+    {
+        const string id = "gt4_daih0015";
+        var meshes = new MeshStore(Racer.Game.Platform.Paths.DataDir());
+        await meshes.Ensure(id);
+        var look = CarLook.Stock.With(Mods.Get("skirts"), 4).With(Mods.Get("fenders"), 3);
+        using var view = CarPreview.RenderView(meshes, Catalog.ById[id], 0, .12, .22, 900, 540, null, look, .9);
+        Assert.NotNull(view);
+        // In the fixed side pose the forward sill return meets the door
+        // here. A closed loft can still expose a wedge of black wheel well.
+        // Compare against the same row of silver paint further up the door.
+        int exposed = 0;
+        for (int y = 365; y < 393; y++)
+        for (int x = 594; x < 608; x++)
+        {
+            var seam = view.GetPixel(x, y);
+            var door = view.GetPixel(x - 24, y);
+            if (seam.Alpha < 240 || seam.Green < .4 * door.Green) exposed++;
+        }
+        Assert.True(exposed <= 2, $"{exposed} dark pixels at the front sill return");
+    }
+
+    [Fact]
+    public void SirionGrilleClearsThePlateAndRailReachesBothArches()
+    {
+        const string id = "gt4_daih0015";
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var fit = CarFit.For(id)!;
+        V3[] Points(string category, int style)
+        {
+            var look = CarLook.Stock.With(Mods.Get(category), style);
+            var v = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh).Vertices;
+            return [.. Enumerable.Range(0, v.Count / 13).Select(i => new V3(v[13 * i], v[13 * i + 1], v[13 * i + 2]))];
+        }
+
+        // The factory X4 plate ends at z=18. The lamps start outside the centre opening.
+        var grille = Points("grille", 1);
+        Assert.NotEmpty(grille);
+        Assert.All(grille, p => Assert.True(p.Z > 18 && Math.Abs(p.Y - fit.Yc) < 12));
+        var rail = Points("skirts", 4);
+        var flares = Points("fenders", 3);
+        foreach (int side in new[] { -1, 1 })
+            foreach (double x in new[] { rail.Min(p => p.X), rail.Max(p => p.X) })
+            {
+                var end = rail.Where(p => p.X == x && side * (p.Y - fit.Yc) > 0).ToArray();
+                Assert.Contains(flares, p => Math.Abs(p.X - x) < 1 &&
+                    p.Y >= end.Min(q => q.Y) && p.Y <= end.Max(q => q.Y) &&
+                    p.Z >= end.Min(q => q.Z) && p.Z <= end.Max(q => q.Z));
+            }
+    }
+
     [Fact]
     public void DeckLipsStayOnOnePanelAcrossCurvedRoofsAndFactoryWings()
     {
-        foreach (string id in new[] { "gt4_daih0015", "gt4_mits0067", "gt_simulation_acosn" })
+        foreach (string id in new[] { "gt4_daih0015", "gt4_mits0067", "gt_simulation_acosn", "gt4_opel0002", "gt_simulation_n432r" })
         {
             var spec = Catalog.ById[id];
             var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);

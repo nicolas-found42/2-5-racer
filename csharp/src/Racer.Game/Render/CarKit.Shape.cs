@@ -29,7 +29,7 @@ public static partial class CarKit
 
     /// <summary>A curved strip or plate hugging the nose face between y0 and y1 and zLo(y)..zHi(y).</summary>
     internal static void FrontPatch(Builder b, CarFit f, double y0, double y1, Func<double, double> zLo, Func<double, double> zHi,
-        double proud, double thick, int rgb, int gloss = 45, int flags = 0, int stations = 5, Action<Builder, double>? extra = null)
+        double proud, double thick, int rgb, int gloss = 45, int flags = 0, int stations = 5, double minHeight = .5)
     {
         if (y1 - y0 < 0.4) return;
         stations = Math.Max(2, stations);
@@ -37,7 +37,7 @@ public static partial class CarKit
         for (int i = 0; i < stations; i++)
         {
             double y = y0 + (y1 - y0) * i / (stations - 1);
-            double lo = Math.Min(zLo(y), zHi(y) - 0.5), hi = Math.Max(zLo(y) + 0.5, zHi(y));
+            double lo = Math.Min(zLo(y), zHi(y) - minHeight), hi = Math.Max(zLo(y) + minHeight, zHi(y));
             lo = Math.Max(1.2, lo); hi = Math.Min(f.H + 1.0, hi);
             // Sample the nose contour at both edges of the patch so raked fascias do not leave it
             // floating at one end and buried at the other.
