@@ -1,0 +1,298 @@
+gt4_lnca0003
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Vented fascia, Widebody pods, Rear bar, Gill louvers, Sport wing, Bolt-on flares, Roof scoop, Double planes, Side pipes, Deep dish, Plus two, Slammed, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Vented fascia, Widebody pods, Rear bar, Gill louvers, Sport wing, Bolt-on flares, Roof scoop, Double planes, Side pipes, Deep dish, Plus two, Slammed, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Vented fascia, Widebody pods, Rear bar, Gill louvers, Sport wing, Bolt-on flares, Roof scoop, Double planes, Side pipes, Deep dish, Plus two, Slammed, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Dish, Plus three, Red stripe, Slammed, Poke, Race badge, Drilled, Mild, +10 mm, Knock-off, max wheel centre error: 0.01 voxels
+Front extras — Slatted grille, Round mirrors, Alloy pins, Carbon eyelids, Standard blades, Red loop, detached body accessory voxels: 0
+Rear extras — Oval twins, Slim plate, Thick surround, Blackout covers, Carbon fin, detached body accessory voxels: 0
+Paint & finish — Satin
+Vinyl layers — Checker band, Centre band, 30°, Rearward, High, changed side-window probe samples: 0/3240
+Decals & race number — Chrome, Ring, 75%, -30°, Rearward, Lower, 86, Forward, Low, changed side-window probe samples: 0/3240
+Tint, lights & effects — Colour cycle
+
+
+mc3_vp_montecarlo_78
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Corner kit, Vented skirt, Vented surround, Gill louvers, Deck lip, Bolt-on flares, Roof scoop, Dive planes, Side pipes, Mesh, Plus two, Slammed, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Corner kit, Vented skirt, Vented surround, Gill louvers, Deck lip, Bolt-on flares, Roof scoop, Dive planes, Side pipes, Mesh, Plus two, Slammed, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Corner kit, Vented skirt, Vented surround, Gill louvers, Deck lip, Bolt-on flares, Roof scoop, Dive planes, Side pipes, Mesh, Plus two, Slammed, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Y-spoke, Plus three, White letters, Slammed, Poke, Chrome dome, Slotted, Mild, +10 mm, Knock-off, max wheel centre error: 0.01 voxels
+Front extras — Race intercooler, Round mirrors, Quick-release latches, Yellow covers, Standard blades, Red loop, detached body accessory voxels: 0
+Rear extras — Oval twins, Vanity plate, Body-colour frame, Blackout covers, Carbon fin, detached body accessory voxels: 0
+Paint & finish — Metallic
+Vinyl layers — Matte, Flames, Fade, 15°, Rearward, High, changed side-window probe samples: 0/4760
+Decals & race number — Satin, Triple bars, 75%, Rearward, Low, 86, Forward, Lower, changed side-window probe samples: 0/4760
+Tint, lights & effects — Colour cycle
+
+
+gt4_daih0015
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Contour lip, Winglet rail, Rear bar, Power dome, Active blade, Box flares, Roof wing, Dive planes, Centre exit, Dish, Plus three, Show drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Contour lip, Winglet rail, Rear bar, Power dome, Active blade, Box flares, Roof wing, Dive planes, Centre exit, Dish, Plus three, Show drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Contour lip, Winglet rail, Rear bar, Power dome, Active blade, Box flares, Roof wing, Dive planes, Centre exit, Dish, Plus three, Show drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Tri-spoke, Plus four, White letters, Show drop, Flush, Plain cap, Wave, Street, +40 mm, Aero spinner, max wheel centre error: 0.04 voxels
+Front extras — Slatted grille, Carbon mirrors, Red anodised pins, Carbon eyelids, Aero blades, Carbon strap, detached body accessory voxels: 0
+Rear extras — Quad round, Carbon plate, Thick surround, Clear covers, Twin aerials, detached body accessory voxels: 0
+Paint & finish — Satin
+Vinyl layers — Chrome, Shark teeth, Chevron wave, 50%, Far rear, changed side-window probe samples: 0/4216
+Decals & race number — Metallic, Chevrons, 30°, Rearward, Higher, 11, Forward, Lower, changed side-window probe samples: 0/4216
+Tint, lights & effects — Strobe
+
+
+gt4_niss0090
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Corner kit, Vented skirt, Spat lip, Rally scoop, Active blade, Arch trims, Roof wing, Double planes, Cannon, Monoblock, Plus one, Sport drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Corner kit, Vented skirt, Spat lip, Rally scoop, Active blade, Arch trims, Roof wing, Double planes, Cannon, Monoblock, Plus one, Sport drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Corner kit, Vented skirt, Spat lip, Rally scoop, Active blade, Arch trims, Roof wing, Double planes, Cannon, Monoblock, Plus one, Sport drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Deep dish, Plus two, Blue stripe, Sport drop, Poke, Race badge, Drilled, Stance, +20 mm, Turbine spinner, max wheel centre error: 0.03 voxels
+Front extras — Honeycomb grille, Carbon mirrors, Alloy pins, Yellow covers, Race blade, Steel loop, detached body accessory voxels: 0
+Rear extras — Quad round, Slim plate, Thick surround, Blackout covers, Shark fin, detached body accessory voxels: 0
+Paint & finish — Pearl
+Vinyl layers — Satin, Flames, Splatter, 50%, Far rear, changed side-window probe samples: 0/4624
+Decals & race number — Pearl, Ring, 200%, -30°, Rearward, Lower, 88, Forward, Low, changed side-window probe samples: 0/4624
+Tint, lights & effects —
+
+
+gt4_hond0077
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — GT splitter, Aero blade, Vented surround, Twin vents, Sport wing, Wide arches, Light bar, Double planes, Side pipes, Turbofan, Plus four, Street drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — GT splitter, Aero blade, Vented surround, Twin vents, Sport wing, Wide arches, Light bar, Double planes, Side pipes, Turbofan, Plus four, Street drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — GT splitter, Aero blade, Vented surround, Twin vents, Sport wing, Wide arches, Light bar, Double planes, Side pipes, Turbofan, Plus four, Street drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Multi-spoke, Plus one, Blue stripe, Street drop, Aggressive, Chrome dome, Wave, Track, +30 mm, Star spinner, max wheel centre error: 0.02 voxels
+Front extras — Slatted grille, Tow mirrors, Carbon pins, Carbon eyelids, Carbon blades, Gold loop, detached body accessory voxels: 0
+Rear extras — Side pipes, Carbon plate, Carbon frame, Red covers, Whip aerial, detached body accessory voxels: 0
+Paint & finish — Pearl
+Vinyl layers — Two-tone, Twin stripes, 125%, 45°, Forward, changed side-window probe samples: 0/3840
+Decals & race number — Candy, Crest, 150%, 15°, Rearward, High, 99, Forward, changed side-window probe samples: 0/3840
+Tint, lights & effects — Pulse
+
+
+gt_simulation_slgnn
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Vented fascia, Winglet rail, Shark-fin diffuser, Rally scoop, GT swan-neck, Box flares, Light bar, Dive planes, Quad round, Y-spoke, Plus three, Show drop, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Vented fascia, Winglet rail, Shark-fin diffuser, Rally scoop, GT swan-neck, Box flares, Light bar, Dive planes, Quad round, Y-spoke, Plus three, Show drop, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Vented fascia, Winglet rail, Shark-fin diffuser, Rally scoop, GT swan-neck, Box flares, Light bar, Dive planes, Quad round, Y-spoke, Plus three, Show drop, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Directional, Plus four, Blue stripe, Show drop, Poke, Race badge, Carbon-ceramic, Street, +40 mm, Aero spinner, max wheel centre error: 0.01 voxels
+Front extras — Intercooler, Carbon wing mirrors, Alloy pins, Yellow covers, Aero blades, Carbon strap, detached body accessory voxels: 0
+Rear extras — Quad round, Carbon plate, Carbon frame, Clear covers, Twin aerials, detached body accessory voxels: 0
+Paint & finish — Matte
+Vinyl layers — Chrome, Camo, Quarter panel, 50%, 30°, Far forward, Lower, changed side-window probe samples: 0/4420
+Decals & race number — Chrome, Triple bars, Rearward, Higher, 8, Forward, Low, changed side-window probe samples: 0/4420
+Tint, lights & effects — Strobe
+
+
+gt_simulation_n432r
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — GT splitter, Widebody pods, Spat lip, Power dome, Deck lip, Bolt-on flares, Vortex fins, Double planes, Oval twins, Mesh, Plus two, Slammed, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — GT splitter, Widebody pods, Spat lip, Power dome, Deck lip, Bolt-on flares, Vortex fins, Double planes, Oval twins, Mesh, Plus two, Slammed, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — GT splitter, Widebody pods, Spat lip, Power dome, Deck lip, Bolt-on flares, Vortex fins, Double planes, Oval twins, Mesh, Plus two, Slammed, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Y-spoke, Plus three, Blue stripe, Slammed, Aggressive, Plain cap, Slotted, Mild, +10 mm, Knock-off, max wheel centre error: 0.01 voxels
+Front extras — Chrome bar grille, Tow mirrors, Red anodised pins, Clear covers, Standard blades, Red loop, detached body accessory voxels: 0
+Rear extras — Side pipes, Classic plate, Slim black frame, Carbon eyelids, Carbon fin, detached body accessory voxels: 0
+Paint & finish — Chrome
+Vinyl layers — Pearl, Racing stripes, Sunburst, -30°, Forward, changed side-window probe samples: 0/3696
+Decals & race number — Pearl, Wing, 50%, -30°, Rearward, Low, 13, Forward, Higher, changed side-window probe samples: 0/3696
+Tint, lights & effects — Colour cycle
+
+
+gt_simulation_nt32n
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Corner kit, Winglet rail, Spat lip, Rally scoop, Ducktail, Bolt-on flares, Roof scoop, Double planes, Oval twins, Six-spoke, Plus two, Slammed, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Corner kit, Winglet rail, Spat lip, Rally scoop, Ducktail, Bolt-on flares, Roof scoop, Double planes, Oval twins, Six-spoke, Plus two, Slammed, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Corner kit, Winglet rail, Spat lip, Rally scoop, Ducktail, Bolt-on flares, Roof scoop, Double planes, Oval twins, Six-spoke, Plus two, Slammed, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Five-spoke, Plus three, Blue stripe, Slammed, Aggressive, Gold crest, Drilled, Mild, +10 mm, Knock-off, max wheel centre error: 0.01 voxels
+Front extras — Honeycomb grille, Tow mirrors, Carbon pins, Blackout covers, Standard blades, Red loop, detached body accessory voxels: 0
+Rear extras — Twin round, Carbon plate, Slim black frame, Smoked covers, Carbon fin, detached body accessory voxels: 0
+Paint & finish — Satin
+Vinyl layers — Matte, Shark teeth, Chevron wave, 125%, 30°, Far rear, Higher, changed side-window probe samples: 0/3696
+Decals & race number — Bolt, 150%, 30°, Rearward, Higher, 33, Forward, Lower, changed side-window probe samples: 0/3696
+Tint, lights & effects — Colour cycle
+
+
+gt_simulation_afr7r
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Vented fascia, Aero blade, Rear bar, Twin vents, Active blade, Arch trims, Roof scoop, Corner fins, Centre exit, Monoblock, Plus one, Sport drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Vented fascia, Aero blade, Rear bar, Twin vents, Active blade, Arch trims, Roof scoop, Corner fins, Centre exit, Monoblock, Plus one, Sport drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Vented fascia, Aero blade, Rear bar, Twin vents, Active blade, Arch trims, Roof scoop, Corner fins, Centre exit, Monoblock, Plus one, Sport drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Deep dish, Plus two, Red stripe, Sport drop, Poke, Star crest, Carbon-ceramic, Stance, +20 mm, Turbine spinner, max wheel centre error: 0.03 voxels
+Front extras — Chrome bar grille, Carbon mirrors, Red anodised pins, Clear covers, Race blade, Steel loop, detached body accessory voxels: 0
+Rear extras — Centre exit, Carbon plate, Body-colour frame, Carbon eyelids, Shark fin, detached body accessory voxels: 0
+Paint & finish — Candy
+Vinyl layers — Metallic, Two-tone, Quarter panel, 150%, Rearward, Higher, changed side-window probe samples: 0/2880
+Decals & race number — Chrome, Crown, 125%, -30°, Rearward, Lower, 42, Forward, Low, changed side-window probe samples: 0/2880
+Tint, lights & effects —
+
+
+gt4_mits0067
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Vented fascia, Widebody pods, Spat lip, Rally scoop, GT swan-neck, Box flares, Vortex fins, Corner fins, Cannon, Five-spoke, Plus three, Show drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Vented fascia, Widebody pods, Spat lip, Rally scoop, GT swan-neck, Box flares, Vortex fins, Corner fins, Cannon, Five-spoke, Plus three, Show drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Vented fascia, Widebody pods, Spat lip, Rally scoop, GT swan-neck, Box flares, Vortex fins, Corner fins, Cannon, Five-spoke, Plus three, Show drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Turbofan, Plus four, Red stripe, Show drop, Aggressive, Gold crest, Slotted, Street, +40 mm, Aero spinner, max wheel centre error: 0.01 voxels
+Front extras — Honeycomb grille, Carbon mirrors, Red anodised pins, Carbon eyelids, Aero blades, Carbon strap, detached body accessory voxels: 0
+Rear extras — Centre exit, Vanity plate, Chrome frame, Blackout covers, Twin aerials, detached body accessory voxels: 0
+Paint & finish — Metallic
+Vinyl layers — Metallic, Shark teeth, Hex mesh, 75%, -15°, Far forward, Lower, changed side-window probe samples: 0/3172
+Decals & race number — Ring, 125%, 45°, Rearward, 27, Forward, Low, changed side-window probe samples: 0/3172
+Tint, lights & effects — Strobe
+
+
+gt4_hond0018
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Vented fascia, Stepped splitter, Spat lip, Rally scoop, Ducktail, Arch trims, Roof wing, Dive planes, Quad round, Monoblock, Plus one, Sport drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Vented fascia, Stepped splitter, Spat lip, Rally scoop, Ducktail, Arch trims, Roof wing, Dive planes, Quad round, Monoblock, Plus one, Sport drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Vented fascia, Stepped splitter, Spat lip, Rally scoop, Ducktail, Arch trims, Roof wing, Dive planes, Quad round, Monoblock, Plus one, Sport drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Deep dish, Plus two, Blue stripe, Sport drop, Poke, Star crest, Carbon-ceramic, Stance, +20 mm, Turbine spinner, max wheel centre error: 0.03 voxels
+Front extras — Slatted grille, Tow mirrors, Carbon pins, Yellow covers, Race blade, Steel loop, detached body accessory voxels: 0
+Rear extras — Quad round, Carbon plate, Thick surround, Carbon eyelids, Shark fin, detached body accessory voxels: 0
+Paint & finish — Metallic
+Vinyl layers — Pearl, Racing stripes, Splatter, 150%, 15°, Rearward, Higher, changed side-window probe samples: 0/4352
+Decals & race number — Pearl, Star, 200%, 15°, Rearward, High, 6, Forward, changed side-window probe samples: 0/4352
+Tint, lights & effects —
+
+
+gt_simulation_siprn
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Bull bar, Widebody pods, Spat lip, Power dome, Active blade, Box flares, Light bar, Double planes, Centre exit, Steelie, Plus three, Show drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Bull bar, Widebody pods, Spat lip, Power dome, Active blade, Box flares, Light bar, Double planes, Centre exit, Steelie, Plus three, Show drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Bull bar, Widebody pods, Spat lip, Power dome, Active blade, Box flares, Light bar, Double planes, Centre exit, Steelie, Plus three, Show drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Split-spoke, Plus four, Gold letters, Show drop, Flush, Race badge, Drilled, Street, +40 mm, Aero spinner, max wheel centre error: 0.04 voxels
+Front extras — Chrome bar grille, Round mirrors, Quick-release latches, Yellow covers, Aero blades, Carbon strap, detached body accessory voxels: 0
+Rear extras — Cannon, Slim plate, Thick surround, Smoked covers, Twin aerials, detached body accessory voxels: 0
+Paint & finish — Colour shift
+Vinyl layers — Scallops, Flames, 150%, 45°, Forward, Low, changed side-window probe samples: 0/4096
+Decals & race number — Candy, Triple bars, 125%, 90°, Rearward, Low, 8, Forward, High, changed side-window probe samples: 0/4096
+Tint, lights & effects — Strobe
+
+
+gt4_audi0009
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — GT splitter, Widebody pods, Rear bar, Gill louvers, Deck lip, Arch trims, Light bar, Double planes, Cannon, Rally, Plus one, Sport drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — GT splitter, Widebody pods, Rear bar, Gill louvers, Deck lip, Arch trims, Light bar, Double planes, Cannon, Rally, Plus one, Sport drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — GT splitter, Widebody pods, Rear bar, Gill louvers, Deck lip, Arch trims, Light bar, Double planes, Cannon, Rally, Plus one, Sport drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Wire, Plus two, Gold letters, Sport drop, Flush, Chrome dome, Carbon-ceramic, Stance, +20 mm, Turbine spinner, max wheel centre error: 0.03 voxels
+Front extras — Intercooler, Round mirrors, Carbon pins, Blackout covers, Race blade, Steel loop, detached body accessory voxels: 0
+Rear extras — Quad round, Slim plate, Body-colour frame, Carbon eyelids, Shark fin, detached body accessory voxels: 0
+Paint & finish — Metallic
+Vinyl layers — Pearl, Racing stripes, Camo, 50%, -15°, Far rear, changed side-window probe samples: 0/4288
+Decals & race number — Candy, Star, 200%, 30°, Rearward, Low, 42, Forward, changed side-window probe samples: 0/4288
+Tint, lights & effects —
+
+
+gt_simulation_c_67n
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Corner kit, Stepped splitter, GT3 diffuser, Gill louvers, Ducktail, Wide arches, Light bar, Dive planes, Oval twins, Turbofan, Plus four, Street drop, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Corner kit, Stepped splitter, GT3 diffuser, Gill louvers, Ducktail, Wide arches, Light bar, Dive planes, Oval twins, Turbofan, Plus four, Street drop, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Corner kit, Stepped splitter, GT3 diffuser, Gill louvers, Ducktail, Wide arches, Light bar, Dive planes, Oval twins, Turbofan, Plus four, Street drop, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Multi-spoke, Plus one, Blue stripe, Street drop, Poke, Race badge, Carbon-ceramic, Track, +30 mm, Star spinner, max wheel centre error: 0.02 voxels
+Front extras — Race intercooler, Carbon wing mirrors, Quick-release latches, Smoked covers, Carbon blades, Gold loop, detached body accessory voxels: 0
+Rear extras — Oval twins, Carbon plate, Carbon frame, Blackout covers, Whip aerial, detached body accessory voxels: 0
+Paint & finish — Colour shift
+Vinyl layers — Metallic, Side stripe, Quarter panel, 200%, 15°, Far rear, Higher, changed side-window probe samples: 0/3172
+Decals & race number — Satin, Wing, 150%, 90°, Rearward, Higher, 99, Forward, Low, changed side-window probe samples: 0/3172
+Tint, lights & effects — Pulse
+
+
+gt_simulation_mgagn
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Power dome, Sport wing, Arch trims, Roof wing, Dive planes, Cannon, Multi-spoke, Plus one, Sport drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Power dome, Sport wing, Arch trims, Roof wing, Dive planes, Cannon, Multi-spoke, Plus one, Sport drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — GT splitter, Stepped splitter, Shark-fin diffuser, Power dome, Sport wing, Arch trims, Roof wing, Dive planes, Cannon, Multi-spoke, Plus one, Sport drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Mesh, Plus two, Red stripe, Sport drop, Aggressive, Hex nut, Cross-drilled, Stance, +20 mm, Turbine spinner, max wheel centre error: 0.03 voxels
+Front extras — Honeycomb grille, Carbon mirrors, Flush locks, Smoked covers, Race blade, Steel loop, detached body accessory voxels: 0
+Rear extras — Quad round, Carbon plate, Chrome frame, Clear covers, Shark fin, detached body accessory voxels: 0
+Paint & finish — Satin
+Vinyl layers — Flames, Flames, 50%, Far rear, changed side-window probe samples: 0/4488
+Decals & race number — Chrome, Star, 200%, -30°, Rearward, Lower, 21, Forward, Lower, changed side-window probe samples: 0/4488
+Tint, lights & effects —
+
+
+mcla_vpd_lr_hse_08
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Vented fascia, Stepped splitter, Vented surround, Twin vents, GT swan-neck, Wide arches, Roof scoop, Double planes, Twin round, Turbofan, Plus four, Street drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Vented fascia, Stepped splitter, Vented surround, Twin vents, GT swan-neck, Wide arches, Roof scoop, Double planes, Twin round, Turbofan, Plus four, Street drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Vented fascia, Stepped splitter, Vented surround, Twin vents, GT swan-neck, Wide arches, Roof scoop, Double planes, Twin round, Turbofan, Plus four, Street drop, Aggressive, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Multi-spoke, Plus one, Gold letters, Street drop, Aggressive, Plain cap, Carbon-ceramic, Track, +30 mm, Star spinner, max wheel centre error: 0.01 voxels
+Front extras — Race intercooler, Tow mirrors, Red anodised pins, Yellow covers, Carbon blades, Gold loop, detached body accessory voxels: 0
+Rear extras — Oval twins, Classic plate, Body-colour frame, Red covers, Whip aerial, detached body accessory voxels: 0
+Paint & finish — Metallic
+Vinyl layers — Metallic, Hex mesh, Camo, 200%, -15°, Forward, changed side-window probe samples: 0/7400
+Decals & race number — Wing, 50%, 15°, Rearward, Higher, 7, Forward, Lower, changed side-window probe samples: 0/7400
+Tint, lights & effects — Pulse
+
+
+ex
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — GT splitter, Winglet rail, Vented surround, Carbon hood, Ducktail, Bolt-on flares, Light bar, Corner fins, Twin round, Wire, Plus two, Slammed, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — GT splitter, Winglet rail, Vented surround, Carbon hood, Ducktail, Bolt-on flares, Light bar, Corner fins, Twin round, Wire, Plus two, Slammed, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — GT splitter, Winglet rail, Vented surround, Carbon hood, Ducktail, Bolt-on flares, Light bar, Corner fins, Twin round, Wire, Plus two, Slammed, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Steelie, Plus three, White letters, Slammed, Aggressive, Carbon cap, Cross-drilled, Mild, +10 mm, Knock-off, max wheel centre error: 0.01 voxels
+Front extras — Slatted grille, Carbon mirrors, Quick-release latches, Smoked covers, Standard blades, Red loop, detached body accessory voxels: 0
+Rear extras — Oval twins, Classic plate, Carbon frame, Blackout covers, Carbon fin, detached body accessory voxels: 0
+Paint & finish — Matte
+Vinyl layers — Satin, Checker band, Twin stripes, 125%, -15°, Lower, changed side-window probe samples: 0/4480
+Decals & race number — Matte, Star, 50%, -15°, Rearward, Higher, 5, Forward, Higher, changed side-window probe samples: 0/4480
+Tint, lights & effects — Colour cycle
+
+
+gt_simulation_mmgrr
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Bull bar, Winglet rail, Shark-fin diffuser, Twin vents, GT swan-neck, Bolt-on flares, Roof rack, Dive planes, Side pipes, Six-spoke, Plus two, Slammed, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Bull bar, Winglet rail, Shark-fin diffuser, Twin vents, GT swan-neck, Bolt-on flares, Roof rack, Dive planes, Side pipes, Six-spoke, Plus two, Slammed, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Bull bar, Winglet rail, Shark-fin diffuser, Twin vents, GT swan-neck, Bolt-on flares, Roof rack, Dive planes, Side pipes, Six-spoke, Plus two, Slammed, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Five-spoke, Plus three, Gold letters, Slammed, Flush, Race badge, Carbon-ceramic, Mild, +10 mm, Knock-off, max wheel centre error: 0.01 voxels
+Front extras — Chrome bar grille, Aero mirrors, Red anodised pins, Blackout covers, Standard blades, Red loop, detached body accessory voxels: 0
+Rear extras — Twin round, Classic plate, Slim black frame, Clear covers, Carbon fin, detached body accessory voxels: 0
+Paint & finish — Colour shift
+Vinyl layers — Two-tone, Fade, 200%, -30°, Rearward, High, changed side-window probe samples: 0/3840
+Decals & race number — Candy, Diamond, 50%, 30°, Rearward, 86, Forward, Lower, changed side-window probe samples: 0/3840
+Tint, lights & effects — Colour cycle
+
+
+gt4_opel0002
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Sport drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Corner kit, Winglet rail, Spat lip, Carbon hood, Ducktail, Box flares, Vortex fins, Corner fins, Quad round, Steelie, Plus three, Sport drop, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Corner kit, Winglet rail, Spat lip, Carbon hood, Ducktail, Box flares, Vortex fins, Corner fins, Quad round, Steelie, Plus three, Sport drop, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Corner kit, Winglet rail, Spat lip, Carbon hood, Ducktail, Box flares, Vortex fins, Corner fins, Quad round, Steelie, Plus three, Sport drop, Flush, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Split-spoke, Plus four, White letters, Sport drop, Aggressive, Carbon cap, Drilled, Street, +40 mm, Aero spinner, max wheel centre error: 0.04 voxels
+Front extras — Slatted grille, Round mirrors, Flush locks, Blackout covers, Aero blades, Carbon strap, detached body accessory voxels: 0
+Rear extras — Quad round, Slim plate, Slim black frame, Clear covers, Twin aerials, detached body accessory voxels: 0
+Paint & finish — Chrome
+Vinyl layers — Fade, Trident, 75%, 15°, Forward, Low, changed side-window probe samples: 0/4224
+Decals & race number — Matte, Crown, 125%, 15°, Rearward, 8, Forward, changed side-window probe samples: 0/4224
+Tint, lights & effects — Strobe
+
+
+gt4_niss0034
+Stock reference · front 3/4 — factory, no additions
+Street kit · front 3/4 — GT splitter, Stepped splitter, Shark-fin diffuser, Deck lip, Five-spoke, Street drop, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · front 3/4 — Vented fascia, Winglet rail, Vented surround, Twin vents, Ducktail, Box flares, Vortex fins, Double planes, Centre exit, Steelie, Plus three, Show drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · rear 3/4 — Vented fascia, Winglet rail, Vented surround, Twin vents, Ducktail, Box flares, Vortex fins, Double planes, Centre exit, Steelie, Plus three, Show drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Full kit · side — Vented fascia, Winglet rail, Vented surround, Twin vents, Ducktail, Box flares, Vortex fins, Double planes, Centre exit, Steelie, Plus three, Show drop, Poke, detached body accessory voxels: 0, max wheel centre error: 0.00 voxels
+Wheels & stance — Split-spoke, Plus four, Gold letters, Show drop, Aggressive, Carbon cap, Carbon-ceramic, Street, +40 mm, Aero spinner, max wheel centre error: 0.04 voxels
+Front extras — Slatted grille, Carbon mirrors, Quick-release latches, Smoked covers, Aero blades, Carbon strap, detached body accessory voxels: 0
+Rear extras — Centre exit, Euro plate, Thick surround, Clear covers, Twin aerials, detached body accessory voxels: 0
+Paint & finish — Candy
+Vinyl layers — Pearl, Hex mesh, Splatter, 150%, 45°, Far rear, changed side-window probe samples: 0/4800
+Decals & race number — Chrome, Bolt, 125%, 45°, Rearward, 77, Forward, Higher, changed side-window probe samples: 0/4800
+Tint, lights & effects — Strobe
