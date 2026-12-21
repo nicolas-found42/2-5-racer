@@ -19,7 +19,14 @@ public static partial class CarKit
 
     private static (double X0, double X1, double S) SkirtSpan(CarFit f)
     {
-        double x0 = f.SkirtX0 + 1.4, x1 = f.SkirtX1 - 1.4;
+        double x0 = f.SkirtX0, x1 = f.SkirtX1;
+        // The sampled sill can end short of the arch. Carry the return to
+        // the wheel opening, staying outside the tyre even at hub height.
+        if (!Utility(f) && f.WheelAt(0) is { } rear && f.WheelAt(1) is { } front)
+        {
+            x0 = Math.Max(x0 - 3, rear.X + rear.R + .8);
+            x1 = Math.Min(x1 + 3, front.X - front.R - .8);
+        }
         if (x1 - x0 < 14) { x0 = f.SkirtX0; x1 = f.SkirtX1; }
         if (x1 - x0 < 6) x1 = x0 + 6;
         return (x0, x1, x1 - x0);
@@ -34,7 +41,7 @@ public static partial class CarKit
         double step = (f.SkirtX1 - f.SkirtX0) / (CarFit.SideN - 1);
         var left = f.SideAt(x - step);
         var right = f.SideAt(x + step);
-        return ((left.W + 2 * w + right.W) * .25 + .12, Math.Max(1.1, (left.Z + 2 * z + right.Z) * .25));
+        return ((left.W + 2 * w + right.W) * .25 + .12, Math.Max(1.1, (left.Z + 2 * z + right.Z + 6 * f.SillZ) * .1));
     }
 
     private static V3[] SideRing(double c, int s, double surf, double u0, double u1, double u2, double zBot, double zTop)
@@ -60,6 +67,15 @@ public static partial class CarKit
                 double t = i / (double)(n - 1), x = x0 + (x1 - x0) * t;
                 var (surf, zl) = SkirtSide(f, x);
                 var (u0, u1, u2, zb, zt) = section(surf, t, zl);
+                if (rgb == b.Skin)
+                {
+                    zt = Math.Max(zt, zl + 2.4);
+                    if (b.Source != null)
+                    {
+                        double side = MeshSide(b.Source, f, x, zt, s, surf);
+                        u0 = Math.Min(u0, Clamp(side - surf - .6, -5, 0));
+                    }
+                }
                 if (zt < zb + 0.55) zt = zb + 0.55;
                 // Many rockers curl several voxels inboard below the door.
                 // Carry the inner return into that curve without moving the outer face.
@@ -154,33 +170,18 @@ public static partial class CarKit
     {
         var (x0, x1, S) = SkirtSpan(f);
         if (Utility(f)) { UtilityBoard(b, f, x0, x1, S, 4.4, 1.6, true); return; }
-        // Carbon blade with compact painted end winglets.
-        SideLoft(b, f, x0, x1, 11, Carbon, 80, (surf, t, zl) =>
+        // Roll the painted shoulder up at the arches. The carbon edge
+        // follows the same sill instead of adding separate flat end plates.
+        SideLoft(b, f, x0, x1, 21, b.Skin, 105, (_, t, zl) =>
         {
-            double ef = 0.30 + 0.70 * Smooth(Math.Min(t, 1 - t) / 0.12);
-            double zt = zl + 1.70 * (0.58 + 0.42 * ef);
-            return (-1.05, 0.12, 1.02 * ef, Math.Max(1.20, zl - 1.20 * ef), zt);
+            double wing = 1 - Smooth(Math.Min(t, 1 - t) / .19);
+            return (-1.05, .22, .84 + .25 * wing, Math.Max(1.2, zl - .65), zl + 2.4 + 1.25 * wing);
         });
-        for (int s = -1; s <= 1; s += 2)
+        SideLoft(b, f, x0, x1, 21, Carbon, 80, (_, t, zl) =>
         {
-            foreach (double xe in new[] { x0 + 1.5, x1 - 1.5 })
-            {
-                var (surf, zl) = SkirtSide(f, xe);
-                // A taper along the rail reads as an end fairing, while a
-                // plate across the sill looks like a leg dangling below it.
-                double dir = xe > (x0 + x1) * .5 ? -1 : 1;
-                double y = f.Yc + s * (surf + 1.38);
-                var plate = new[]
-                {
-                    new V3(xe, y, zl - .54),
-                    new V3(xe + dir * 5.6, y, zl - .64),
-                    new V3(xe + dir * 4.3, y, zl + .05),
-                    new V3(xe + dir * .55, y, zl + 1.95),
-                    new V3(xe, y, zl + 1.7),
-                };
-                Painted(b, 105, () => b.Slab(plate, new V3(0, s * 2.25, 0), new V3(0, s, 0)));
-            }
-        }
+            double wing = 1 - Smooth(Math.Min(t, 1 - t) / .16);
+            return (-1.05, .66, 1.12 + .22 * wing, Math.Max(1.1, zl - 1.05), zl + .08 + .84 * wing);
+        });
     }
 
     /// <summary>Utility running board that meets the sill along its full length, with tread strips, brackets and an optional hoop rail.</summary>

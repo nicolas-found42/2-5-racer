@@ -141,68 +141,68 @@ public static partial class CarKit
         double bandLift = Math.Clamp((f.IsHatch ? .68 : .44) * (f.Tt - f.Tz), 4.5, 20);
         double mid = Math.Min(safeTop - ph, Math.Max(f.Tz + 0.4 + ph, TailLow(f) + bandLift));
         double zLo = Math.Max(2.25, mid - ph), zHi = Math.Min(safeTop + 0.3, mid + ph);
+        var plate = new PlateMount(b, f, pw, mid, ph);
         // Dark carrier plate hides the factory plate and any bumper recess behind the new one.
-        RearPatch(b, f, c - pw - 0.72, c + pw + 0.72, _ => zLo - 0.48, _ => zHi + 0.55, 0.96, 0.5, PlateInk, 35, 0, 7);
-        PlateStyle(b, f, style == 0 ? 1 : style, c, pw, zLo, zHi);
-        if (frame > 0) PlateFrame(b, f, frame, c, pw, zLo, zHi);
+        plate.Layer(c - pw - 0.72, c + pw + 0.72, zLo - 0.48, zHi + 0.55, 0.96, 0.5, PlateInk, 35, carrier: true);
+        PlateStyle(plate, style == 0 ? 1 : style, c, pw, zLo, zHi);
+        if (frame > 0) PlateFrame(plate, frame, c, pw, zLo, zHi);
     }
 
-    private static void PlateStyle(Builder b, CarFit f, int style, double c, double pw, double zLo, double zHi)
+    private static void PlateStyle(PlateMount plate, int style, double c, double pw, double zLo, double zHi)
     {
         double mid = (zLo + zHi) * 0.5, hh = (zHi - zLo) * 0.5;
         const double p0 = 1.04, p1 = 1.10, p2 = 1.16;
         void Bar(double yc, double w, double zc, double h, int rgb, int gloss = 60) =>
-            RearPatch(b, f, yc - w, yc + w, _ => zc - h, _ => zc + h, p2, 0.26, rgb, gloss, 0, 2);
+            plate.Layer(yc - w, yc + w, zc - h, zc + h, p2, 0.26, rgb, gloss);
         void Glyphs3(double zc, double h, int rgb) { foreach (double off in new[] { -0.40, 0.0, 0.40 }) Bar(c + off * pw, pw * 0.13, zc, h, rgb); }
         switch (style)
         {
             case 1: // Classic: dark rim, pale face, three dark registration blocks, small red tag.
-                RearPatch(b, f, c - pw - 0.26, c + pw + 0.26, _ => zLo - 0.22, _ => zHi + 0.20, p0, 0.38, PlateInk, 35, 0, 7);
-                RearPatch(b, f, c - pw, c + pw, _ => zLo, _ => zHi, p1, 0.36, PlateWhite, 60, 0, 8);
+                plate.Layer(c - pw - 0.26, c + pw + 0.26, zLo - 0.22, zHi + 0.20, p0, 0.38, PlateInk, 35);
+                plate.Layer(c - pw, c + pw, zLo, zHi, p1, 0.36, PlateWhite, 60);
                 Glyphs3(mid, hh * 0.34, PlateInk);
                 Bar(c + pw * 0.80, pw * 0.07, zLo + 0.45, 0.20, 0xb23a30);
                 break;
             case 2: // Euro: pale face, blue side band with a tiny pale mark, dark registration blocks.
-                RearPatch(b, f, c - pw * 1.06, c + pw * 1.06, _ => zLo - 0.22, _ => zHi + 0.20, p0, 0.38, PlateInk, 38, 0, 7);
-                RearPatch(b, f, c - pw * 0.98, c + pw * 0.98, _ => zLo, _ => zHi, p1, 0.36, PlateWhite, 65, 0, 7);
-                RearPatch(b, f, c - pw * 0.98, c - pw * 0.70, _ => zLo, _ => zHi, p1 + 0.04, 0.30, PlateBlue, 55, 0, 5);
+                plate.Layer(c - pw * 1.06, c + pw * 1.06, zLo - 0.22, zHi + 0.20, p0, 0.38, PlateInk, 38);
+                plate.Layer(c - pw * 0.98, c + pw * 0.98, zLo, zHi, p1, 0.36, PlateWhite, 65);
+                plate.Layer(c - pw * 0.98, c - pw * 0.70, zLo, zHi, p1 + 0.04, 0.30, PlateBlue, 55);
                 foreach (double off in new[] { -0.28, 0.12, 0.50 }) Bar(c + off * pw, pw * 0.14, mid, hh * 0.34, PlateInk);
                 break;
             case 3: // Slim: compact strip with two blocks.
                 double sm = mid - hh * 0.08, sl = hh * 0.70;
-                RearPatch(b, f, c - pw * 1.06, c + pw * 1.06, _ => sm - sl - 0.20, _ => sm + sl + 0.18, p0, 0.38, Carbon, 60, 0, 7);
-                RearPatch(b, f, c - pw, c + pw, _ => sm - sl, _ => sm + sl, p1, 0.34, PlateWhite, 62, 0, 9);
+                plate.Layer(c - pw * 1.06, c + pw * 1.06, sm - sl - 0.20, sm + sl + 0.18, p0, 0.38, Carbon, 60);
+                plate.Layer(c - pw, c + pw, sm - sl, sm + sl, p1, 0.34, PlateWhite, 62);
                 Bar(c - pw * 0.30, pw * 0.16, sm, sl * 0.38, PlateInk);
                 Bar(c + pw * 0.30, pw * 0.16, sm, sl * 0.38, PlateInk);
                 break;
             case 4: // Vanity: gold border, dark field, two gold blocks.
-                RearPatch(b, f, c - pw * 1.02, c + pw * 1.02, _ => zLo - 0.22, _ => zHi + 0.20, p0, 0.38, PlateGold, 85, 0, 7);
-                RearPatch(b, f, c - pw * 0.88, c + pw * 0.88, _ => zLo + 0.26, _ => zHi - 0.26, p1, 0.34, PlateInk, 45, 0, 7);
+                plate.Layer(c - pw * 1.02, c + pw * 1.02, zLo - 0.22, zHi + 0.20, p0, 0.38, PlateGold, 85);
+                plate.Layer(c - pw * 0.88, c + pw * 0.88, zLo + 0.26, zHi - 0.26, p1, 0.34, PlateInk, 45);
                 Bar(c - pw * 0.28, pw * 0.15, mid, hh * 0.36, PlateGold, 80);
                 Bar(c + pw * 0.28, pw * 0.15, mid, hh * 0.36, PlateGold, 80);
                 break;
             default: // Carbon: steel rim, carbon field, slim lighter top band, pale registration blocks.
-                RearPatch(b, f, c - pw * 1.08, c + pw * 1.08, _ => zLo - 0.22, _ => zHi + 0.20, p0, 0.38, 0x6c7581, 65, 0, 7);
-                RearPatch(b, f, c - pw, c + pw, _ => zLo, _ => zHi, p1, 0.40, Carbon, 75, 0, 7);
-                RearPatch(b, f, c - pw * 0.94, c + pw * 0.94, _ => zHi - 0.40, _ => zHi - 0.14, p1 + 0.04, 0.30, CarbonHi, 65, 0, 4);
+                plate.Layer(c - pw * 1.08, c + pw * 1.08, zLo - 0.22, zHi + 0.20, p0, 0.38, 0x6c7581, 65);
+                plate.Layer(c - pw, c + pw, zLo, zHi, p1, 0.40, Carbon, 75);
+                plate.Layer(c - pw * 0.94, c + pw * 0.94, zHi - 0.40, zHi - 0.14, p1 + 0.04, 0.30, CarbonHi, 65);
                 Glyphs3(mid - hh * 0.10, hh * 0.30, PlateWhite);
                 break;
         }
     }
 
-    private static void PlateFrame(Builder b, CarFit f, int style, double c, double pw, double zLo, double zHi)
+    private static void PlateFrame(PlateMount plate, int style, double c, double pw, double zLo, double zHi)
     {
         double margin = style switch { 1 => 0.24, 2 => 0.30, 3 => 0.25, 4 => 0.26, _ => 0.34 };
         double ow = pw + margin, lo = zLo - margin, hi = zHi + margin;
-        int rgb = style switch { 1 => Dark, 2 => 0x6c7581, 3 => b.Skin, 4 => Carbon, _ => Dark };
+        int rgb = style switch { 1 => Dark, 2 => 0x6c7581, 3 => plate.Body, 4 => Carbon, _ => Dark };
         int gloss = style switch { 2 => 70, 3 => 95, 4 => 70, _ => 50 };
         const double proud = 1.00, thick = 0.6;
-        int stations = Math.Max(4, (int)Math.Ceiling(ow / 1.6));
-        RearPatch(b, f, c - ow, c + ow, _ => lo, _ => hi, proud, thick, rgb, gloss, 0, stations);
+        plate.Layer(c - ow, c + ow, lo, hi, proud, thick, rgb, gloss);
         if (style == 2)
-            RearPatch(b, f, c - ow + 0.10, c + ow - 0.10, _ => hi - 0.13, _ => hi + 0.05, proud + 0.05, 0.5, 0x9aa3ae, 85, 0, stations);
+            plate.Layer(c - ow + 0.10, c + ow - 0.10, hi - 0.13, hi + 0.05, proud + 0.05, 0.5, 0x9aa3ae, 85);
         else if (style == 4)
-            RearPatch(b, f, c - ow + 0.10, c + ow - 0.10, _ => hi - 0.13, _ => hi + 0.05, proud + 0.05, 0.5, CarbonHi, 65, 0, stations);
+            plate.Layer(c - ow + 0.10, c + ow - 0.10, hi - 0.13, hi + 0.05, proud + 0.05, 0.5, CarbonHi, 65);
     }
 
     // Bonnet pins -----------------------------------------------------------------------------------------------------

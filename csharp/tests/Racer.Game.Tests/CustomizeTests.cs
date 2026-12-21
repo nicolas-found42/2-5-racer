@@ -164,9 +164,39 @@ public class CustomizeTests
     }
 
     [Fact]
+    public void SirionGrilleClearsThePlateAndRailReachesBothArches()
+    {
+        const string id = "gt4_daih0015";
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var fit = CarFit.For(id)!;
+        V3[] Points(string category, int style)
+        {
+            var look = CarLook.Stock.With(Mods.Get(category), style);
+            var v = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh).Vertices;
+            return [.. Enumerable.Range(0, v.Count / 13).Select(i => new V3(v[13 * i], v[13 * i + 1], v[13 * i + 2]))];
+        }
+
+        // The factory X4 plate ends at z=18. The lamps start outside the centre opening.
+        var grille = Points("grille", 1);
+        Assert.NotEmpty(grille);
+        Assert.All(grille, p => Assert.True(p.Z > 18 && Math.Abs(p.Y - fit.Yc) < 12));
+        var rail = Points("skirts", 4);
+        var flares = Points("fenders", 3);
+        foreach (int side in new[] { -1, 1 })
+            foreach (double x in new[] { rail.Min(p => p.X), rail.Max(p => p.X) })
+            {
+                var end = rail.Where(p => p.X == x && side * (p.Y - fit.Yc) > 0).ToArray();
+                Assert.Contains(flares, p => Math.Abs(p.X - x) < 1 &&
+                    p.Y >= end.Min(q => q.Y) && p.Y <= end.Max(q => q.Y) &&
+                    p.Z >= end.Min(q => q.Z) && p.Z <= end.Max(q => q.Z));
+            }
+    }
+
+    [Fact]
     public void DeckLipsStayOnOnePanelAcrossCurvedRoofsAndFactoryWings()
     {
-        foreach (string id in new[] { "gt4_daih0015", "gt4_mits0067", "gt_simulation_acosn" })
+        foreach (string id in new[] { "gt4_daih0015", "gt4_mits0067", "gt_simulation_acosn", "gt4_opel0002", "gt_simulation_n432r" })
         {
             var spec = Catalog.ById[id];
             var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);

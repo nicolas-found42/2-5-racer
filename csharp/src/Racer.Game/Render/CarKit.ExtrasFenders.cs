@@ -70,7 +70,15 @@ public static partial class CarKit
                 yIn = Math.Min(root, Math.Max(bodyW - 5, surface - .95));
             }
             double yOut = style == 1 ? yIn + 0.8 + (yTop - yIn - 0.8) * (0.6 + 0.4 * e) : yIn + 0.9 + (yTop - yIn - 0.9) * (0.3 + 0.7 * e);
-            double r1 = r0 + band * (0.6 + 0.4 * e);
+            // Carry the lip into the rocker as the arch turns down. Sample
+            // the outside of the return, beyond the cutout in the wheel well.
+            bool sill = front ? dx < 0 : dx > 0;
+            double r1 = r0 + band * (sill ? 1 : 0.6 + 0.4 * e);
+            if (dz < .25) yIn = Math.Min(yIn, bodyW - 3.5);
+            if (sill && dz < .25)
+            {
+                yOut = Math.Max(yOut, f.SideAt(cx + r1 * dx).W + .85);
+            }
             // Never rise above the body's own top at the flare's inner edge: the flare follows the fender instead of floating.
             if (dz > 0.15)
             {

@@ -10,17 +10,15 @@ public static partial class CarKit
     {
         double c = f.Yc;
         double band = Math.Max(4, f.Hz - f.Nz);
-        double zLo = Math.Max(2.4, f.Nz + 0.30 * band);
-        double h = Math.Clamp(0.18 * band + 0.6, 2.8, 5.2);
-        double zHi = Math.Min(f.Hz - 1.2, zLo + h);
-        if (zHi < zLo + 2.2)
-        {
-            zLo = Math.Max(2.2, f.Nz + 0.34 * band);
-            zHi = Math.Min(Math.Max(zLo + 2.8, f.H - 1.0), zLo + 3.6);
-        }
-        double half = Math.Clamp(f.Hw * 0.17, 2.9, 5.4);
-        double mid = (zLo + zHi) * 0.5, zh = zHi - zLo;
-        double topW = zHi + 0.25, botW = zLo - 0.25;
+        // Leave the lower bumper and its centre plate clear. Stop below the
+        // hood break on a sloping nose, even if the hood station sits far aft.
+        double rise = Math.Min(.57 * band, 16);
+        while (rise > 4 && f.X1 - f.NoseX(c, f.Nz + rise) > f.L * .045) rise -= .5;
+        double zHi = Math.Min(f.H - 1, f.Nz + rise);
+        double zh = Clamp(.20 * rise, 2.6, 3.2);
+        double zLo = Math.Max(2.2, zHi - zh);
+        double half = Clamp(f.Hw * .26, 3, 9.4);
+        double mid = (zLo + zHi) * .5;
 
         foreach (int side in new[] { -1, 1 })
         {
@@ -44,14 +42,14 @@ public static partial class CarKit
 
         switch (style)
         {
-            case 1: // Slatted grille: dark recess, bright surround and four satin horizontal slats.
+            case 1: // Slatted grille: dark recess, graphite surround and four satin horizontal slats.
             {
                 Backing();
-                Frame(CarbonHi, 75, 0.44, 0.58);
+                Frame(Dark, 75, 0.42, 0.48);
                 for (int i = 0; i < 4; i++)
                 {
                     double zc = zLo + zh * (0.22 + 0.19 * i);
-                    Slat(c - half + 0.45, c + half - 0.45, zc - 0.28, zc + 0.28, i % 2 == 0 ? CarbonHi : 0x434b57, 50, 0.60, 8);
+                    Slat(c - half + 0.45, c + half - 0.45, zc - 0.15, zc + 0.15, i % 2 == 0 ? 0x282d34 : 0x363b44, 50, 0.60, 8);
                 }
                 Slat(c - 0.34, c + 0.34, zLo + 0.4, zHi - 0.3, Carbon, 80, 0.66, 4);
                 break;

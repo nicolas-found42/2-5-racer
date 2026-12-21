@@ -97,7 +97,7 @@ public sealed partial class CarShade
         if (source != null && (Decal != 0 || Number != 0))
             FitOpenSide(fit, source.Cells, drop);
         FitGraphic(ref DScale, ref DDx, ref DDy, DCos, DSin, .30, .23);
-        FitGraphic(ref NScale, ref NDx, ref NDy, NCos, NSin, .19, .135);
+        FitGraphic(ref NScale, ref NDx, ref NDy, NCos, NSin, .22, .16);
         string text = Mods.NumberText(Number);
         NumA = text.Length >= 1 ? text[0] - '0' : -1;
         NumB = text.Length >= 2 ? text[1] - '0' : -1;
@@ -219,7 +219,15 @@ public sealed partial class CarShade
         if (Number > 0 && NumA >= 0 && SideQr(x, y, z, nx, ny, nz, out q, out r))
         {
             Transform(ref q, ref r, NScale, NCos, NSin, NDx, NDy, NMirror);
-            if (NumberHit(q, r)) rgb = MixRgb(rgb, NumberRgb, NAlpha);
+            // Give the number a contrasting backing over baked lettering.
+            // Its border shares the glyph transform, opacity and door mask.
+            double width = NumB >= 0 ? .22 : .124;
+            if (Math.Abs(q) <= width && Math.Abs(r) <= .16)
+            {
+                double luma = .3 * (NumberRgb >> 16) + .59 * (NumberRgb >> 8 & 255) + .11 * (NumberRgb & 255);
+                int backing = luma > 135 ? 0x141619 : 0xf1f1eb;
+                rgb = MixRgb(rgb, NumberHit(q, r) ? NumberRgb : backing, NAlpha);
+            }
         }
         return rgb;
     }

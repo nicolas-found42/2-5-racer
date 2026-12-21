@@ -196,8 +196,15 @@ public static partial class CarKit
         Array.Copy(mesh.Vertices, vertices, mesh.Vertices.Length);
         stance.Move(fit, vertices, mesh.Vertices.Length, look.Build);
         parts.Vertices.CopyTo(vertices, mesh.Vertices.Length);
+        double exposure = partCount == 0 ? 1 : DoorExposure(mesh, model, fit);
         for (int i = mesh.Vertices.Length; i < mesh.Vertices.Length + parts.Vertices.Count; i += 13)
+        {
             vertices[i + 2] = (float)Math.Max(0.4, vertices[i + 2] - stance.Drop);
+            if (((int)vertices[i + 9] & 128) == 0) continue;
+            double weight = 1 - Smooth((vertices[i + 2] + stance.Drop - fit.SillZ) / Math.Max(1, fit.HoodZ - fit.SillZ));
+            for (int c = 5; c <= 7; c++)
+                vertices[i + c] = (float)Math.Min(255, vertices[i + c] * (1 + weight * (exposure - 1)));
+        }
         wheels.Vertices.CopyTo(vertices, mesh.Vertices.Length + parts.Vertices.Count);
         for (int i = 0; i < vertices.Length; i += 13) { vertices[i] += Pad; vertices[i + 1] += Pad; }
         var indices = new int[mesh.Indices.Length + parts.Indices.Count + wheels.Indices.Count];

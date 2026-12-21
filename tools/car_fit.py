@@ -260,8 +260,14 @@ def fit_car(cells, category):
     ng = np.round(np.clip(ng, -length * 0.30, 0.0) * 2.0) / 2.0
 
     # Tail contour: x relative to the tail tip at the same five heights.
-    first = xs <= x0 + 3
-    tz = float(zs[first].min()) if first.any() else 0.0
+    tail_end = x0 + 3
+    # On race cars the rearmost three voxels may be entirely wing.
+    # Search inward for the lower fascia, stopping short of the tyres.
+    if not non_car and zs[xs <= tail_end].min() > .45 * height:
+        lower = (zs <= .40 * height) & (xs <= x0 + .10 * length) & (side <= .75 * half)
+        if lower.any():
+            tail_end = int(xs[lower].min()) + 3
+    tz = float(zs[xs <= tail_end].min())
     rg = np.full((NZ, NY), np.nan)
     for k, zoff in enumerate(ZO):
         zc = tz + zoff
@@ -331,7 +337,7 @@ def fit_car(cells, category):
         return lowest, wide
 
     nose_z, nose_w = end(x1 - 3, x1)
-    tail_z, tail_w = end(x0, x0 + 3)
+    tail_z, tail_w = end(x0, tail_end)
     # Pickup / tailgate top and bed-rail heights (the centre top grid sits on the bed floor).
     tail_zone = zs[xs <= x0 + max(6.0, 0.06 * length)]
     tail_top = float(np.percentile(tail_zone, 95)) if len(tail_zone) else float(dz)
