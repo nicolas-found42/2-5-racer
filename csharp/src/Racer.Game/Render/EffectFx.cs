@@ -85,37 +85,47 @@ public static class EffectFx
 
     public static double PreviewUnderglowWidth(CarModel stock, double scale) => Math.Max(4, stock.Sx * scale * .62);
 
-    /// <summary>Turntable effects: underglow, coloured tyre smoke and exhaust flames from the car's shade and look.</summary>
-    public static void PreviewBefore(SKCanvas cv, CarModel stock, CarModel model, CarLook? look, double x, double y, double scale, double ang, int w, int h, CarFit? fit = null, double elevation = 0.2, CarMeshData? shadowMesh = null)
+    /// <summary>Turntable effects: underglow and exhaust flames from the car's shade and look.</summary>
+    public static void PreviewBefore(SKCanvas cv, CarModel stock, CarModel model, CarLook? look, double x, double y, double scale, double ang, CarFit? fit, double elevation, double clock = 0)
     {
         var style = Mods.ResolveStyle(look);
         if (model.Shade is { Neon: >= 0 } shade)
         {
             // Faint ground-plane halo under the car footprint; the main underglow read comes from CarShade's
             // neon wash on the lower body so nothing spills out as a coloured blob across the floor.
-            double cx = x, cy = y + stock.Sz * scale * .10;
+            double cx = x, cy = y;
             double rx = fit != null ? fit.L * .45 : stock.Sx * .46;
             double ry = fit != null ? Math.Max(fit.Hw, fit.W / 2) : stock.Sy * .46;
             cv.Save();
             cv.Translate((float)cx, (float)cy);
-            cv.Scale(1f, (float)Math.Max(.30, elevation));
+            cv.Scale(1f, (float)elevation);
             cv.RotateRadians((float)ang);
             cv.Scale((float)scale, (float)scale);
-            Underglow(cv, 0, 0, rx * .86, ry * .80, shade.Neon, 0, style.NeonMode, false, 0.13f);
+            Underglow(cv, 0, 0, rx * .86, ry * .80, shade.Neon, clock, style.NeonMode, true, 0.32f);
             cv.Restore();
         }
         // Exhaust / nitrous flames: drawn on the ground layer behind the car so overlaps are occluded by the body.
         if (style.FlameOption > 0 && style.FlameRgb >= 0 && fit != null && !fit.IsBike)
         {
             int rgb = style.FlameRgb;
-            double tailX = fit.X0 + .2, tailZ = Math.Max(2.8, fit.TailZ + 1.6);
-            foreach (double dy in new[] { -0.20, 0.20 })
+            if (look?.Build is { } sheet && sheet.At("exhaust") == null) return;
+            if (model.Outlets.Length > 0)
             {
-                double vy = fit.Yc + dy * fit.Hw;
+                foreach (var outlet in model.Outlets) Jet(outlet);
+            }
+            else
+            {
+                // Factory meshes don't supply pipe sockets. Use the measured lower valance.
+                double z = Math.Max(2.8, fit.TailZ + 1.6) - Stance.For(fit, look!).Drop;
+                Jet(new V3(fit.X0, fit.Yc - .20 * fit.Hw, z));
+                Jet(new V3(fit.X0, fit.Yc + .20 * fit.Hw, z));
+            }
+            void Jet(V3 outlet)
+            {
                 for (int i = 5; i >= 0; i--)
                 {
-                    double bx = tailX - (1.0 + 2.05 * i);
-                    var (px, py) = Project(stock, x, y, scale, ang, elevation, bx, vy, tailZ - .10 * i);
+                    double bx = outlet.X - (1.0 + 2.05 * i);
+                    var (px, py) = Project(stock, x, y, scale, ang, elevation, bx, outlet.Y, outlet.Z - .10 * i);
                     double r = (2.1 + .52 * i) * scale;
                     Flame(cv, px, py, r, rgb, .78 - .11 * i);
                     if (i < 2) Flame(cv, px, py, r * .42, 0xfff4d6, .5 - .12 * i);
@@ -129,11 +139,5 @@ public static class EffectFx
         double rx = vx - stock.Sx / 2.0, ry = vy - stock.Sy / 2.0;
         double c = Math.Cos(ang), s = Math.Sin(ang), up = Math.Sqrt(Math.Max(.05, 1 - elevation * elevation));
         return (cx + (rx * c - ry * s) * scale, cy + (rx * s + ry * c) * scale * elevation - vz * scale * up);
-    }
-
-    public static void PreviewAfter(SKCanvas cv, CarModel stock, CarModel model, CarLook? look, double x, double y, double scale, double ang, int w, int h, double elevation = Stack.Sq, CarFit? fit = null)
-    {
-        if (model.Shade is not { } shade) return;
-
     }
 }

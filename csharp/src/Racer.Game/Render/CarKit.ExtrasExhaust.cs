@@ -9,7 +9,6 @@ public static partial class CarKit
     {
         double c = f.Yc, k = Clamp(Scale(f), 0.86, 1.16);
         double half = Math.Min(TailW(f), f.Hw * 0.92);
-        double span = Math.Max(2.0, f.Tt - f.Tz);
         // Exhausts exit at the lower bumper valance so centred tips never collide with the licence plate.
         double zE = Math.Max(2.8, f.Tz + 1.15);
         const int TipMetal = 0x5a6472;
@@ -24,7 +23,7 @@ public static partial class CarKit
                 foreach (int s in new[] { -1, 1 })
                 {
                     Tip(b, f, c + s * half * 0.40, zE, 1.48 * k, 1.48 * k, 2.2 * k, 10, TipMetal, 78);
-                    Tip(b, f, c + s * half * 0.62, zE, 1.48 * k, 1.48 * k, 2.2 * k, 10, TipMetal, 78);
+                    Tip(b, f, c + s * (half * 0.40 + 3.36 * k), zE, 1.48 * k, 1.48 * k, 2.2 * k, 10, TipMetal, 78);
                 }
                 break;
             case 3:
@@ -47,10 +46,18 @@ public static partial class CarKit
     private static void Tip(Builder b, CarFit f, double y, double z, double ry, double rz, double proud, int sides, int rgb, int gloss)
     {
         double surf = RearSurf(f, y, z);
-        double xIn = Math.Min(f.X0 + 0.12 * f.L, surf + 3.2);
+        double xIn = Math.Min(f.X0 + 0.12 * f.L, surf + 5.5);
         if (xIn < surf + 1.2) xIn = surf + 1.2;
         double xOut = Math.Max(f.X0 - 7.4, surf - proud);
         if (xOut > xIn - 2.2) xOut = xIn - 2.2;
+
+        b.Outlets.Add(new V3(xOut, y, z));
+        // A bent inlet joins the back of the silencer to the underbody on
+        // open-frame cars where the valance grid spans empty space.
+        var inlet = new V3(xIn, y, z);
+        var mount = Seat(b, inlet);
+        if ((mount - inlet).Length > .5)
+            Detail(b, Dark, 35, () => b.Tube([inlet, mount], Math.Min(ry, rz) * .70, 8));
 
         V3[] Ring(double x, double scale)
         {
@@ -86,11 +93,9 @@ public static partial class CarKit
     private static void SidePipes(Builder b, CarFit f, double k)
     {
         double c = f.Yc;
-        double xExit, xStart;
-        if (f.HasWheels && f.WheelAt(0) is { } rear) { xExit = rear.X + rear.R * 0.55 + 1.2 * k; xStart = xExit + 7.0 * k; }
-        else { xExit = f.X0 + 0.38 * f.L; xStart = xExit + 7.0 * k; }
+        double xExit = f.HasWheels && f.WheelAt(0) is { } rear ? rear.X + rear.R + 1.2 * k : f.X0 + 0.38 * f.L;
         xExit = Clamp(xExit, f.X0 + 8, f.X1 - 14);
-        xStart = Math.Min(xExit + 7.5 * k, f.X1 - 9);
+        double xStart = Math.Min(xExit + 7.5 * k, f.X1 - 9);
         if (xStart < xExit + 4) xStart = xExit + 4;
         double r = 0.92 * k;
         foreach (int s in new[] { -1, 1 })
@@ -108,10 +113,13 @@ public static partial class CarKit
             foreach (double t in new[] { 0.18, 0.52, 0.82 })
             {
                 var p = At(t);
-                Detail(b, Dark, 40, () => b.Box(p.X - 0.55, p.X + 0.55, Math.Min(p.Y, p.Y - s * 0.95), Math.Max(p.Y, p.Y - s * 0.95), p.Z - 0.30, p.Z + 0.42));
+                var bracket = Seat(b, p - new V3(0, s * 1.2, 0));
+                if ((p - bracket).Length > .1)
+                    Detail(b, Dark, 40, () => b.Tube([p, bracket], .54 * k, 6));
             }
             Detail(b, 0x6d7784, 70, () => b.Tube([At(0.92), At(1)], r * 1.06, 8, false));
             var end = At(1);
+            b.Outlets.Add(end);
             var bore = new V3[10];
             for (int i = 0; i < bore.Length; i++)
             {

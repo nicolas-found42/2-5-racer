@@ -14,6 +14,8 @@ public sealed class CarModel
     public int Sw, Sh, N;
     /// <summary>Per-pixel customization shading, or null for factory paint.</summary>
     public CarShade? Shade;
+    // Exhaust mouths in stock coordinates, with suspension drop already applied.
+    public V3[] Outlets = [];
 
     private static readonly Dictionary<string, CarModel> Models = [];
 

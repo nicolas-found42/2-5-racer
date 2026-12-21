@@ -31,7 +31,7 @@ public static partial class CarKit
         bool utility = Utility(f);
         double h = utility ? 2.5 : (Muscle(f) ? 2.9 : 2.4);
         double z1 = Math.Min(TailCap(f), z0 + h);
-        RearPatch(b, f, c - w * 0.94, c + w * 0.94, _ => z0, _ => z1, 0.74, 1.15, b.Rgb, 95, 0, 13);
+        RearPatch(b, f, c - w * 0.94, c + w * 0.94, _ => z0, _ => z1, 0.74, 1.15, b.Rgb, 95, b.Flags, 13);
         RearPatch(b, f, c - w * 0.90, c + w * 0.90, _ => z1 - 0.42, _ => z1 + 0.14, 0.86, 0.90, CarbonHi, 85, 0, 11);
         RearPatch(b, f, c - w * 0.92, c + w * 0.92, _ => z0 - 0.10, _ => z0 + 0.26, 0.70, 0.9, Deeper, 55, 0, 9);
         foreach (int s in new[] { -1, 1 })
@@ -57,6 +57,7 @@ public static partial class CarKit
             foreach (int s in new[] { -1, 1 })
             {
                 double yc = c + s * Math.Min(w * 0.62, f.Hw * 0.64);
+                Bracket(b, new V3(RearSurf(f, yc, zB + 1.2) + .5, yc, zB + 1.2), .78);
                 RearPatch(b, f, yc - 1.9, yc + 1.9, _ => zB + 0.2, _ => Math.Min(TailCap(f), zB + 3.8), 0.58, 0.95, Carbon, 65, 0, 4);
                 RearPatch(b, f, yc - 1.25, yc + 1.25, _ => zB + 0.65, _ => Math.Min(TailCap(f), zB + 3.1), 0.72, 0.6, Deeper, 55, 0, 3);
                 foreach (double fz in new[] { 0.42, 0.70 })
@@ -69,7 +70,7 @@ public static partial class CarKit
         }
         double half = Math.Min(w * 0.60, f.Hw * 0.64);
         double zTop = zB + 1.35;
-        RearPatch(b, f, c - half, c + half, _ => zB - 0.35, _ => zTop, 0.80, 1.25, b.Rgb, 95, 0, 11);
+        RearPatch(b, f, c - half, c + half, _ => zB - 0.35, _ => zTop, 0.80, 1.25, b.Rgb, 95, b.Flags, 11);
         RearPatch(b, f, c - half * 0.94, c + half * 0.94, _ => zTop - 0.28, _ => zTop + 0.14, 0.92, 0.90, CarbonHi, 85, 0, 9);
         // Four slim swept fins under the tray, tucked inside the bumper width.
         double[] fracs = [-0.72, -0.28, 0.28, 0.72];
@@ -78,6 +79,7 @@ public static partial class CarKit
         {
             double y = c + fr * half;
             double surf = RearSurf(f, y, zB);
+            Bracket(b, new V3(surf + .8, y, zTop - .35), .48);
             var fin = new[]
             {
                 new V3(surf + 1.2, y, zTop - 0.15), new V3(surf - 0.45, y, zTop - 0.25),
@@ -94,7 +96,7 @@ public static partial class CarKit
         bool utility = Utility(f);
         double half = Math.Min(w * (utility ? 0.70 : 0.86), f.Hw * 0.88);
         double zTop = Math.Min(TailCap(f), zB + (utility ? 1.5 : 2.0));
-        RearPatch(b, f, c - half, c + half, _ => zB - 0.25, _ => zTop, 0.80, 1.25, b.Rgb, 95, 0, 13);
+        RearPatch(b, f, c - half, c + half, _ => zB - 0.25, _ => zTop, 0.80, 1.25, b.Rgb, 95, b.Flags, 13);
         RearPatch(b, f, c - half * 0.96, c + half * 0.96, _ => zTop - 0.28, _ => zTop + 0.14, 0.92, 0.90, utility ? Carbon : CarbonHi, utility ? 75 : 85, 0, 11);
         if (utility)
         {
@@ -142,7 +144,7 @@ public static partial class CarKit
                 double z = z0 + (z1 - z0) * fz;
                 RearPatch(b, f, lo + 0.7, hi - 0.7, _ => z - 0.22, _ => z + 0.22, 0.78, 0.5, utility ? Dark : CarbonHi, 80, 0, 4);
             }
-            RearPatch(b, f, lo + 0.2, hi - 0.2, _ => z1 - 0.05, _ => z1 + 0.42, 0.64, 0.8, b.Skin, 105, 0, 5);
+            RearPatch(b, f, lo + 0.2, hi - 0.2, _ => z1 - 0.05, _ => z1 + 0.42, 0.64, 0.8, b.Skin, 105, b.Flags, 5);
             if (utility)
                 RearPatch(b, f, lo + 0.9, lo + 1.75, _ => z0 + 0.55, _ => z1 - 0.45, 0.70, 0.5, 0xa9372f, 90, 0, 2);
         }

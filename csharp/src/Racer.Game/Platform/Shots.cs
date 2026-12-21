@@ -78,6 +78,13 @@ public static class Shots
         Click("cback"); Click("cback"); Click("cnext"); Click("cbuy"); Click("cbuy");
         for (int i = 0; i < 8; i++) Click("cnext");
         Shot("custom-paint"); Click("cbuy"); Click("cyes");
+        Click("cback"); Click("cback"); Click("cnext"); Click("cnext"); Click("cbuy");
+        foreach (var category in Mods.In(ModGroup.Extras).Where(cat => Mods.Fits(Catalog.StarterCar, cat)))
+        {
+            if (category.Id == "flame") break;
+            Click("cnext");
+        }
+        Click("cbuy"); Click("cnext"); Frames(40); Shot("custom-flames");
         Click("cback"); Click("cback"); Click("cback"); Shot("garage-parts");
         app.Ui.Enter(Street.Shops[1]); Frames(5);
         Until(() => app.Meshes.Get(app.Ui.SelectedId ?? Catalog.StarterCar) != null, "dealer mesh"); Frames(20); Shot("dealer");

@@ -19,12 +19,18 @@ if (a.Contains("--tile"))
     return AuditSheet.ViewTile(Opt("--tile")!, Opt("--car")!, int.Parse(Opt("--sheet") ?? "1"), int.Parse(Opt("--idx") ?? "2"),
         int.Parse(size[0]), int.Parse(size[1]));
 }
+if (a.Contains("--attachments") || a.Contains("--wheel-audit"))
+{
+    var ids = Opt("--cars")?.Split(',') ?? Racer.Core.Catalog.Cars
+        .Where(car => Racer.Core.CarFit.For(car.Id) is { IsBike: false }).Select(car => car.Id).ToArray();
+    return a.Contains("--wheel-audit") ? AttachmentAudit.Wheels(ids) : AttachmentAudit.Run(ids);
+}
 if (a.Contains("--audit"))
 {
     var cars = Opt("--cars")!.Split(',');
     if (Opt("--cat") is { } cat)
         return AuditSheet.RunCategory(Opt("--audit")!, cars, cat, int.Parse(Opt("--cell") ?? "360"), int.Parse(Opt("--cols") ?? "6"));
-    return AuditSheet.Run(Opt("--audit")!, cars, int.Parse(Opt("--cell") ?? "700"));
+    return AuditSheet.Run(Opt("--audit")!, cars, int.Parse(Opt("--cell") ?? "700"), a.Contains("--stock"), a.Contains("--measure"));
 }
 if (a.Contains("--parts"))
     return PartsSheet.Run(Opt("--parts")!, Opt("--cars")!.Split(','), Opt("--mod"), double.Parse(Opt("--angle") ?? "2.62"), int.Parse(Opt("--cell") ?? "320"), int.Parse(Opt("--option") ?? "-1"), Opt("--look"));

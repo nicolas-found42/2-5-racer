@@ -41,7 +41,7 @@ public static partial class CarKit
                 new V3(sLo - 1.35, y, zLo), new V3(xOutLo - 0.45, y, zLo - 0.08), new V3(xOutLo, y, zLo + 0.32),
                 new V3(xOutHi, y, zHi - 0.28), new V3(xOutHi - 0.25, y, zHi), new V3(sHi - 1.35, y, zHi)]);
         }
-        b.With(b.Rgb, () => b.Loft(rings), 95, 0);
+        b.With(b.Rgb, () => b.Loft(rings), 95, b.Flags);
     }
 
     /// <summary>A flat carbon splitter under the nose; short, tapered at the corners and tucked into the valance.</summary>
@@ -113,7 +113,8 @@ public static partial class CarKit
                     new V3(xB, y, z0), new V3(xF - 0.3, y, z0), new V3(xF, y, z0 + 0.28),
                     new V3(xF - 0.12, y, z0 + 1.05), new V3(xB, y, z0 + 1.05)]);
             }
-            b.With(b.Rgb, () => b.Loft(rings), 95, 0);
+            Bracket(b, rings[n / 2][^1], .56);
+            b.With(b.Rgb, () => b.Loft(rings), 95, b.Flags);
             // Short vertical fence on the outer corner.
             double ye = c + s * Math.Min(w, f.Hw * 0.86);
             double se = FrontSurf(f, ye, z0 + 0.7);
@@ -143,13 +144,16 @@ public static partial class CarKit
         foreach (double fz in new[] { 0.34, 0.66 })
         {
             double zc = zLo + (zHi - zLo) * fz;
-            FrontPatch(b, f, c - half * 0.88, c + half * 0.88, _ => zc - bh * 0.5, _ => zc + bh * 0.5, 0.58, 0.42, b.Skin, 105, 0, 5);
+            FrontPatch(b, f, c - half * 0.88, c + half * 0.88, _ => zc - bh * 0.5, _ => zc + bh * 0.5, 0.58, 0.42, b.Skin, 105, b.Flags, 5);
         }
         // Small corner brake ducts.
         for (int s = -1; s <= 1; s += 2)
         {
             double yD = c + s * Math.Min(f.Hw * 0.64, WrapHalf(f) * 0.86);
             double zD = zLo + (zHi - zLo) * 0.48;
+            Bracket(b, new V3(FrontSurf(f, yD, zD) - .45, yD, zD), .66);
+            double yBar = c + s * half * .72;
+            Bracket(b, new V3(FrontSurf(f, yBar, zD) - .45, yBar, zD), .66);
             FrontPatch(b, f, yD - 1.45, yD + 1.45, _ => zD - 1.05, _ => zD + 1.05, 0.36, 0.75, Dark, 45, 0, 4);
             FrontPatch(b, f, yD - 0.85, yD + 0.85, _ => zD - 0.58, _ => zD + 0.58, 0.45, 0.45, Deeper, 55, 0, 3);
         }

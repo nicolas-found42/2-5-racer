@@ -80,7 +80,12 @@ public static class CarProjector
         }
         var tint = m.Tint;
         var shade = m.Shade;
-        bool explicitGlass = mesh.HasGlass;
+        // Preserve dark trim on pale cars and bright hardware on dark ones
+        // even on imports that mark every textured surface as paintable.
+        double neutral = Math.Min(tint[0], Math.Min(tint[1], tint[2]));
+        bool pale = tint[3] > 55 && neutral > .7;
+        double floor = shade == null || pale ? tint[3] : mesh.HasGlass ? 10 : tint[3] * .55;
+        double neutralCeiling = shade != null && tint[3] < 36 && neutral > .8 ? tint[3] * 3.9 : 255;
         for (int tri = 0; tri < indices.Length; tri += 3)
         {
             int a = indices[tri] * 13, b = indices[tri + 1] * 13, d = indices[tri + 2] * 13;
@@ -136,13 +141,10 @@ public static class CarProjector
                         bool textured = mode > 0 && mode < 127;
                         double mr = textured ? palette[texel] : r, mg = textured ? palette[texel + 1] : g, mb = textured ? palette[texel + 2] : bl;
                         double max = Math.Max(mr, Math.Max(mg, mb));
-                        // Dark-painted cars keep their glass in dedicated faces, so their body mask can include
-                        // very dark texels. Baked-window cars stay above a conservative brightness floor and the
-                        // window guard in CarShade protects any baked glass texels.
-                        double floor = shade != null
-                            ? (explicitGlass ? 10 : tint[3] * 0.55)
-                            : tint[3];
-                        body = max > floor && Math.Max(Math.Abs(mr / max - tint[0]), Math.Max(Math.Abs(mg / max - tint[1]), Math.Abs(mb / max - tint[2]))) < ((flags & 128) != 0 ? .36 : .26);
+                        bool paintable = (flags & 128) != 0;
+                        body = part ? paintable : max > floor && (!textured || max <= neutralCeiling) &&
+                            Math.Max(Math.Abs(mr / max - tint[0]), Math.Max(Math.Abs(mg / max - tint[1]),
+                                Math.Abs(mb / max - tint[2]))) < (paintable ? .36 : .26);
                         if (body && shade == null)
                         {
                             double lt = .38 + (.3 * r + .59 * g + .11 * bl) / 255;

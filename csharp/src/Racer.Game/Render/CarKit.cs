@@ -67,7 +67,7 @@ public static partial class CarKit
             if (!table.Shaded.TryGetValue(shadeKey, out var shaded))
             {
                 if (table.Shaded.Count > 4 * Keep) table.Shaded.Clear();
-                shaded = table.Shaded[shadeKey] = CarShade.Apply(made.Item2, fit, look, body, look.HasGeometry ? Pad : 0);
+                shaded = table.Shaded[shadeKey] = CarShade.Apply(made.Item2, fit, look, body, look.HasGeometry ? Pad : 0, mesh);
             }
             return (made.Item1, shaded);
         }
@@ -80,12 +80,12 @@ public static partial class CarKit
     /// Builds the body parts alone. When the kit follows the body colour and <paramref name="factory"/> is given, body-coloured
     /// panels are made in the factory colour and flagged paintable, so the projector paints and finishes them like the body.
     /// </summary>
-    public static Builder Build(CarFit fit, CarLook look, int body, int factory = -1, CarMeshData? mesh = null, double[]? cowl = null)
+    public static Builder Build(CarFit fit, CarLook look, int body, int factory = -1, CarMeshData? mesh = null)
     {
         int color = KitRgb(look, body);
         bool follows = factory >= 0 && Mods.Get("kitcolor").Options[look["kitcolor"]].Rgb == -2;
         if (follows) color = factory;
-        var b = new Builder { Rgb = color, Skin = color, Flags = follows ? 128 : 0, Source = mesh, Cowl = cowl };
+        var b = new Builder { Rgb = color, Skin = color, Flags = follows ? 128 : 0, Source = mesh };
         for (int slot = 0; slot < Mods.BodySlots.Length; slot++)
         {
             int style = look[Mods.BodySlots[slot]];
@@ -130,7 +130,7 @@ public static partial class CarKit
     }
 
     /// <summary>Outer half-width of the mesh side surface at (x, z), from XZ-plane triangle hits.</summary>
-    internal static double MeshSide(CarMeshData? mesh, CarFit fit, double x, double z, int side)
+    internal static double MeshSide(CarMeshData? mesh, CarFit fit, double x, double z, int side, double? fallback = null)
     {
         if (mesh == null) return fit.Hw * 0.8;
         var v = mesh.Vertices; var ix = mesh.Indices;
@@ -149,31 +149,46 @@ public static partial class CarKit
             double off = side * (y - c);
             if (off > best) best = off;
         }
-        return best > 0.5 ? best : fit.Hw * 0.8;
+        return best > 0.5 ? best : fallback ?? fit.Hw * 0.8;
     }
 
     internal static double MeshTopOf(Builder b, CarFit f, double x, double y) =>
         b.Source != null ? Math.Max(0.5, Math.Min(f.H + 1.2, MeshTop(b.Source, f, x, y) + 0.12)) : TopSurf(f, x, y);
 
-    /// <summary>Measured hood height profile just ahead of the cowl for parked wipers.</summary>
-    private static double[] CowlProfile(CarMeshData mesh, CarFit fit)
+    // The interpolated fit grid can bridge an opening (a race nose, pickup bed
+    // or open cockpit). Find a nearby solid seat before fitting small hardware.
+    private static V3 Seat(Builder b, V3 target, double minZ = 0)
     {
-        int n = 7;
-        var prof = new double[n];
-        double L = Math.Max(1, fit.L), hoodLen = Math.Max(2, fit.X1 - fit.Hx);
-        double xBlade = Math.Min(fit.X1 - 1.6, fit.Hx + Clamp(0.06 * hoodLen, 1.8, 4.5));
-        for (int i = 0; i < n; i++)
+        if (b.Source == null) return target;
+        var cells = b.Source.Cells;
+        var best = target;
+        double distance = double.MaxValue;
+        for (int i = 0; i < cells.Length; i += 3)
         {
-            double u = -0.68 + 1.36 * i / (n - 1);
-            double y = fit.Yc + u * fit.Hw;
-            prof[i] = Math.Clamp(MeshTop(mesh, fit, xBlade, y), fit.Nz + 0.5, fit.H + 1);
+            if (cells[i + 2] + .5 < minZ) continue;
+            var point = new V3(cells[i] + .5, cells[i + 1] + .5, cells[i + 2] + .5);
+            var delta = point - target;
+            double d = V3.Dot(delta, delta);
+            if (d <= 1) return target;
+            if (d >= distance) continue;
+            distance = d;
+            best = point;
         }
-        return prof;
+        return best;
+    }
+
+    // Carry the recessed part of a mounting boss to the shell when a contour
+    // crosses a grille cavity or an undercut. Leave flush joints alone.
+    private static void Bracket(Builder b, V3 root, double radius)
+    {
+        var seat = Seat(b, root);
+        if ((seat - root).Length <= 1) return;
+        Detail(b, Dark, 40, () => b.Tube([root, seat], radius, 6));
     }
 
     private static (CarMeshData, CarModel) Compose(CarMeshData mesh, CarModel model, CarFit fit, CarLook look, int body)
     {
-        var parts = Build(fit, look, body, model.Spec.Factory, mesh, CowlProfile(mesh, fit));
+        var parts = Build(fit, look, body, model.Spec.Factory, mesh);
         var stance = Stance.For(fit, look);
         var wheels = BuildWheels(fit, look, body, stance);
         int count = mesh.Vertices.Length / 13, partCount = parts.Vertices.Count / 13;
@@ -222,6 +237,7 @@ public static partial class CarKit
         {
             Spec = model.Spec, Name = model.Name + "+" + look.GeometryKey, Tint = model.Tint, Paint = model.Paint,
             Sx = sx, Sy = sy, Sz = top, WorldScale = ws,
+            Outlets = [.. parts.Outlets.Select(p => p with { Z = Math.Max(.4, p.Z - stance.Drop) })],
             Sw = (int)Math.Ceiling(sx * ws), Sh = (int)Math.Ceiling(sy * ws), N = (int)Math.Ceiling(top * ws),
         };
         return (composite, m);

@@ -129,8 +129,8 @@ public static partial class CarKit
             double cover = Math.Clamp(Math.Max(w.Rim * 1.05, rim), rim, w.R * 0.995);
             foreach (int side in new[] { -1, 1 })
             {
-                var c = new V3(w.X, w.CenterY + side * (w.Face + stance.Push + offset), w.Z);
-                var wheel = new Corner(b, c, side, camberAngle, extraWidth);
+                var c = new V3(w.X, w.CenterY + side * (w.Face + stance.Push + offset + extraWidth), w.Z);
+                var wheel = new Corner(b, c, side, camberAngle);
                 if (rubber > 0) Sidewall(wheel, rubber, rim, w.R);
                 if (fam > 0) Rim(wheel, fam, rim, cover, rimRgb, brake is { Color: > 0 } ? brake.Color : caliper, chrome, trim, extraWidth);
             }
@@ -145,11 +145,11 @@ public static partial class CarKit
         public readonly Builder B;
         private readonly V3 _centre;
         private readonly int _side;
-        private readonly double _cos, _sin, _axial;
+        private readonly double _cos, _sin;
 
-        public Corner(Builder b, V3 centre, int side, double camber = 0, double axial = 0)
+        public Corner(Builder b, V3 centre, int side, double camber = 0)
         {
-            B = b; _centre = centre; _side = side; _cos = Math.Cos(camber); _sin = Math.Sin(camber); _axial = axial;
+            B = b; _centre = centre; _side = side; _cos = Math.Cos(camber); _sin = Math.Sin(camber);
         }
 
         public V3 Out => new(0, _side * _cos, _sin);
@@ -157,7 +157,7 @@ public static partial class CarKit
         private V3 Vec(double lx, double depth, double lz) =>
             new(lx, _side * (depth * _cos - lz * _sin), lz * _cos + depth * _sin);
 
-        public V3 Local(double lx, double depth, double lz) => _centre + Vec(lx, depth + _axial, lz);
+        public V3 Local(double lx, double depth, double lz) => _centre + Vec(lx, depth, lz);
         public V3 At(double angle, double radius, double depth) =>
             Local(Math.Cos(angle) * radius, depth, Math.Sin(angle) * radius);
 

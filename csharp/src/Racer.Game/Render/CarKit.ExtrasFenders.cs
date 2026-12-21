@@ -5,21 +5,24 @@ namespace Racer.Game.Render;
 public static partial class CarKit
 {
     /// <summary>Flares on all four wheel arches, wide enough to cover the tyre even when the wheels are pushed out.</summary>
-    private static void Fenders(Builder b, CarFit f, int style, double push)
+    private static void Fenders(Builder b, CarFit f, int style, Stance stance)
     {
         for (int axle = 0; axle < 2; axle++)
             foreach (int s in new[] { -1, 1 })
-                Arch(b, f, axle, s, style, push);
+                Arch(b, f, axle, s, style, stance);
     }
 
     /// <summary>One flare lofted around the arch lip, in the plane of the wheel; (rho, y) sections are radius from the hub and distance from the centre line.</summary>
-    private static void Arch(Builder b, CarFit f, int axle, int s, int style, double push)
+    private static void Arch(Builder b, CarFit f, int axle, int s, int style, Stance stance)
     {
         var w = f.WheelAt(axle)!.Value;
         double k = Scale(f), cx = w.X, cz = w.Z;
         double r0 = w.R + Math.Max(0.35, Math.Min(w.Gap, 3.5) - 0.25);
         double bodyW = Math.Min(f.Hw - 0.2, Math.Max(w.Face + 0.4, f.SideAt(cx).W + 0.3));
-        double tyreOut = w.Face + push;
+        // The body drops after assembly. Leave room above the tyre
+        // crown and cover the same width and offset used by the rim.
+        r0 = Math.Max(r0, w.R + stance.Drop + .35);
+        double tyreOut = w.Face + stance.Push + stance.Width;
         // Radial band, outward reach from the body, extra cover past the tyre, superellipse power (1 round, lower squarer).
         var (band, reach, cover, p) = style switch
         {
@@ -28,7 +31,7 @@ public static partial class CarKit
             3 => (Clamp(0.18 * w.R, 1.9, 2.8), 1.7 * k, 0.7, 0.66),
             _ => (Clamp(0.205 * w.R, 2.1, 3.0), 1.95 * k, 0.8, 0.9),
         };
-        double yIn = bodyW - 1.3;
+        double root = bodyW - 1.3;
         double yTop = Math.Min(f.Hw + 7.0, Math.Max(bodyW + reach, tyreOut + cover));
         double r1Max = r0 + band;
 
@@ -57,6 +60,12 @@ public static partial class CarKit
             double t = ta + (tb - ta) * i / (n - 1);
             double e = Smooth(Math.Min(t - ta, tb - t) / 0.5);
             var (dx, dz) = Dir(t);
+            double yIn = root;
+            if (b.Source != null)
+            {
+                double surface = MeshSide(b.Source, f, cx + r1Max * dx, cz + r1Max * dz, s);
+                yIn = Math.Min(root, Math.Max(bodyW - 5, surface - .95));
+            }
             double yOut = style == 1 ? yIn + 0.8 + (yTop - yIn - 0.8) * (0.6 + 0.4 * e) : yIn + 0.9 + (yTop - yIn - 0.9) * (0.3 + 0.7 * e);
             double r1 = r0 + band * (0.6 + 0.4 * e);
             // Never rise above the body's own top at the flare's inner edge: the flare follows the fender instead of floating.
@@ -74,6 +83,8 @@ public static partial class CarKit
                 _ => [(r0, yIn), (r0, yOut - 0.6), (r0 + 0.6, yOut), (r0 + 0.45 * bd, yOut - 0.12 * m), (r0 + 0.82 * bd, yIn + 0.42 * m), (r1, yIn + 0.1 * m), (r1, yIn)],
             };
             rings.Add([.. sec.Select(q => new V3(cx + q.R * dx, f.Yc + s * q.Y, cz + q.R * dz))]);
+            if (i == n / 3 || i == 2 * n / 3)
+                rings[^1][^1] = Seat(b, rings[^1][^1]);
             if ((style == 5 || style == 2) && i % 3 == 0 && i > 0 && i < n - 1)
             {
                 double rb = r0 + 0.72 * bd, u = (rb - (r0 + 0.55 * bd)) / Math.Max(0.1, (r1 - 0.3) - (r0 + 0.55 * bd));

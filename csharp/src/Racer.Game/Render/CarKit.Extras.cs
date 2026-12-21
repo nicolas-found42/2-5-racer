@@ -16,7 +16,7 @@ public static partial class CarKit
             else if(exhaust==0 && sheet.At("muffler") is {Color:>0} muffler)
                 exhaust=muffler.Name=="Sport"?1:2;
         }
-        if (fenders > 0 && fit.HasWheels) Fenders(b, fit, fenders, Stance.For(fit, look).Push);
+        if (fenders > 0 && fit.HasWheels) Fenders(b, fit, fenders, Stance.For(fit, look));
         if (roof > 0) RoofKit(b, fit, roof);
         if (canards > 0) CanardKit(b, fit, canards);
         if (exhaust > 0) ExhaustKit(b, fit, exhaust);

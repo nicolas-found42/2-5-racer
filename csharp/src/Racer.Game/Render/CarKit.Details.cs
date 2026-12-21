@@ -4,8 +4,7 @@ namespace Racer.Game.Render;
 
 public static partial class CarKit
 {
-    private const int LensIce = 0xb6cad8, LensYellow = 0xe2b538, LensSmoke = 0x22262c, LensBlack = 0x0c0d10;
-    private const int LensRed = 0x9c1822, LensRedHot = 0xe23632, PlateWhite = 0xc9c7ba, PlateBlue = 0x1b3a74;
+    private const int LensSmoke = 0x22262c, PlateWhite = 0xc9c7ba, PlateBlue = 0x1b3a74;
     private const int PlateGold = 0xba983d, PlateInk = 0x15181d, AlloyBright = 0xa4adb8, AnodisedRed = 0xbe2b2b;
 
     /// <summary>Exterior trim: grilles, mirrors, plates, bonnet pins, lamp covers, wipers, tow hooks and aerials.</summary>
@@ -41,11 +40,27 @@ public static partial class CarKit
         double xM = Clamp(f.Hx - Clamp(0.015 * L, 0.8, 2.4), sx0 + 0.8, Math.Max(sx0 + 0.8, sx1 - 1.2));
         var (sideW, _) = f.SideAt(xM);
         double w = Math.Min(f.Hw * 0.97, Math.Max(f.Hw * 0.84, sideW)) - 0.15;
-        double belt = f.Hz;
         for (int s = -1; s <= 1; s += 2)
         {
             // Root the pedestal inside the door skin below the beltline so the mirror never floats off the tumblehome.
-            double yBody = c + s * (w - 1.55 * k);
+            double belt = f.Hz;
+            double door = b.Source == null ? w : MeshSide(b.Source, f, xM, belt, s, 0);
+            while (door < f.Hw * .5 && belt > f.SillZ + 3)
+            {
+                belt -= 1;
+                door = MeshSide(b.Source, f, xM, belt, s, 0);
+            }
+            if (door < f.Hw * .5)
+            {
+                var mount = Seat(b, new V3(xM, c + s * w, f.Hz));
+                belt = mount.Z;
+                door = Math.Abs(mount.Y - c);
+                var start = new V3(xM, c + s * door, belt);
+                if ((start - mount).Length > .5)
+                    Detail(b, Dark, 40, () => b.Tube([mount, start], .68 * k, 6));
+            }
+            double yBody = c + s * (Math.Min(w, door) - 1.55 * k);
+            Bracket(b, new V3(xM, yBody, belt), .64 * k);
             double yMid = c + s * (w + 0.05 * k);
             bool big = style == 5 && Utility(f);
             double zRoot = Math.Max(2.5, belt + 0.10 * k);
@@ -65,7 +80,7 @@ public static partial class CarKit
             {
                 // Wing mirrors: slim carbon blade on a solid pedestal growing out of the door.
                 double yOut = c + s * (w + 1.65 * k);
-                b.With(Dark, () => b.Box(xM - 0.85 * k, xM + 1.05 * k, Math.Min(yBody, yMid), Math.Max(yBody, yMid), zRoot - 0.55 * k, zRoot + 0.85 * k), 45, 0);
+                b.With(Dark, () => b.Box(xM - 0.85 * k, xM + 1.05 * k, Math.Min(yBody, yMid), Math.Max(yBody, yMid), zRoot - 0.55 * k, zRoot + 1.12 * k), 45, 0);
                 b.With(Dark, () => b.Box(xM - 0.55 * k, xM + 0.65 * k, Math.Min(yMid, yOut), Math.Max(yMid, yOut), zPod - 0.42 * k, zPod + 0.10 * k), 45, 0);
                 var rings = new List<V3[]>
                 {
@@ -74,7 +89,7 @@ public static partial class CarKit
                     Ring(yOut + s * 0.35 * k, xo - 0.05, zPod + 0.22 * k, 1.50 * k, 0.44 * k, 6),
                 };
                 b.With(Carbon, () => b.Loft(rings), 85, 0);
-                b.With(CarbonHi, () => b.Box(xo - 1.55 * k, xo - 1.38 * k, yOut - s * 0.62 * k, yOut + s * 0.10 * k, zPod - 0.05 * k, zPod + 0.44 * k), 75, 0);
+                b.With(CarbonHi, () => b.Box(xo - 1.55 * k, xo - 1.38 * k, Math.Min(yOut - s * 0.62 * k, yOut + s * 0.10 * k), Math.Max(yOut - s * 0.62 * k, yOut + s * 0.10 * k), zPod - 0.05 * k, zPod + 0.44 * k), 75, 0);
                 continue;
             }
             if (style == 5)
@@ -90,7 +105,7 @@ public static partial class CarKit
                     Ring(yOut, xo - 0.08, zPod, hx * 0.82, hz * 0.86, 4),
                 };
                 b.With(big ? Dark : Carbon, () => b.Loft(rings), big ? 55 : 70, 0);
-                b.With(big ? LensSmoke : 0x9aa5b2, () => b.Box(xo - hx * 0.98, xo - hx * 0.74, yOut - s * 0.85 * k, yOut + s * 0.45 * k, zPod - hz * 0.66, zPod + hz * 0.66), big ? 70 : 90, 0);
+                b.With(big ? LensSmoke : 0x9aa5b2, () => b.Box(xo - hx * 0.98, xo - hx * 0.74, Math.Min(yOut - s * 0.85 * k, yOut + s * 0.45 * k), Math.Max(yOut - s * 0.85 * k, yOut + s * 0.45 * k), zPod - hz * 0.66, zPod + hz * 0.66), big ? 70 : 90, 0);
                 continue;
             }
             int sides = style == 2 ? 10 : style == 3 ? 6 : 8;
@@ -105,10 +120,10 @@ public static partial class CarKit
                 Ring(yOutP + s * 0.08 * k, xo + 0.02, zPod, hxP * 0.70, hzP * 0.76, sides),
             };
             int rgb = style == 3 ? Carbon : b.Skin;
-            b.With(rgb, () => b.Loft(pod), style == 3 ? 85 : 95, 0);
+            b.With(rgb, () => b.Loft(pod), style == 3 ? 85 : 95, style == 3 ? 0 : b.Flags);
             // Mirror glass faces rearward on the trailing face of the pod.
             int glassRgb = style == 2 ? 0x9aa5b2 : LensSmoke;
-            b.With(glassRgb, () => b.Box(xo - hxP * 0.98, xo - hxP * 0.78, yOutP - s * 1.05 * k, yOutP - s * 0.10 * k, zPod - hzP * 0.62, zPod + hzP * 0.62), style == 2 ? 95 : 70, 0);
+            b.With(glassRgb, () => b.Box(xo - hxP * 0.98, xo - hxP * 0.78, Math.Min(yOutP - s * 1.05 * k, yOutP - s * 0.10 * k), Math.Max(yOutP - s * 1.05 * k, yOutP - s * 0.10 * k), zPod - hzP * 0.62, zPod + hzP * 0.62), style == 2 ? 95 : 70, 0);
         }
     }
 
@@ -119,16 +134,16 @@ public static partial class CarKit
     private static void DetailPlates(Builder b, CarFit f, int style, int frame)
     {
         double c = f.Yc;
-        double pw = Math.Clamp(f.Hw * 0.205, 5.2, 8.0);
-        double safeTop = Math.Min(Math.Max(f.Tt, f.Tz + 6.0), f.Tz + 19.0);
-        double ph = Math.Min(3.5, 0.50 * Math.Max(4.0, safeTop - f.Tz));
+        double pw = Math.Clamp(f.Hw * .214, 5.2, 8.0);
+        double safeTop = Math.Min(Math.Max(f.Tt, f.Tz + 6.0), f.Tz + 24.0);
+        double ph = Math.Clamp(pw * .39, 1.9, 3.0);
         // Place the plate over the factory plate band (higher on hatchbacks, lower on high-tail wedges).
-        double bandLift = Math.Min(6.0, Math.Max(3.1, 0.30 * (f.Tt - f.Tz)));
+        double bandLift = Math.Clamp((f.IsHatch ? .68 : .44) * (f.Tt - f.Tz), 4.5, 20);
         double mid = Math.Min(safeTop - ph, Math.Max(f.Tz + 0.4 + ph, TailLow(f) + bandLift));
         double zLo = Math.Max(2.25, mid - ph), zHi = Math.Min(safeTop + 0.3, mid + ph);
         // Dark carrier plate hides the factory plate and any bumper recess behind the new one.
-        RearPatch(b, f, c - pw - 0.72, c + pw + 0.72, _ => zLo - 1.45, _ => zHi + 0.55, 0.96, 0.5, PlateInk, 35, 0, 7);
-        if (style > 0) PlateStyle(b, f, style, c, pw, zLo, zHi);
+        RearPatch(b, f, c - pw - 0.72, c + pw + 0.72, _ => zLo - 0.48, _ => zHi + 0.55, 0.96, 0.5, PlateInk, 35, 0, 7);
+        PlateStyle(b, f, style == 0 ? 1 : style, c, pw, zLo, zHi);
         if (frame > 0) PlateFrame(b, f, frame, c, pw, zLo, zHi);
     }
 
@@ -190,55 +205,6 @@ public static partial class CarKit
             RearPatch(b, f, c - ow + 0.10, c + ow - 0.10, _ => hi - 0.13, _ => hi + 0.05, proud + 0.05, 0.5, CarbonHi, 65, 0, stations);
     }
 
-    /// <summary>Tiny block glyphs on the license plate: each character becomes a handful of raised bars.</summary>
-    private static void PlateGlyphs(Builder b, CarFit f, string text, double yCenter, double halfSpan, double zMid, double halfH, double proud, int rgb, int stations)
-    {
-        int n = text.Length;
-        if (n == 0) return;
-        double cell = 2 * halfSpan / n;
-        for (int i = 0; i < n; i++)
-        {
-            double yc = yCenter - halfSpan + cell * (i + 0.5);
-            var rows = Glyph(text[i]);
-            for (int r = 0; r < rows.Length; r++)
-            {
-                double z1 = zMid + halfH - 2 * halfH * r / rows.Length;
-                double z0 = zMid + halfH - 2 * halfH * (r + 1) / rows.Length + 0.06;
-                string row = rows[r];
-                for (int col = 0; col < row.Length; col++)
-                {
-                    if (row[col] != '#') continue;
-                    double w = cell / row.Length;
-                    double y0 = yc - cell * 0.42 + col * w;
-                    double y1 = y0 + w * 0.88;
-                    if (y1 > yc + cell * 0.42) y1 = yc + cell * 0.42;
-                    RearPatch(b, f, y0, y1, _ => z0, _ => z1, proud, 0.75, rgb, 80, 0, stations);
-                }
-            }
-        }
-    }
-
-    private static readonly Dictionary<char, string[]> Glyphs = new()
-    {
-        ['R'] = ["###", "#.#", "###", "#.#", "#.#"],
-        ['A'] = [".#.", "#.#", "###", "#.#", "#.#"],
-        ['C'] = ["###", "#..", "#..", "#..", "###"],
-        ['E'] = ["###", "#..", "##.", "#..", "###"],
-        ['G'] = ["###", "#..", "#.#", "#.#", "###"],
-        ['T'] = ["###", ".#.", ".#.", ".#.", ".#."],
-        ['S'] = ["###", "#..", "###", "..#", "###"],
-        ['L'] = ["#..", "#..", "#..", "#..", "###"],
-        ['I'] = ["###", ".#.", ".#.", ".#.", "###"],
-        ['M'] = ["#.#", "###", "###", "#.#", "#.#"],
-        ['V'] = ["#.#", "#.#", "#.#", "#.#", ".#."],
-        ['8'] = ["###", "#.#", "###", "#.#", "###"],
-        ['4'] = ["#.#", "#.#", "###", "..#", "..#"],
-        ['1'] = [".#.", "##.", ".#.", ".#.", "###"],
-        ['F'] = ["###", "#..", "##.", "#..", "#.."],
-    };
-
-    private static string[] Glyph(char ch) => Glyphs.TryGetValue(char.ToUpperInvariant(ch), out var g) ? g : Glyphs['R'];
-
     // Bonnet pins -----------------------------------------------------------------------------------------------------
 
     private static void DetailBonnetPins(Builder dst, CarFit f, int style)
@@ -248,11 +214,12 @@ public static partial class CarKit
         double xRear = Math.Max(f.Hx + Clamp(0.10 * L, 3.0, 7.0), xFront - Clamp(0.20 * L, 7.0, 18.0));
         if (xRear > xFront - 4.0) xRear = Math.Max(f.Hx + 1.8, xFront - 4.0);
         double yOff = Math.Min(f.Hw * 0.34, Math.Max(3.2, f.Hw - 6.5));
-        foreach (double x in new[] { xFront, xRear })
+        foreach (double station in new[] { xFront, xRear })
             foreach (int s in new[] { -1, 1 })
             {
-                double y = c + s * yOff;
-                double z = f.TopAt(x, y) + 0.22;
+                double side = c + s * yOff;
+                var seat = Seat(dst, new V3(station, side, MeshTopOf(dst, f, station, side)));
+                double x = seat.X, y = seat.Y, z = seat.Z + .10;
                 void Disc(double r, double lo, double hi, int rgb, int gloss, int sides = 10) =>
                     dst.With(rgb, () => dst.Tube([new V3(x, y, z + lo), new V3(x, y, z + hi)], r * k, sides), gloss, 0);
                 // Every style uses a compact dark seat plate so the hardware reads as flush latch hardware.
@@ -302,24 +269,9 @@ public static partial class CarKit
         // Pivot near the cowl at the base of the windscreen; blades rest just ahead of the cowl
         // where the measured top grid is free of windscreen blending.
         double hoodLen = Math.Max(2.0, f.X1 - f.Hx);
-        double xBlade = Math.Min(f.X1 - 1.6, f.Hx + Clamp(0.12 * hoodLen, 1.6, 8.0));
-        double xPivot = Math.Max(f.X0 + 1.2, xBlade - 1.5);
-        xBlade = Math.Min(f.X1 - 1.6, f.Hx + Clamp(0.06 * hoodLen, 1.8, 4.5));
-        xPivot = Math.Max(f.X0 + 1.2, xBlade - 1.2);
-        var cowl = dst.Cowl;
-        double Surface(double x, double y)
-        {
-            if (cowl is { Length: > 2 })
-            {
-                double u = Math.Clamp((y - c) / Math.Max(1, hw), -0.68, 0.68);
-                double t = (u + 0.68) / 1.36 * (cowl.Length - 1);
-                int k = Math.Clamp((int)t, 0, cowl.Length - 2);
-                double frac = t - k;
-                return cowl[k] * (1 - frac) + cowl[k + 1] * frac;
-            }
-            double u0 = (y - c) / Math.Max(1, hw);
-            return Math.Max(f.Nz + 1.5, f.Hz + 1.9 - 0.8 * u0 * u0);
-        }
+        double xBlade = Math.Min(f.X1 - 1.6, f.Hx + Clamp(0.06 * hoodLen, 1.8, 4.5));
+        double xPivot = Math.Max(f.X0 + 1.2, xBlade - 1.2);
+        double Surface(double x, double y) => MeshTop(dst.Source, f, x, y);
 
         void Blade(IReadOnlyList<(double X, double Y)> pts, int rgb, double radius, int sides)
         {
@@ -384,6 +336,8 @@ public static partial class CarKit
         double span = Math.Max(3.0, f.Hz - f.Nz);
         double z = Clamp(f.Nz + 0.30 * span, 3.0, Math.Max(3.0, f.Hz - 3.4));
         double surf = FrontSurf(f, y, z);
+        // Threaded shank behind the tow eye.
+        Bracket(b, new V3(surf, y, z), .56 * k);
         int ringRgb = style switch { 1 => 0x7c8593, 2 => 0xa92a2a, 4 => 0xa98a3c, _ => CarbonHi };
         int gloss = style is 2 or 4 ? 100 : 85;
         double ringR = (style == 4 ? 1.02 : style == 2 ? 1.0 : 0.94) * k;
@@ -430,8 +384,8 @@ public static partial class CarKit
         double x, y;
         if (!m.Open)
         {
-            x = Clamp(m.Rear + 2.6, f.X0 + 0.12 * L, f.X1 - 0.3 * L);
-            y = c - m.Half * 0.55;
+            x = Clamp(m.Rear + .32 * (m.Front - m.Rear), f.X0 + 0.12 * L, f.X1 - 0.3 * L);
+            y = style is 2 or 3 ? c : c - m.Half * .44;
         }
         else
         {
@@ -441,10 +395,20 @@ public static partial class CarKit
         // Sample the roof/deck at both ends of the footprint so the base sits on the curve instead of
         // spanning a single point at a guessed height.
         double RoofAt(double xx, double yy) => MeshTopOf(b, f, xx, yy);
-        static double RoopFinRoof(Func<double, double, double> roof, double xx, double yy, double halfLen) =>
+        static double FinRoof(Func<double, double, double> roof, double xx, double yy, double halfLen) =>
             Math.Min(roof(xx - halfLen, yy), roof(xx + halfLen, yy));
-        double surf = RoofAt(x, y);
-        double z = surf + 0.1;
+        // An open panel can span the nominal roof station. Put the whole
+        // base on the nearest sampled shoulder instead of leaving it over the gap.
+        V3 RoofSeat(double xx, double yy)
+        {
+            var target = new V3(xx, yy, RoofAt(xx, yy));
+            var anchor = Seat(b, target, target.Z - 1.5);
+            return (anchor - target).Length > 1.5 ? anchor : target;
+        }
+        var mount = RoofSeat(x, y);
+        x = mount.X;
+        y = mount.Y;
+        double z = mount.Z + .1;
         double ak = Clamp(L / 170.0, 0.55, 1.0) * Clamp(Scale(f), 0.72, 1.06);
         switch (style)
         {
@@ -453,7 +417,7 @@ public static partial class CarKit
                 b.With(Dark, () => b.Box(x - 1.8, x + 1.8, y - 1.35, y + 1.35, z - 0.55, z + 0.72), 55, 0);
                 b.With(AlloyBright, () => b.Tube([new V3(x, y, z + 0.5), new V3(x, y, z + 1.55 * ak)], 0.78 * ak, 6), 95, 0);
                 var path = new[] { new V3(x, y, z + 1.2 * ak), new V3(x - 1.2 * ak, y, z + 12.5 * ak), new V3(x - 3.4 * ak, y, z + 23.5 * ak), new V3(x - 6.2 * ak, y, z + 29.5 * ak) };
-                b.With(Steel, () => b.Tube(path, 0.58 * ak, 5), 85, 0);
+                b.With(Steel, () => b.Tube(path, 0.36 * ak, 6), 85, 0);
                 b.With(Steel, () => b.Tube([new V3(x - 6.15 * ak, y, z + 28.8 * ak), new V3(x - 6.5 * ak, y, z + 30.3 * ak)], 0.86 * ak, 6), 95, 0);
                 break;
             }
@@ -461,24 +425,28 @@ public static partial class CarKit
             {
                 double halfLen = Math.Min(3.6, Math.Max(2.2, (m.Open ? 9 : m.Front - m.Rear) * 0.24)), height = 3.9;
                 double xf = m.Open ? x : Clamp(x, m.Rear + halfLen + 0.8, Math.Max(m.Rear + halfLen + 0.8, m.Front - halfLen - 0.8));
-                double z0 = Math.Min(RoofAt(xf, y), RoopFinRoof(RoofAt, xf, y, halfLen)) - 0.25;
-                x = xf;
+                var foot = RoofSeat(xf, y);
+                x = foot.X;
+                y = foot.Y;
+                double z0 = Math.Max(foot.Z - .9, Math.Min(foot.Z, FinRoof(RoofAt, x, y, halfLen)) - .25);
                 var sec = new[]
                 {
                     new V3(x - halfLen, y - 0.5, z0 + 0.55), new V3(x + halfLen, y - 0.5, z0 + 0.55),
                     new V3(x + 1.1, y - 0.5, z0 + height), new V3(x - 3.0, y - 0.5, z0 + height),
                 };
-                b.With(b.Skin, () => b.Prism(sec, new V3(0, 2.0, 0)), 105, 0);
+                b.With(b.Skin, () => b.Prism(sec, new V3(0, 2.0, 0)), 105, b.Flags);
                 b.With(Dark, () => b.Box(x - halfLen - 0.4, x + halfLen + 0.4, y - 1.95, y + 1.95, z0, z0 + 0.62), 45, 0);
-                b.With(b.Skin, () => b.Box(x - halfLen - 0.35, x + halfLen + 0.35, y - 2.05, y + 2.05, z0 + 0.45, z0 + 0.82), 100, 0);
+                b.With(b.Skin, () => b.Box(x - halfLen - 0.35, x + halfLen + 0.35, y - 2.05, y + 2.05, z0 + 0.45, z0 + 0.82), 100, b.Flags);
                 break;
             }
             case 3: // Carbon fin: swept blade with a raised spine and carbon base.
             {
                 double halfLen = Math.Min(4.2, Math.Max(2.5, (m.Open ? 10 : m.Front - m.Rear) * 0.26)), height = 4.8;
                 double xf = m.Open ? x : Clamp(x, m.Rear + halfLen + 0.8, Math.Max(m.Rear + halfLen + 0.8, m.Front - halfLen - 0.8));
-                double z0 = Math.Min(RoofAt(xf, y), RoopFinRoof(RoofAt, xf, y, halfLen)) - 0.25;
-                x = xf;
+                var foot = RoofSeat(xf, y);
+                x = foot.X;
+                y = foot.Y;
+                double z0 = Math.Max(foot.Z - .9, Math.Min(foot.Z, FinRoof(RoofAt, x, y, halfLen)) - .25);
                 var sec = new[]
                 {
                     new V3(x - halfLen, y - 0.6, z0 + 0.55), new V3(x + halfLen, y - 0.6, z0 + 0.55),
@@ -498,13 +466,14 @@ public static partial class CarKit
                 foreach (double s in new[] { -1.0, 1.0 })
                 {
                     double yy = c + s * (m.Open ? f.Hw * 0.50 : m.Half * 0.55);
-                    double xx = Clamp(x - (s < 0 ? 0.5 : 3.2), f.X0 + 3, f.X1 - 0.3 * L);
-                    double zz = MeshTopOf(b, f, xx, yy) + 0.05;
-                    double top = (s < 0 ? 18.0 : 23.0) * ak;
+                    var foot = RoofSeat(x, yy);
+                    double xx = foot.X, zz = foot.Z + .05;
+                    yy = foot.Y;
+                    double top = (s < 0 ? 12.0 : 15.0) * ak;
                     b.With(Dark, () => b.Box(xx - 1.35, xx + 1.35, yy - 1.05, yy + 1.05, zz - 0.5, zz + 0.68), 55, 0);
                     b.With(Steel, () => b.Tube([new V3(xx, yy, zz + 0.4), new V3(xx, yy, zz + 1.25 * ak)], 0.68 * ak, 6), 85, 0);
                     var path = new[] { new V3(xx, yy, zz + 0.95 * ak), new V3(xx - 0.8 * ak, yy, zz + top * 0.48), new V3(xx - 2.4 * ak, yy, zz + top) };
-                    b.With(Steel, () => b.Tube(path, 0.52 * ak, 4), 85, 0);
+                    b.With(Steel, () => b.Tube(path, 0.34 * ak, 5), 85, 0);
                     b.With(AnodisedRed, () => b.Tube([new V3(xx - 2.35 * ak, yy, zz + top - 0.65 * ak), new V3(xx - 2.55 * ak, yy, zz + top + 0.72 * ak)], 0.72 * ak, 6), 100, 0);
                 }
                 break;

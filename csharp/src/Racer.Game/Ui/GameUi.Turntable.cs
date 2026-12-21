@@ -66,19 +66,11 @@ public sealed partial class GameUi
             Plinth(c, p.W * .5f, cy, Math.Min(p.W * .428f, h * 1.23f), Math.Min((bottom - cy) * .90f, (float)(Sim.Hypot(car.Sx, car.Sy) * zoom * elevation * .68)));
         else
             Plinth(c, p.W * .5f, top + h * .83f, p.W * .7f, h * .24f);
-        using var shadow = new SKPaint { IsAntialias = true, Color = SKColors.Black.A(.68) };
-        using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 9);
-        shadow.MaskFilter = blur;
-        float length = (float)(car.Sx * zoom * .48), half = (float)(car.Sy * zoom * .51);
-        c.Save(); c.Translate(cx, cy); c.Scale(1, (float)elevation); c.RotateRadians((float)angle);
-        c.DrawRoundRect(-length, -half, length * 2, half * 2, half * .58f, half * .58f, shadow);
-        if (model.Shade is { Neon: >= 0 } shade)
-            EffectFx.Underglow(c, 0, 0, length * 1.42, half * 2, shade.Neon, _clock, look!["neonmode"], true);
-        c.Restore();
+        CarPreview.DrawFootprint(c, car, cx, cy, zoom, angle, elevation);
+        if (look != null) EffectFx.PreviewBefore(c, stock, model, look, cx, cy, zoom, angle, CarFit.For(car.Id), elevation, _clock);
         float extent = (float)(_shopSprite.Width * zoom / scale * .5);
         var spriteRect = new SKRect(cx - extent, cy - extent, cx + extent, cy + extent);
         c.DrawImage(_shopSprite, spriteRect, Pixels.Linear);
-        EffectFx.PreviewAfter(c, stock, model, look, cx, cy, zoom, angle, (int)p.W, (int)h, elevation, CarFit.For(car.Id));
         c.Restore();
     }
 }

@@ -14,7 +14,7 @@ public sealed partial class CarShade
     public double X0, X1, Yc, Hw, H, Belt;
     public double Nz, Hz, Tz, Tt;
 
-    public static CarModel Apply(CarModel model, CarFit fit, CarLook look, int body, int pad)
+    public static CarModel Apply(CarModel model, CarFit fit, CarLook look, int body, int pad, CarMeshData? source = null)
     {
         double drop = Stance.For(fit, look).Drop;
         var s = new CarShade
@@ -33,12 +33,12 @@ public sealed partial class CarShade
             Belt = Math.Min(fit.HoodZ, fit.DeckZ) - drop - 1,
             Nz = fit.NoseZ - drop, Hz = fit.HoodZ - drop, Tz = fit.TailZ - drop, Tt = fit.TailTop - drop,
         };
-        s.ApplyLivery(fit, look);
+        s.ApplyLivery(fit, look, source);
         s._work = look.Build;
         return new CarModel
         {
             Spec = model.Spec, Name = model.Name + "~" + look.Key, Tint = model.Tint, Paint = body, Shade = s,
-            Sx = model.Sx, Sy = model.Sy, Sz = model.Sz, WorldScale = model.WorldScale, Sw = model.Sw, Sh = model.Sh, N = model.N,
+            Outlets = model.Outlets, Sx = model.Sx, Sy = model.Sy, Sz = model.Sz, WorldScale = model.WorldScale, Sw = model.Sw, Sh = model.Sh, N = model.N,
         };
     }
 
@@ -51,13 +51,15 @@ public sealed partial class CarShade
         double lum = .3 * r + .59 * g + .11 * b;
         double side = Math.Abs(y - Yc);
         double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
-        double reach = Math.Max(10, .14 * L);
-        bool lampZone = side >= Hw * .15 && z >= H * .1 && z <= Math.Min(H * .82, Belt + 1);
-        // Lamps: bright near-white texels or lens glass in the nose; red texels or lens glass in the tail.
-        bool nose = lampZone && x >= X1 - reach, rear = lampZone && x <= X0 + reach;
-        bool headLamp = nose && (glass || max > 100 && max - min < 90 || side > Hw * .52 && Math.Abs(z - Belt * .8) < 2 && nx > .6);
-        bool tailLamp = rear && (glass || r > 60 && r > 1.35 * g && r > 1.35 * b
-            || side > Hw * .50 && z > Tz + .42 * Math.Max(1, Tt - Tz) && max > 95 && max - min < 70);
+        // Bound both the lens material and the housing. A pale bonnet or red rear quarter
+        // can share the lamp colour, so colour alone cannot decide which samples get film.
+        bool nose = x >= X1 - .105 * L, rear = x <= X0 + .09 * L;
+        bool corner = side > Hw * .48 && side < Hw * .94 && z < Belt + .5;
+        bool headLamp = nose && corner && z > Nz + .26 * (Hz - Nz) && nx > .22 && nz < .83
+            && (glass || !body && max - min < 90 && max > 26 || Math.Abs(z - .80 * Hz) < 1.6 && nx > .62);
+        bool tailLamp = rear && corner && z > Tz + .32 * (Math.Min(Tt, Belt) - Tz) && nx < -.26
+            && (glass || !body && (r > 1.3 * g && r > 1.3 * b || max > 95 && max - min < 60)
+                || Math.Abs(z - .84 * Belt) < 1.8 && nx < -.64);
         bool head = !part && (Head > 0 || HeadCover > 0) && headLamp;
         bool tail = !part && (Tail > 0 || TailCover > 0) && tailLamp;
         if (head || tail)
@@ -65,17 +67,36 @@ public sealed partial class CarShade
             ApplyLamp(px, o, r, g, b, lum, x, y, z, head, head ? Head : Tail, head ? HeadRgb : TailRgb, head ? HeadCover : TailCover);
             return;
         }
-        if (body && (part || !IsWindowPixel(x, y, z, nx, ny, nz, lum)))
+        // Preserve the factory lamp texture under a repaint. A few headlight
+        // textures are tagged as paint, including the reflective silver housing.
+        if (!part && body && (headLamp || tailLamp)) return;
+        bool painted = body && !glass && (part || !IsWindowPixel(x, y, z, nx, ny, nz, lum));
+        if (painted)
         {
-            int rgb = WorkshopRgb(LiveryRgb(x, y, z, nx, ny, nz), x,y,z,ny,nz);
-            if (rgb == Factory && Finish == 0) { NeonWash(px, o, z); return; } // the car's own paint, exactly as modelled
-            // The factory colour keeps the mesh's own shading; any other colour is relit from the pixel's brightness
-            // the way the showroom paints are.
-            double lt = rgb == Factory ? lum / Math.Max(1, .3 * (Factory >> 16) + .59 * ((Factory >> 8) & 255) + .11 * (Factory & 255)) : .38 + lum / 255;
-            Finished(px, o, rgb, lt, eye, x, y, z);
-            return;
+            int rgb = _work == null ? PanelLayers(x, y, z, nx, ny, nz)
+                : WorkshopRgb(LiveryRgb(x, y, z, nx, ny, nz), x, y, z, ny, nz);
+            if (rgb == Factory && Finish == 0) NeonWash(px, o, z);
+            else
+            {
+                double lt = rgb == Factory ? lum / Math.Max(1, .3 * (Factory >> 16) + .59 * ((Factory >> 8) & 255) + .11 * (Factory & 255)) : .38 + lum / 255;
+                Finished(px, o, rgb, lt, eye, x, y, z);
+            }
         }
-        if (body) body = false; // baked window texels are shaded like glass below, never painted or vinyl-wrapped
+        // Lay ink over the finished panel. Factory racing graphics baked into
+        // the texture must not cut holes or dark stripes through a new number.
+        if (!glass && !part && _work == null && (Decal > 0 || Number > 0) && Math.Abs(ny) > .6)
+        {
+            int original = px[o] << 16 | px[o + 1] << 8 | px[o + 2];
+            int marked = DoorGraphic(original, x, y, z, nx, ny, nz);
+            if (marked != original)
+            {
+                px[o] = (byte)(marked >> 16);
+                px[o + 1] = (byte)(marked >> 8);
+                px[o + 2] = (byte)marked;
+                return;
+            }
+        }
+        if (painted) return;
         if (glass && _work!=null && Math.Abs(ny)>.5 && _work.At(y>Yc ? "lg":"rg")==null)
         {
             (r, g, b) = (15, 20, 23); (px[o], px[o+1], px[o+2]) = ((byte)15, (byte)20, (byte)23);
@@ -126,7 +147,7 @@ public sealed partial class CarShade
                 cg = g * .82 + 38;
                 cb = b * .82 + 40;
             }
-            else { cr = tr * l; cg = tg * l; cb = tb * l; }
+            else { cr = r * .35 + tr * l * .65; cg = g * .35 + tg * l * .65; cb = b * .35 + tb * l * .65; }
         }
         if (cover > 0)
         {
@@ -174,6 +195,8 @@ public sealed partial class CarShade
         if (nz > 0.84 && Math.Abs(nx) < 0.28) return false; // flat roof panel, not sloped windshield glass
         double factoryLum = .3 * (Factory >> 16) + .59 * ((Factory >> 8) & 255) + .11 * (Factory & 255);
         double cut = Math.Max(16, .68 * factoryLum);
+        // Baked glass may reflect bright sky even on a black car. Protect the cabin
+        // from graphics independently of brightness. Tint still uses the material test.
         if (lum > cut) return false;
         double cabinRear = FitRx - 3.5, cabinFront = FitHx + 3.0;
         if (x > cabinRear && x < cabinFront) return true;
@@ -250,7 +273,7 @@ public sealed partial class CarShade
             case 1: return (top || end) && Math.Abs(s) is > .07 and < .27;
             case 2: return (top || end) && s is > .12 and < .42;
             case 3: return sideFace && t is > .36 and < .47 && u is > .06 and < .94;
-            case 4: return sideFace && Math.Abs(t - .6) < .012 * Math.Max(1, 60 / H) && u is > .05 and < .95;
+            case 4: return sideFace && Math.Abs(z - Math.Min(.6 * H, DoorTop - 1.2)) < .015 * Math.Max(60, H) && u is > .05 and < .95;
             case 5: // flames licking back from the nose along the sides and over the hood
                 if (sideFace) return t is > .14 and < .64 && u > .46 + .26 * Tri(t * 5.5 + u * 1.5);
                 return top && u > .78 + .1 * Tri(s * 3.2);

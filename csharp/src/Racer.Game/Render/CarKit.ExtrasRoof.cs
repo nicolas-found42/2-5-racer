@@ -223,6 +223,14 @@ public static partial class CarKit
             double x = xR + 2.4 * k + (xF - xR - 4.8 * k) * i / Math.Max(1, bars - 1);
             double z = Math.Max(surf(x, f.Yc - yRail), surf(x, f.Yc + yRail)) + hr + tr * 0.9;
             z = Math.Max(z, surf(x, f.Yc) + 0.9 * tr + 0.3);
+            // Captive clamps bridge the rail-to-crossbar gap over a crowned roof.
+            foreach (int side in new[] { -1, 1 })
+            {
+                double y = f.Yc + side * yRail;
+                double foot = surf(x, y) + hr - tr;
+                if (z > foot + tr)
+                    Detail(b, Dark, 40, () => b.Box(x - tr, x + tr, y - tr, y + tr, foot, z));
+            }
             var bar = new List<V3> { new(x, f.Yc - yRail - 0.8, z), new(x, f.Yc + yRail + 0.8, z) };
             Detail(b, flush ? Dark : Chrome, flush ? 50 : 120, () => b.Tube(bar, tr * (flush ? 1.05 : 0.7), 4, false));
             if (flush)

@@ -56,12 +56,17 @@ public static partial class CarKit
                 var (surf, zl) = SkirtSide(f, x);
                 var (u0, u1, u2, zb, zt) = section(surf, t, zl);
                 if (zt < zb + 0.55) zt = zb + 0.55;
-                var rel = SideRing(f.Yc, s, surf, u0, u1, u2, zb, zt);
+                // Many rockers curl several voxels inboard below the door.
+                // Carry the inner return into that curve without moving the outer face.
+                var rel = SideRing(f.Yc, s, surf, Math.Min(u0, -3.2), u1, u2, zb, zt);
                 var abs = new V3[rel.Length];
                 for (int j = 0; j < rel.Length; j++) abs[j] = new V3(x, rel[j].Y, rel[j].Z);
+                // Carry the inner return to the curved sill at the two mounting stations.
+                if (i == n / 4 || i == n - 1 - n / 4)
+                    abs[^1] = Seat(b, abs[^1]);
                 rings.Add(abs);
             }
-            b.With(rgb, () => b.Loft(rings), gloss, 0);
+            b.With(rgb, () => b.Loft(rings), gloss, rgb == b.Skin ? b.Flags : 0);
         }
     }
 
@@ -156,20 +161,19 @@ public static partial class CarKit
             foreach (double xe in new[] { x0 + 1.5, x1 - 1.5 })
             {
                 var (surf, zl) = SkirtSide(f, xe);
-                double zBot = Math.Max(1.2, zl - 1.15), zTop = Math.Min(0.46 * f.H, zl + 2.0);
-                if (zTop < zBot + 1.6) zTop = zBot + 1.8;
-                double xp = xe;
+                // A taper along the rail reads as an end fairing, while a
+                // plate across the sill looks like a leg dangling below it.
+                double dir = xe > (x0 + x1) * .5 ? -1 : 1;
+                double y = f.Yc + s * (surf + 1.38);
                 var plate = new[]
                 {
-                    new V3(xp, f.Yc + s * (surf - 0.55), zBot),
-                    new V3(xp, f.Yc + s * (surf + 1.15), zBot + 0.10),
-                    new V3(xp, f.Yc + s * (surf + 1.35), zl + 0.55),
-                    new V3(xp, f.Yc + s * (surf + 1.05), zTop),
-                    new V3(xp, f.Yc + s * (surf - 0.55), zTop - 0.55),
+                    new V3(xe, y, zl - .54),
+                    new V3(xe + dir * 5.6, y, zl - .64),
+                    new V3(xe + dir * 4.3, y, zl + .05),
+                    new V3(xe + dir * .55, y, zl + 1.95),
+                    new V3(xe, y, zl + 1.7),
                 };
-                bool front = xe > (x0 + x1) * 0.5;
-                var down = front ? new V3(-1.1, 0, 0) : new V3(1.1, 0, 0);
-                b.With(b.Skin, () => b.Slab(plate, down, new V3(0, s, 0)), 105, 0);
+                Painted(b, 105, () => b.Slab(plate, new V3(0, s * 2.25, 0), new V3(0, s, 0)));
             }
         }
     }
@@ -224,8 +228,8 @@ public static partial class CarKit
                 double x = x0 + S * t;
                 var (surf, zl) = SkirtSide(f, x);
                 double zT = Math.Max(3.0, zl - 0.2), zB = Math.Max(1.8, zT - drop);
-                double ya = f.Yc + s * (surf - 0.55), yb = f.Yc + s * (surf + width * 0.34);
-                b.With(Dark, () => b.Box(x - 0.95, x + 0.95, Math.Min(ya, yb), Math.Max(ya, yb), zB - 0.15, zT - 0.15), 35, 0);
+                double ya = f.Yc + s * (surf - 4.5), yb = f.Yc + s * (surf + width * 0.34);
+                b.With(Dark, () => b.Box(x - 0.95, x + 0.95, Math.Min(ya, yb), Math.Max(ya, yb), zB - 0.15, zT + 2.2), 35, 0);
             }
             if (rail)
             {
@@ -285,9 +289,9 @@ public static partial class CarKit
                 {
                     double x = x0 + S * t;
                     var (surf, zl) = SkirtSide(f, x);
-                    double ya = f.Yc + s * (surf - 0.45), yb = f.Yc + s * (surf + 1.7);
+                    double ya = f.Yc + s * (surf - 4.5), yb = f.Yc + s * (surf + 1.7);
                     double zT = Math.Max(3.6, zl + 0.45), zb = Math.Max(2.2, zT - 2.9);
-                    b.With(Dark, () => b.Box(x - 0.75, x + 0.75, Math.Min(ya, yb), Math.Max(ya, yb), zb, zT), 35, 0);
+                    b.With(Dark, () => b.Box(x - 0.75, x + 0.75, Math.Min(ya, yb), Math.Max(ya, yb), zb, zT + 1.6), 35, 0);
                 }
             }
             return;

@@ -21,9 +21,8 @@ public static class CarPreview
         var fit = CarFit.For(car.Id);
         using (var shadow = new SKPaint { Color = SKColors.White.WithAlpha(102) })
             Stack.DrawShadowLive(cv, m, mesh, x, y, ang, 0, scale, shadow);
-        if (look != null) EffectFx.PreviewBefore(cv, stockModel, m, look, x, y, scale, ang, w, h, fit, Stack.Sq, baseMesh);
+        if (look != null) EffectFx.PreviewBefore(cv, stockModel, m, look, x, y, scale, ang, fit, Stack.Sq);
         Stack.DrawLive(cv, m, mesh, x, y, ang, new ProjectOptions { Scale = scale });
-        if (look != null) EffectFx.PreviewAfter(cv, stockModel, m, look, x, y, scale, ang, w, h, Stack.Sq, fit);
         return bmp;
     }
 
@@ -55,15 +54,23 @@ public static class CarPreview
         double cx = w * .5 - (minX + maxX) * .5 * zoom;
         double cy = h * .5 - (minY + maxY) * .5 * zoom;
         var fit = CarFit.For(car.Id);
-        using (var shadow = new SKPaint { Color = SKColors.Black.WithAlpha(90), IsAntialias = true })
-        {
-            float rx = (float)(car.Sx * zoom * .46), ry = (float)(car.Sy * zoom * .42 * Math.Max(.35, elevation));
-            cv.Save(); cv.Translate((float)cx, (float)(cy + car.Sz * zoom * .18 * elevation * 1.15)); cv.RotateRadians((float)ang);
-            cv.DrawOval(0, 0, rx, ry, shadow); cv.Restore();
-        }
-        if (look != null) EffectFx.PreviewBefore(cv, stockModel, m, look, cx, cy, zoom, ang, w, h, fit, elevation, baseMesh);
+        DrawFootprint(cv, car, cx, cy, zoom, ang, elevation);
+        if (look != null) EffectFx.PreviewBefore(cv, stockModel, m, look, cx, cy, zoom, ang, fit, elevation);
         Stack.DrawLive(cv, m, mesh, cx, cy, ang, new ProjectOptions { Scale = zoom }, true, false, elevation);
-        if (look != null) EffectFx.PreviewAfter(cv, stockModel, m, look, cx, cy, zoom, ang, w, h, elevation, fit);
         return bmp;
+    }
+
+    // Rotate the footprint in the ground plane before projecting it through the camera.
+    internal static void DrawFootprint(SKCanvas canvas, CarSpec car, double x, double y, double zoom, double angle, double elevation)
+    {
+        float length = (float)(car.Sx * zoom * .48), half = (float)(car.Sy * zoom * .49);
+        using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(1, half * .10f));
+        using var shadow = new SKPaint { IsAntialias = true, Color = SKColors.Black.WithAlpha(172), MaskFilter = blur };
+        canvas.Save();
+        canvas.Translate((float)x, (float)y);
+        canvas.Scale(1, (float)elevation);
+        canvas.RotateRadians((float)angle);
+        canvas.DrawRoundRect(-length, -half, length * 2, half * 2, half * .58f, half * .58f, shadow);
+        canvas.Restore();
     }
 }

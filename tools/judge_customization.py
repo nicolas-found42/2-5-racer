@@ -16,6 +16,7 @@ Usage:
 import argparse
 import base64
 import concurrent.futures
+import hashlib
 import json
 import os
 import sys
@@ -25,6 +26,7 @@ import urllib.request
 from pathlib import Path
 
 MODEL = "typesafe/jev-1.16"
+RETURNED_MODEL = MODEL + "-20261216"
 ENDPOINT = "https://openrouter.ai/api/v1/decisions"
 
 STATE = (
@@ -79,7 +81,7 @@ def image_part(path):
     return {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}}
 
 
-def call_jev(key, images, car_id, car_name, retries=5):
+def payload(images, car_id, car_name, reference=None):
     state = [
         {"type": "text", "text": f"Car: {car_name} ({car_id})."},
         {"type": "text", "text": STATE},
@@ -87,27 +89,51 @@ def call_jev(key, images, car_id, car_name, retries=5):
     for i, img in enumerate(images, 1):
         state.append({"type": "text", "text": f"Audit sheet image {i} of 3:"})
         state.append(image_part(img))
+    if reference:
+        notes = (images[0].parent / f"{car_id}-measurements.txt").read_text().splitlines()
+        if len(notes) != 12:
+            raise ValueError(f"missing measurements for {car_id}")
+        state.append({"type": "text", "text":
+            "The three additional sheets below are original factory views in the identical poses. "
+            "Ignore their tile labels. Compare each tile above with its corresponding factory tile below. "
+            "Rate only differences introduced by customization. If unchanged there is no added defect. "
+            "Independent measurements from the inspected build, in tile order, follow. "
+            "A detached voxel has no chain of adjacent accessory voxels to a stock surface sample. "
+            "Wheel error compares wheel face centres against measured hubs. Window probes test tagged glass "
+            "and vertical door samples above the beltline. They do not test all glass or prove correct blending. "
+            "Check the actual images for defects even where measurements are clean.\n" + "\n".join(notes)})
+        for i in range(1, 4):
+            state.append(image_part(reference / f"{car_id}-{i}.png"))
     questions = {k: {"type": "noul", "instructions": v} for k, v in QUESTIONS.items()}
-    body = json.dumps({"model": MODEL, "state": state, "questions": questions}).encode("utf-8")
+    return json.dumps({"model": MODEL, "state": state, "questions": questions}).encode("utf-8")
+
+
+def validate(raw):
+    if not isinstance(raw, dict) or raw.get("model") != RETURNED_MODEL:
+        raise ValueError(f"expected Jev build {RETURNED_MODEL}")
+    answers = raw.get("answers")
+    if not isinstance(answers, dict) or answers.keys() != QUESTIONS.keys():
+        raise ValueError("answer keys mismatch")
+    for k, a in answers.items():
+        if not isinstance(a, dict) or a.get("type") != "noul" or type(a.get("noul")) not in (int, float) or not 0 <= a["noul"] <= 1:
+            raise ValueError(f"invalid Jev probability for {k}")
+
+
+def call_jev(key, body, car_id, retries=5):
     last = None
     for attempt in range(retries):
         req = urllib.request.Request(ENDPOINT, data=body, headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=240) as resp:
                 out = json.loads(resp.read().decode("utf-8"))
-            model = out.get("model", "")
-            if not model.startswith(MODEL):
-                raise ValueError(f"unexpected Jev model {model!r}, wanted {MODEL}")
-            answers = out.get("answers", {})
-            if set(answers) != set(QUESTIONS):
-                raise ValueError(f"answer keys mismatch: {sorted(answers)}")
+            validate(out)
             return out
         except urllib.error.HTTPError as err:
             detail = err.read().decode("utf-8", "replace")[:500]
             last = f"HTTP {err.code}: {detail}"
             if err.code not in (408, 409, 425, 429, 500, 502, 503, 504):
                 break
-        except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as err:
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as err:
             last = f"{type(err).__name__}: {err}"
         time.sleep(min(30, 2 ** (attempt + 1)))
     raise RuntimeError(f"Jev call failed for {car_id}: {last}")
@@ -136,6 +162,7 @@ def find_cars(directory):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True, help="directory containing <car>-1.png, -2.png, -3.png")
+    ap.add_argument("--reference", type=Path, help="matched --stock directory, requires --measure on inspected sheets")
     ap.add_argument("--set", default=None, help="set label for the summary")
     ap.add_argument("--seed", default=None)
     ap.add_argument("--concurrency", type=int, default=4)
@@ -148,20 +175,25 @@ def main():
     cars = find_cars(directory)
     catalog_path = Path(__file__).resolve().parent.parent / "csharp/src/Racer.Core/Assets/catalog.json"
     names = {c["id"]: c["name"] for c in json.loads(catalog_path.read_text())["cars"]}
-    jdir = directory / "judgements"
+    prefix = "paired-" if args.reference else ""
+    jdir = directory / (prefix + "judgements")
     jdir.mkdir(exist_ok=True)
 
     def work(item):
         car_id, imgs = item
-        raw_path = jdir / (car_id + ".json")
+        body = payload(imgs, car_id, names[car_id], args.reference)
+        digest = hashlib.sha256(body).hexdigest()
+        raw_path = jdir / (car_id + "-" + digest + ".json")
         if args.reuse and raw_path.exists():
             try:
                 cached = json.loads(raw_path.read_text())
-                if cached.get("model", "").startswith(MODEL) and set(cached.get("answers", {})) == set(QUESTIONS):
+                validate(cached)
+                if cached.get("request_sha256") == digest:
                     return car_id, cached
-            except (OSError, json.JSONDecodeError):
+            except (OSError, ValueError):
                 pass
-        raw = call_jev(key, imgs, car_id, names.get(car_id, car_id))
+        raw = call_jev(key, body, car_id)
+        raw["request_sha256"] = digest
         raw_path.write_text(json.dumps(raw, indent=2))
         return car_id, raw
 
@@ -191,13 +223,15 @@ def main():
             "car": car_id, "name": names.get(car_id, car_id), "score": round(score, 2),
             "passed": sum(passed.values()), "total": len(QUESTIONS), "fails": fails,
             "probabilities": {k: round(probs[k], 4) for k in QUESTIONS},
+            "request_sha256": raw["request_sha256"],
             "usage": raw.get("usage", {}), "model": raw.get("model"), "id": raw.get("id"),
         })
-    set_score = sum(r["score"] for r in scored) / len(scored)
-    failing = [r for r in scored if r["score"] < args.pass_score]
+    failing = [r for r in scored if 100 * r["passed"] / r["total"] < args.pass_score]
     total_pass = sum(r["passed"] for r in scored)
     total_checks = len(scored) * len(QUESTIONS)
+    set_score = 100.0 * total_pass / total_checks
     summary = {
+        "reference": str(args.reference) if args.reference else None,
         "set": args.set, "seed": args.seed, "model_requested": MODEL,
         "model_returned": sorted({r["model"] for r in scored}),
         "dir": str(directory), "count": len(scored), "rubric_checks": len(QUESTIONS),
@@ -212,7 +246,7 @@ def main():
             "cost": round(sum(r["usage"].get("cost", 0) or 0 for r in scored), 6),
         },
     }
-    (directory / "summary.json").write_text(json.dumps(summary, indent=2))
+    (directory / (prefix + "summary.json")).write_text(json.dumps(summary, indent=2))
     lines = [
         f"# Customization audit {args.set or ''}".rstrip(),
         "",
@@ -226,7 +260,7 @@ def main():
     ]
     for r in sorted(scored, key=lambda r: r["score"]):
         lines.append(f"| `{r['car']}` | {r['score']:.1f}% | {r['passed']}/{r['total']} | {', '.join(r['fails']) or '—'} |")
-    (directory / "summary.md").write_text("\n".join(lines) + "\n")
+    (directory / (prefix + "summary.md")).write_text("\n".join(lines) + "\n")
     print(f"SET SCORE {set_score:.2f}% ({total_pass}/{total_checks} checks, {len(scored)} cars) -> {'PASS' if summary['passed'] else 'FAIL'}")
     for r in sorted(scored, key=lambda r: r["score"])[:6]:
         print(f"  weak {r['car']}: {r['score']:.1f}% fails: {', '.join(r['fails'][:8])}")

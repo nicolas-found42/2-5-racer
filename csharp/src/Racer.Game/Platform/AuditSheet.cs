@@ -130,7 +130,7 @@ public static class AuditSheet
         return 0;
     }
 
-    public static int Run(string dir, IReadOnlyList<string> ids, int cell = 700)
+    public static int Run(string dir, IReadOnlyList<string> ids, int cell = 700, bool stock = false, bool measure = false)
     {
         Directory.CreateDirectory(dir);
         var meshes = new MeshStore(Paths.DataDir());
@@ -139,9 +139,10 @@ public static class AuditSheet
         {
             var car = Catalog.ById[id];
             var fit = CarFit.For(id);
-            if (fit == null) continue;
+            if (fit == null || fit.IsBike) throw new ArgumentException($"Expected a fitted car: {id}");
             meshes.Ensure(id).Wait();
             var groups = BuildSheets(car, fit);
+            var observations = new List<string>();
             for (int sheetIdx = 0; sheetIdx < groups.Count; sheetIdx++)
             {
                 var tiles = groups[sheetIdx];
@@ -152,12 +153,15 @@ public static class AuditSheet
                 for (int i = 0; i < tiles.Length; i++)
                 {
                     var tile = tiles[i];
+                    if (measure)
+                        observations.Add(tile.Label + " — " + AttachmentAudit.Measure(meshes.Get(id)!, car, fit, stock ? CarLook.Stock : tile.Look));
                     int c = i % cols, r = i / cols;
                     float x = c * cell, y = r * cell;
                     bar.Color = i % 2 == 0 ? new SKColor(96, 102, 118) : new SKColor(103, 109, 125);
                     cv.DrawRect(x, y, cell, cell, bar);
-                    using var shown = CarPreview.RenderView(meshes, car, 0, tile.Angle, tile.Elevation, cell, cell, null, tile.Look);
-                    if (shown != null) cv.DrawBitmap(shown, x, y);
+                    using var shown = CarPreview.RenderView(meshes, car, 0, tile.Angle, tile.Elevation, cell, cell, null, stock ? CarLook.Stock : tile.Look)
+                        ?? throw new InvalidOperationException($"Missing mesh for {id}");
+                    cv.DrawBitmap(shown, x, y);
                     float tagW = Math.Min(cell - 16, Text.Measure(tile.Label.ToUpperInvariant(), Face.Body700, 16, .3f) + 20);
                     bar.Color = new SKColor(17, 13, 33, 235);
                     cv.DrawRect(x + 8, y + 8, tagW, 28, bar);
@@ -167,6 +171,7 @@ public static class AuditSheet
                 using var data = img.Encode(SKEncodedImageFormat.Png, 90);
                 File.WriteAllBytes(Path.Combine(dir, $"{id}-{sheetIdx + 1}.png"), data.ToArray());
             }
+            if (measure) File.WriteAllLines(Path.Combine(dir, id + "-measurements.txt"), observations);
             Console.WriteLine("audit " + id);
         }
         return 0;

@@ -21,7 +21,6 @@ public static partial class CarKit
     /// <summary>Front-corner aero: one swept dive plane per side, stacked double planes, or small vertical corner fins.</summary>
     private static void CanardKit(Builder b, CarFit f, int style)
     {
-        double c = f.Yc, hw = f.Hw;
         double k = Clamp(Scale(f), 0.82, 1.12);
         double span = Math.Max(2.0, f.Hz - f.Nz);
         double zLow = Clamp(f.Nz + 0.30 * span, 2.8, Math.Max(2.8, f.Hz - 4.6));
@@ -51,6 +50,7 @@ public static partial class CarKit
         if (half < 2.0) half = f.NoseHalf > 1 ? f.NoseHalf : f.Hw * 0.7;
         double yRoot = f.Yc + s * Math.Max(2.0, half - 1.15);
         double yTip = f.Yc + s * (Math.Max(halfF, halfR) + 4.0 * k);
+        Bracket(b, new V3(xMid, yRoot, z + rise * .39 - .25), .48 * k);
         var top = new[]
         {
             new V3(xMid + chord * 0.55, yRoot, z + 0.08),
@@ -66,7 +66,7 @@ public static partial class CarKit
             new V3(xMid - chord * 0.52, yTip, z + rise + 1.65 * k * scale),
             new V3(xMid + chord * 0.16, yTip, z + rise * 0.55 + 1.25 * k * scale),
         };
-        Detail(b, b.Skin, 105, () => b.Slab(fin, new V3(0, s * 0.42, 0), new V3(0, s, 0), false));
+        Painted(b, 105, () => b.Slab(fin, new V3(0, s * 0.42, 0), new V3(0, s, 0), false));
     }
 
     /// <summary>Two vertical carbon corner fins standing on the front bumper corners.</summary>
@@ -78,13 +78,13 @@ public static partial class CarKit
         if (zHi < zLo + 2.4) zHi = zLo + 2.4;
         double zMid = (zLo + zHi) * 0.5;
         double chord = Clamp(0.042 * f.L, 5.0, 6.8) * k;
-        double half = MeshSide(b.Source, f, xMid, zMid, 1);
-        if (half < 2.0) half = HalfWidthAt(f, xMid, zMid);
-        if (half < 2.0) half = f.NoseHalf > 1 ? f.NoseHalf : f.Hw * 0.7;
-        double yRoot = c + Math.Max(2.0, half - 0.55);
         for (int s = -1; s <= 1; s += 2)
         {
-            double ys = yRoot;
+            double half = MeshSide(b.Source, f, xMid, zMid, s);
+            if (half < 2.0) half = HalfWidthAt(f, xMid, zMid);
+            if (half < 2.0) half = f.NoseHalf > 1 ? f.NoseHalf : f.Hw * 0.7;
+            double ys = c + s * (Math.Max(2.0, half - 0.85) + 2.6 * k);
+            Bracket(b, new V3(xMid - .4 * chord, ys - s * 2.5 * k, zMid), .6 * k);
             var plate = new[]
             {
                 new V3(xMid - chord * 0.85, ys, zLo),
@@ -92,13 +92,13 @@ public static partial class CarKit
                 new V3(xMid - chord * 0.20, ys, zHi),
                 new V3(xMid - chord * 0.80, ys, zHi - 0.14),
             };
-            Detail(b, b.Skin, 105, () => b.Slab(plate, new V3(0, s * 2.6 * k, 0), new V3(0, s, 0), false));
+            Painted(b, 105, () => b.Slab(plate, new V3(0, s * 2.6 * k, 0), new V3(0, s, 0), false));
             var cap = new[]
             {
-                new V3(xMid - chord * 0.76, ys + s * 2.6 * k, zHi - 0.50),
-                new V3(xMid - chord * 0.32, ys + s * 2.6 * k, zHi - 0.42),
-                new V3(xMid - chord * 0.22, ys + s * 2.6 * k, zHi - 0.04),
-                new V3(xMid - chord * 0.72, ys + s * 2.6 * k, zHi - 0.12),
+                new V3(xMid - chord * 0.76, ys + s * .15, zHi - 0.50),
+                new V3(xMid - chord * 0.32, ys + s * .15, zHi - 0.42),
+                new V3(xMid - chord * 0.22, ys + s * .15, zHi - 0.04),
+                new V3(xMid - chord * 0.72, ys + s * .15, zHi - 0.12),
             };
             Detail(b, CarbonHi, 85, () => b.Slab(cap, new V3(0, s * 0.5, 0), new V3(0, s, 0), false));
         }
