@@ -8,17 +8,18 @@ Audit protocol: `tools/judge_customization.py` grades 3 rendered sheets per car 
 | `set1-v2` | 20 | 41.32% | After window/livery protection, paint-mask and wheel-arch work. |
 | 4-car probe series | 4 | 60.5 -> 80.26% peak | Representative probe cars `gt4_lnca0003, gt4_suzk0010, gt4_mits0020, f150`; used to iterate on changes. |
 | `set1-v3` | 20 | **58.42%** (222/380) | Start of the follow-up work. |
-
 | Refitted mounts and effects | 20 | 63.42% (241/380) | Same seed and rubric. |
 | Lower trim and plate adjustments | 20 | 64.21% (244/380) | Same seed and rubric. |
-| Final, original rubric | 20 | **62.89% (239/380)** | [Per-car failures and scores](evidence/summary.json) |
-| Final, matched references and measurements | 20 | **68.95% (262/380)** | [Separate diagnostic scores](evidence/paired-summary.json) |
+| Roof mounts at `fbbf1dd` | 20 | 62.89% (239/380) | Matched diagnostic scored 68.95% (262/380). |
+| Smoother lips, arches and skirts | 20 | 65.26% (248/380) | Same seed and rubric. |
+| Final, original rubric | 20 | **65.53% (249/380)** | [Per-car failures and scores](evidence/summary.json) |
+| Final, matched references and measurements | 20 | **70.26% (267/380)** | [Separate diagnostic scores](evidence/paired-summary.json) |
 
-**Blocked on visual quality.** The first group has not cleared 90%. No fresh group counts toward the five required 95% results. The highest intermediate score does not replace the final build's score.
+**Blocked on visual quality.** The first group has not cleared 90%. No fresh group counts toward the five required 95% results.
 
 ## Follow-up measurements
 
-The first catalog pass flagged 226 suspect fits. After fitting mount points to the car, the follow-up scan found no disconnected components in 99,280 isolated body and accessory fits on 1,241 non-bike vehicles. After moving the hatch wing supports, the 20,480 fits on all 256 hatchbacks were checked again. The test samples triangles at half-voxel intervals and accepts a chain of adjacent voxels leading to the car's surface samples. This can miss fine gaps, clipping or a bad joint on one side of an otherwise connected assembly.
+The first catalog pass flagged 226 suspect fits. After fitting mount points to the car, the follow-up scan found no disconnected components in 99,280 isolated body and accessory fits on 1,241 non-bike vehicles. The final sweep includes the revised deck lips, roof visors, flares and sills. A regression test covers a deck lip that lost contact in an intermediate build when the centre ray passed through a gap. The test samples triangles at half-voxel intervals and accepts a chain of adjacent voxels leading to the car's surface samples. This can miss fine gaps, clipping or a bad joint on one side of an otherwise connected assembly.
 
 The wheel sweep exercised all 16 rim families with cyclic changes to the other options. Across 19,856 wheel sets the largest displacement of the wheel-face bounds from a measured hub in the side view was 0.158 voxel. This check does not establish lateral clearance or test every combination.
 
@@ -39,7 +40,7 @@ The original 19 questions and probability boundary are unchanged. The optional p
 
 ## Remaining gaps
 
-Jev rejected the body blending and overall coherence checks on all 20 cars under both protocols. In the paired check it also rejected 17 side kits, 11 front trim blends, 10 rear trim blends and the Opel Astra Touring Car decal check. The latter combines placement, legibility and window coverage. It does not identify a specific window defect.
+Jev rejected the body blending and overall coherence checks on all 20 cars under both protocols. The paired check also rejected 14 side kits, 13 front trim blends and 10 rear trim blends. In the original run the Nissan Skyline R32 GTS4 Race Mod failed the combined decal placement, legibility and glass check. All 20 passed that check with matched references. The Skyline number crosses the existing door lettering. On the Astra the new number sits next to the existing factory number. Neither observation shows a decal on glass.
 
 ## Visual evidence
 
@@ -47,6 +48,8 @@ The Golf's wing supports move off the rear glass onto the roof. The Sirion's num
 
 - Golf sport wing on [main](evidence/golf-main.png) and [after fitting](evidence/golf-fitted.png).
 - Sirion graphics at [2828299](evidence/sirion-before.png) and [after fitting](evidence/sirion-fitted.png).
+- On the Sirion, compare the top left tile [before](evidence/sirion-side-before.png) and [after](evidence/sirion-side-fitted.png). The lip no longer drops across the rear quarter window. The lower edge of the rocker is straighter.
+- On the Astra, compare the lower left tile [before](evidence/astra-before.png) and [after](evidence/astra-fitted.png). The blue 8 now sits above the raised sill.
 
 ## Reproduce from the repository root
 

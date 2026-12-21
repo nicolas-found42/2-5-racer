@@ -114,13 +114,16 @@ public sealed partial class CarShade
         int width = x1 - x0 + 1;
         if (width < 4) return;
         var rows = new byte[width * (hi - lo + 1)];
+        var outer = new byte[rows.Length];
         for (int i = 0; i < cells.Length; i += 3)
         {
             int x = cells[i], z = cells[i + 2];
             if (z < lo || z > hi || x < x0 || x > x1) continue;
             double side = cells[i + 1] + .5 - fit.Yc;
-            if (Math.Abs(side) >= .68 * fit.Hw)
-                rows[(z - lo) * width + x - x0] |= (byte)(side > 0 ? 1 : 2);
+            if (Math.Abs(side) < .68 * fit.Hw) continue;
+            int index = (z - lo) * width + x - x0;
+            rows[index] |= (byte)(side > 0 ? 1 : 2);
+            outer[index] = Math.Max(outer[index], (byte)Math.Abs(side));
         }
         for (int z = lo + 4; z <= hi; z++)
         {
@@ -130,6 +133,17 @@ public sealed partial class CarShade
             if (covered >= .70 * width) continue;
             DoorTop = z - drop;
             break;
+        }
+        // A raised side skirt can split a digit across two vertical panels.
+        // Move the whole graphic above a continuous ledge, leaving isolated
+        // door handles and badges out of the fit.
+        for (int z = lo + 1; z <= DoorTop + drop - 6; z++)
+        {
+            int ledge = 0;
+            for (int i = (z - lo) * width; i < (z - lo + 1) * width; i++)
+                if (rows[i] == 3 && rows[i - width] == 3 && outer[i - width] >= outer[i] + 2)
+                    ledge++;
+            if (ledge >= .55 * width) DoorBottom = z + .5 - drop;
         }
     }
 

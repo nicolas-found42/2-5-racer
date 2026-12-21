@@ -39,11 +39,14 @@ public static partial class CarKit
         bool front = axle == 1;
         double bottomAhead = front ? f.NoseZ : f.SideAt(cx + r1Max).Z;
         double bottomBehind = front ? f.SideAt(cx - r1Max).Z : f.TailZ;
-        double EndAngle(double bottom) => Math.Asin(Clamp((Clamp(bottom + 0.6, cz - 0.3 * r0, cz + 0.5 * r0) - cz) / r0, -0.6, 0.8));
+        // Invert the same superellipse used in Dir. A circular angle makes
+        // squared flares hang below the rocker at both ends.
+        double AngleInput(double v) => Math.CopySign(Math.Pow(Math.Min(1, Math.Abs(v)), 1 / p), v);
+        double EndAngle(double bottom) => Math.Asin(AngleInput(Clamp((bottom + .6 - cz) / r0, -.3, .5)));
         double ta = EndAngle(bottomAhead), tb = Math.PI - EndAngle(bottomBehind);
         double aheadRoom = (f.X1 - 2.0 - cx) / r1Max, behindRoom = (f.X0 + 2.0 - cx) / r1Max;
-        if (aheadRoom < 1) ta = Math.Max(ta, Math.Acos(Clamp(aheadRoom, -0.2, 1)));
-        if (behindRoom > -1) tb = Math.Min(tb, Math.Acos(Clamp(behindRoom, -1, 0.2)));
+        if (aheadRoom < 1) ta = Math.Max(ta, Math.Acos(AngleInput(Math.Max(-.2, aheadRoom))));
+        if (behindRoom > -1) tb = Math.Min(tb, Math.Acos(AngleInput(Math.Min(.2, behindRoom))));
         if (tb - ta < 1.2) { double m = (ta + tb) * 0.5; ta = m - 0.6; tb = m + 0.6; }
 
         (double X, double Z) Dir(double t)

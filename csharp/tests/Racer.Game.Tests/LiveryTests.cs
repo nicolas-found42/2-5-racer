@@ -251,6 +251,30 @@ public class LiveryTests
     }
 
     [Fact]
+    public void RaceNumberClearsTheAstraRaisedSideSkirt()
+    {
+        const string id = "gt4_opel0002";
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var fit = CarFit.For(id)!;
+        var look = Look(("number", 8), ("numbercolor", 5), ("numberscale", 4));
+        var shade = CarShade.Apply(CarModel.Get(id), fit, look, BasePaint, 0, mesh).Shade!;
+        foreach (int side in new[] { -1, 1 })
+        {
+            int hits = 0;
+            for (double x = fit.SkirtX0; x < fit.SkirtX1; x += .5)
+            for (double z = 1; z < shade.H; z += .5)
+            {
+                if (shade.LiveryRgb(x, fit.Yc + side * 30, z, 0, side, 0) == BasePaint) continue;
+                // This mesh's protruding sill ends at row 12 on both sides.
+                Assert.InRange(z, 13, shade.Belt);
+                hits++;
+            }
+            Assert.True(hits > 20);
+        }
+    }
+
+    [Fact]
     public void LiveryPixelsDoNotAllocate()
     {
         var fit = Fit;

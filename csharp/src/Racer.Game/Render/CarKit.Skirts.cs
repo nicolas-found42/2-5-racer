@@ -29,7 +29,12 @@ public static partial class CarKit
     private static (double Surf, double Low) SkirtSide(CarFit f, double x)
     {
         var (w, z) = f.SideAt(x);
-        return (w + 0.12, Math.Max(1.1, z));
+        // Average across adjacent sill stations so one noisy lower edge
+        // sample cannot leave a sawtooth in a continuous rocker.
+        double step = (f.SkirtX1 - f.SkirtX0) / (CarFit.SideN - 1);
+        var left = f.SideAt(x - step);
+        var right = f.SideAt(x + step);
+        return ((left.W + 2 * w + right.W) * .25 + .12, Math.Max(1.1, (left.Z + 2 * z + right.Z) * .25));
     }
 
     private static V3[] SideRing(double c, int s, double surf, double u0, double u1, double u2, double zBot, double zTop)

@@ -164,6 +164,25 @@ public class CustomizeTests
     }
 
     [Fact]
+    public void DeckLipsStayOnOnePanelAcrossCurvedRoofsAndFactoryWings()
+    {
+        foreach (string id in new[] { "gt4_daih0015", "gt4_mits0067", "gt_simulation_acosn" })
+        {
+            var spec = Catalog.ById[id];
+            var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+            var fit = CarFit.For(id)!;
+            foreach (int style in fit.IsHatch ? new[] { 1, 2, 5 } : new[] { 1, 2 })
+            {
+                var look = CarLook.Stock.With(Mods.Get("spoiler"), style);
+                var lip = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh);
+                var lowest = lip.Vertices.Where((_, i) => i % 13 == 2).Min();
+                Assert.True(lip.MaxZ - lowest < fit.H * .25, $"{id} lip {style} folds down the body");
+                Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(lip, mesh));
+            }
+        }
+    }
+
+    [Fact]
     public void AComposedCarKeepsItsBodyAndGainsParts()
     {
         var spec = Catalog.ById[Catalog.StarterCar];

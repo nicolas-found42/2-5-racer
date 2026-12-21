@@ -20,7 +20,27 @@ public static partial class CarKit
         int rgb, int gloss = 105, int ny = 11, double endTaper = 0.62, double edgeShift = 1.5, double embed = 0.9, double? baseZ = null)
     {
         if (chord < 2 || w < 2) return;
-        double Z(double x, double y) => baseZ ?? MeshTopOf(b, f, x, y);
+        // Follow the supporting panel. Across a factory wing the top hit can
+        // jump between the blade and the boot lid in a single step.
+        double mount = xRear + chord * .36;
+        double anchor = baseZ ?? MeshTopOf(b, f, mount, f.Yc);
+        double slope = 0, camber = 0;
+        if (!baseZ.HasValue)
+        {
+            // Fit a smooth crown through the centre mounting station.
+            // Bound both gradients when a ray misses the supporting panel.
+            double front = MeshTopOf(b, f, xRear + chord, f.Yc);
+            double rear = MeshTopOf(b, f, xRear, f.Yc);
+            slope = Clamp((front - rear) / chord, -.18, .18);
+            double left = MeshTopOf(b, f, mount, f.Yc - .8 * w);
+            double right = MeshTopOf(b, f, mount, f.Yc + .8 * w);
+            camber = Clamp(((left + right) * .5 - anchor) / .64, -.09 * w, .04 * w);
+            // A centre ray can pass through an opening. Shift the whole
+            // profile to its nearest seat, preserving the smooth upper face.
+            var seat = Seat(b, new V3(mount, f.Yc, anchor));
+            anchor = seat.Z - slope * (seat.X - mount) - camber * Math.Pow((seat.Y - f.Yc) / w, 2);
+        }
+        double Z(double x, double y) => anchor + slope * (x - mount) + camber * Math.Pow((y - f.Yc) / w, 2);
         double[] ts = [0.0, 0.10, 0.36, 0.68, 1.0];
         var rings = new List<V3[]>();
         for (int i = 0; i < ny; i++)
@@ -224,12 +244,20 @@ public static partial class CarKit
     private static void RoofVisor(Builder b, CarFit f, double chord, double ht, double power, double wFrac, double embed)
     {
         double roofEdge = HatchEdge(f);
-        double w = Math.Min(f.Hw * wFrac, Math.Max(f.Hw - 2.6, 4.5));
+        // Size the lip to the cabin, not the wider wheel arches. A vertical
+        // ray just outside the roof can hit the door below the quarter glass.
+        double w = Math.Min(f.Hw * wFrac, RoofOf(f).Half * (wFrac / .82));
         double xFront = Math.Min(f.X1 - 1.2, roofEdge + Math.Min(chord * 0.38, 2.4));
         double xRear = Math.Max(f.X0 - 2.0, xFront - chord);
         int ny = 11;
         double[] ts = [0.0, 0.14, 0.38, 0.68, 1.0];
-        double RoofZ(double x, double y) => Math.Max(1.0, MeshTopOf(b, f, Math.Clamp(x, f.X0 + 1, Math.Min(f.X1 - 1, roofEdge + 0.8)), y));
+        double crown = MeshTopOf(b, f, roofEdge, f.Yc);
+        double RoofZ(double x, double y)
+        {
+            double station = Math.Clamp(x, roofEdge, xFront);
+            double drop = Math.Max(1.3, .055 * f.H);
+            return Clamp(MeshTopOf(b, f, station, y), crown - drop, crown + drop);
+        }
         var rings = new List<V3[]>();
         for (int i = 0; i < ny; i++)
         {
