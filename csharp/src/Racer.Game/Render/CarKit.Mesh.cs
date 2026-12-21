@@ -107,6 +107,20 @@ public static partial class CarKit
             Indices.AddRange([first, first + 1, first + 2]);
         }
 
+        // Adjacent sectors share their two vertices. Start a new strip at
+        // each sharp shoulder so the lighting follows the machined profile.
+        internal void StripPair(V3 inner, V3 outer, V3 normal, int rgb, int gloss, bool start)
+        {
+            int saved = Rgb, finish = Gloss, i = Vertices.Count / 13;
+            Rgb = rgb;
+            Gloss = gloss;
+            Put(inner, normal);
+            Put(outer, normal);
+            if (!start) Indices.AddRange([i - 2, i, i + 1, i - 2, i + 1, i - 1]);
+            Rgb = saved;
+            Gloss = finish;
+        }
+
         private void Put(V3 p, V3 normal)
         {
             if (!double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)) return;
@@ -174,7 +188,7 @@ public static partial class CarKit
         }
 
         /// <summary>Loft closed section rings (same point count, no repeated first point). Faces turn outward from each segment centre.</summary>
-        public void Loft(IReadOnlyList<V3[]> rings, bool caps = true, bool shadow = true, bool smooth = false)
+        public void Loft(IReadOnlyList<V3[]> rings, bool caps = true, bool shadow = true, bool smooth = false, int crownPoints = 0)
         {
             if (rings.Count < 2) return;
             var centres = new V3[rings.Count];
@@ -185,7 +199,11 @@ public static partial class CarKit
             {
                 if (i == 0 || i == rings.Count - 1 ||
                     rings[i - 1].Length != rings[i].Length || rings[i + 1].Length != rings[i].Length) return face;
-                var across = rings[i][k] - rings[i][j];
+                // A stamped hood is also tangent across its crown. Stop at
+                // the return edge so the underside cannot darken the skin.
+                var across = j > 0 && j + 1 < crownPoints && k < crownPoints
+                    ? rings[i][j + 1] - rings[i][j - 1]
+                    : rings[i][k] - rings[i][j];
                 var tangent = rings[i + 1][j] - rings[i - 1][j];
                 var normal = V3.Cross(across, tangent);
                 if (normal.Length < 1e-8) return face;

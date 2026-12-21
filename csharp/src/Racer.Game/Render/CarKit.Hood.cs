@@ -41,7 +41,7 @@ public static partial class CarKit
             for (int j = 0; j < ny; j++)
             {
                 double s = -1 + 2.0 * j / (ny - 1), y = f.Yc + s * hw;
-                double top = MeshTopOf(b, f, x, y) + Math.Max(0.08, relief(t, s));
+                double top = MeshTopOf(b, f, x, y) + relief(t, s);
                 ring.Add(new V3(x, y, top));
             }
             for (int j = ny - 1; j >= 0; j--)
@@ -51,7 +51,7 @@ public static partial class CarKit
             }
             rings.Add([.. ring]);
         }
-        b.With(rgb, () => b.Loft(rings), gloss, flags);
+        b.With(rgb, () => b.Loft(rings, smooth: true, crownPoints: ny), gloss, flags);
     }
 
     /// <summary>A flat-topped strip following the hood surface between y = Y0(t) and Y1(t).</summary>
@@ -80,14 +80,14 @@ public static partial class CarKit
             }
             rings.Add([.. ring]);
         }
-        b.With(rgb, () => b.Loft(rings), gloss, flags);
+        b.With(rgb, () => b.Loft(rings, smooth: true), gloss, flags);
     }
 
     /// <summary>Dark floor, carbon picture frame and working louvers for a vent opening on the hood.</summary>
     private static void HoodLouverVent(Builder b, CarFit f, double xa, double xb, double yCenter, double halfW,
         double frameW, double lift, int slats, int frameRgb = Carbon, int slatRgb = Carbon, int nx = 5)
     {
-        if (xb <= xa || halfW < 1.8) return;
+        if (xb <= xa || halfW < 1.4) return;
         double fw = Math.Min(frameW, Math.Max(0.5, halfW * 0.32));
         double x0 = xa, x1 = xb, yc = yCenter;
         HoodStrip(b, f, x0 + fw, x1 - fw, _ => (yc - halfW + fw, yc + halfW - fw), lift + 0.05, lift + 0.22, 0x0d1015, 25, nx, 3, 0);
@@ -121,27 +121,29 @@ public static partial class CarKit
         double xf = xb - Math.Min(0.10 * hl, 5.0);
         double xr = Math.Max(xa + 2.5, xf - len);
         xf = Math.Max(xf, xr + 7.5);
-        double hs = Math.Clamp(0.085 * f.H, 2.8, Muscle(f) || Utility(f) ? 5.4 : 3.6);
-        double rearRatio = 0.42;
-        double Half(double t) => sw * (rearRatio + (1 - rearRatio) * Smooth(t));
-        double Relief(double t, double s)
+        double hs = Clamp(.14 * len, 1.5, Muscle(f) || Utility(f) ? 3.3 : 2.6);
+        double Half(double t) => sw * (.6 + .4 * Smooth(t));
+        double Relief(double t, double s) =>
+            hs * Smooth(t) * (1 - Smooth((Math.Abs(s) - .42) / .58)) - .19;
+        HoodMound(b, f, xr, xf, Half, Relief, b.Skin, 105, 11, 11, flags: b.Flags);
+
+        // Roll the upper brow around the opening. Sample each end at the
+        // intake itself so it can't bridge a sloping nose in mid-air.
+        var mouth = new List<V3[]>();
+        var brow = new List<V3[]>();
+        for (int i = -4; i <= 4; i++)
         {
-            double along = 0.10 + 0.90 * Smooth(t);
-            double crown = 0.20 + 0.80 * (1 - Math.Pow(Math.Abs(s), 1.8));
-            return 0.40 + hs * along * crown;
+            double u = i / 4.0, y = f.Yc + sw * .57 * u;
+            double z = MeshTopOf(b, f, xf, y);
+            double top = z + Relief(1, u * .57) - .15;
+            double bottom = z + .07 + .15 * u * u;
+            double x = xf + .12 + .14 * (1 - u * u);
+            mouth.Add([new(xf - .45, y, z - .16), new(x, y, bottom), new(x + .05, y, top), new(xf - .45, y, top)]);
+            brow.Add([new(xf - .38, y, top - .11), new(x + .17, y, top - .1),
+                new(x + .25, y, top + .025), new(xf - .22, y, top + .17)]);
         }
-        HoodMound(b, f, xr, xf, Half, Relief, b.Skin, 105, 8, 5);
-        // Recessed dark mouth under a carbon brow, sized down so it blends into the hood.
-        double baseZ = TopSurf(f, xf, f.Yc) + 0.65;
-        double topZ = TopSurf(f, xf, f.Yc) + 0.42 + hs * 0.98;
-        double mouthHalf = Math.Max(2.2, sw * 0.60);
-        double mouthH = Math.Max(1.2, (topZ - baseZ) * 0.42);
-        double mz0 = baseZ + 0.18, mz1 = Math.Min(topZ - 0.55, mz0 + mouthH);
-        if (mz1 < mz0 + 0.9) mz1 = Math.Min(topZ - 0.35, mz0 + 0.9);
-        b.With(Deeper, () => b.Box(xf - 0.05, xf + 0.55, f.Yc - mouthHalf, f.Yc + mouthHalf, mz0, mz1), 55, 0);
-        b.With(Carbon, () => b.Box(xf + 0.02, xf + 0.70, f.Yc - mouthHalf - 0.55, f.Yc + mouthHalf + 0.55, mz1 - 0.10, mz1 + 0.22), 70, 0);
-        if (mouthHalf >= 3.4)
-            b.With(Steel, () => b.Box(xf + 0.48, xf + 0.76, f.Yc - mouthHalf + 0.45, f.Yc + mouthHalf - 0.45, (mz0 + mz1) * 0.5 - 0.17, (mz0 + mz1) * 0.5 + 0.17), 95, 0);
+        Detail(b, Mouth, 14, () => b.Loft(mouth, smooth: true));
+        Detail(b, CarbonHi, 88, () => b.Loft(brow, smooth: true));
     }
 
     private static void HoodTwinVents(Builder b, CarFit f)
@@ -166,45 +168,65 @@ public static partial class CarKit
                 0.60, 0.76, CarbonHi, 85, 2, 3);
     }
 
+    // Stamp the crown and both extractor banks from the same sampled
+    // panel. The perimeter sinks into the hood, leaving no vertical plinth.
     private static void HoodDome(Builder b, CarFit f)
     {
-        var (xa, xb, hl, hHalf) = HoodArea(f);
-        bool muscle = Muscle(f);
-        double len = Math.Clamp((muscle ? 0.52 : 0.48) * hl, 15, 31) * Math.Min(1.0, hl / 28.0);
-        len = Math.Max(11, len);
-        double xr = xa + 0.16 * hl;
-        double xf = Math.Min(xb - 2.2, xr + len);
-        xr = Math.Max(xa + 2.0, xf - len);
-        double maxHalf = hHalf * (muscle ? 0.58 : Utility(f) ? 0.52 : 0.56);
-        double amp = Math.Clamp(muscle ? 0.085 * f.H : Utility(f) ? 0.075 * f.H : 0.070 * f.H, 2.3, 3.7);
-        if (Exotic(f)) amp = Math.Min(amp, 2.2);
-        double ShapeX(double t) => Smooth(Math.Min(t, 1 - t) / 0.28 + 0.10);
-        double ShapeY(double s) => Math.Pow(Math.Max(0, 1 - Math.Pow(Math.Abs(s), 2.2)), 0.9);
-        double Relief(double t, double s) => 0.12 + amp * 0.82 * ShapeX(t) * ShapeY(s);
-        double Half(double t) => maxHalf * (0.80 + 0.20 * ShapeX(t));
-        HoodMound(b, f, xr, xf, Half, Relief, b.Skin, 110, 9, 7);
-        // Long twin extractor vents with body-colour bezels and dark interiors.
-        double slotHalf = Math.Max(1.6, maxHalf * 0.20);
-        double sy = Math.Max(slotHalf + 0.7, maxHalf * 0.36);
-        double sl0 = xr + len * 0.30, sl1 = xr + len * 0.56;
-        foreach (int s in new[] { -1, 1 })
+        var (xa, _, length, half) = HoodArea(f);
+        double span = .65 * length;
+        double rise = Clamp(span * (Muscle(f) ? .094 : .068), .7, Exotic(f) ? 1.5 : 2.6);
+        const int nx = 17, ny = 17;
+        var rows = new List<V3[]>();
+        for (int i = 0; i < nx; i++)
         {
-            double y = f.Yc + s * sy;
-            HoodStrip(b, f, sl0 - 0.35, sl1 + 0.35, _ => (y - slotHalf - 0.7, y + slotHalf + 0.7),
-                0.12 + amp * 0.76, 0.12 + amp * 0.84, Shade(b.Skin, 0.84), 65, 4, 3);
-            HoodStrip(b, f, sl0, sl1, _ => (y - slotHalf, y + slotHalf),
-                0.12 + amp * 0.86, 0.12 + amp * 0.92, Deeper, 30, 4, 3, 0);
-            HoodStrip(b, f, sl0 + 0.25, sl0 + 0.85, _ => (y - slotHalf + 0.45, y + slotHalf - 0.45),
-                0.12 + amp * 0.92, 0.12 + amp * 0.95, CarbonHi, 45, 2, 2);
+            double t = i / (nx - 1.0), x = xa + length * .235 + span * t;
+            double envelope = Smooth(t / .32) * Smooth((1 - t) / .62);
+            double width = half * (.71 - .22 * t) * (.77 + .23 * envelope);
+            var row = new V3[ny * 2];
+            for (int j = 0; j < ny; j++)
+            {
+                double s = 2.0 * j / (ny - 1) - 1, y = f.Yc + width * s;
+                double z = MeshTopOf(b, f, x, y);
+                double crown = 1 - Smooth((Math.Abs(s) - .27) / .69);
+                double shoulder = .17 * Math.Exp(-Math.Pow((Math.Abs(s) - .38) / .13, 2));
+                double h = rise * envelope * (.88 * crown + shoulder);
+                double edge = Smooth(Math.Min(Math.Min(i, nx - 1 - i), Math.Min(j, ny - 1 - j)) / 3.0);
+                row[j] = new V3(x, y, z + h - .42 + .27 * edge);
+                row[2 * ny - j - 1] = new V3(x, y, z - .86);
+            }
+            rows.Add(row);
+        }
+        b.With(b.Skin, () => b.Loft(rows, smooth: true, crownPoints: ny), 96, b.Flags);
+
+        // Each slat grows out of the skin. Interpolate its corners within
+        // the same strip so the three lips sweep down with the panel.
+        foreach (int side in new[] { -1, 1 })
+        {
+            for (int i = 4; i < 7; i++)
+            {
+                int mid = ny / 2;
+                var rings = new List<V3[]>();
+                for (int k = 0; k <= 3; k++)
+                {
+                    int j = mid + side * (2 + k);
+                    var a = rows[i][j];
+                    var d = rows[i + 1][j];
+                    double inset = (k is 0 or 3 ? .13 : 0) + .045 * (i - 4);
+                    V3 At(double u, double h) => V3.Lerp(a, d, u) + V3.Up * h;
+                    rings.Add([At(.08 + inset, -.16), At(.08 + inset, .07), At(.56, .22),
+                        At(.86 - inset, .07), At(.86 - inset, -.16)]);
+                }
+                Detail(b, 0x181f27, 42, () => b.Loft(rings, shadow: false, smooth: true));
+            }
         }
     }
 
     private static void HoodCarbon(Builder b, CarFit f)
     {
         var (xa, xb, hl, hHalf) = HoodArea(f);
-        double pa = xa + 0.9, pb = Math.Min(xb - 0.9, xa + 0.86 * hl);
+        double pa = xa + .15 * hl, pb = Math.Min(xb - 0.9, xa + 0.9 * hl);
         if (pb - pa < 10) { pa = xa + 0.5; pb = Math.Max(pa + 8, xb - 0.8); }
-        double wmax = hHalf * (Muscle(f) ? 0.70 : Utility(f) ? 0.68 : 0.66);
+        double wmax = hHalf * (Muscle(f) ? .89 : Utility(f) ? .85 : .83);
         double Half(double t) => wmax * (0.94 + 0.06 * Smooth(Math.Min(t, 1 - t) / 0.12));
         double Relief(double t, double s)
         {

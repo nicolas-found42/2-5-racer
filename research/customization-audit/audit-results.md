@@ -1,6 +1,6 @@
 # Jev customization audit results
 
-The [expanded audit](evidence/extended/README.md) adds 19 detail checks and reports the original rubric separately. The first gate remains open.
+The [hood and wheel follow-up](evidence/hood-wheels/README.md) covers passes 23 through 25, including the native shop comparison. The [expanded audit](evidence/extended/README.md) adds 19 detail checks and reports the original rubric separately. The first gate remains open.
 
 The earlier audit below graded 3 rendered sheets per car (700 px tiles, 19 binary checks at the calibrated 0.5 boundary). The target gate is 5 consecutive fresh 20-car sets averaging >= 95% (first sets >= 90%).
 

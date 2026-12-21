@@ -7,6 +7,8 @@ public struct ProjectOptions
 {
     public double Roll, Pitch, Spread = 1, Scale, Dark;
     public bool Studio;
+    // Optional square crop centred in projected car coordinates, before scaling.
+    public (int Width, double X, double Y) Crop;
     public PanelPoint?[]? Pick;
     public ProjectOptions() { }
 }
@@ -27,14 +29,16 @@ public static class CarProjector
     private static readonly Dictionary<(int Width, int Samples), Target> Targets = [];
     private static float[] _projected = [];
 
-    /// <summary>Renders the car into a shared bitmap of width*width pixels. The result is only valid until the next call of the same size.</summary>
+    /// <summary>Renders the car into a shared bitmap of width*width pixels. The result is only valid until the next projection, which may reuse or evict the target.</summary>
     public static SKBitmap Project(CarModel m, CarMeshData mesh, double ang, ProjectOptions o, double sq, int samples = 3)
     {
         var v = mesh.Vertices; var indices = mesh.Indices; var palette = mesh.Palette; var atlas = mesh.Atlas;
         double scale = o.Scale > 0 ? o.Scale : m.WorldScale;
         double ss = samples * scale;
         double radius = Sim.Hypot(m.Sx, m.Sy) / 2 + m.Sz;
-        int width = (int)(Math.Ceiling((radius * scale + 1) / 16) * 32);
+        int width = o.Crop.Width > 0 ? o.Crop.Width : (int)(Math.Ceiling((radius * scale + 1) / 16) * 32);
+        double originX = width * samples / 2.0 - ss * o.Crop.X;
+        double originY = width * samples / 2.0 - ss * o.Crop.Y;
         int size = width * samples;
         Target t;
         lock (Targets)
@@ -59,12 +63,18 @@ public static class CarProjector
         if (_projected.Length < v.Length) _projected = new float[v.Length];
         var pr = _projected;
         double left = size, top = size, right = 0, bottom = 0;
+        // Imported alloy rims keep their original design and textures.
+        // Only light the measured wheel faces, leaving the tyre and paint alone.
+        var fit = CarFit.For(m.Spec.Id);
+        var front = fit?.WheelAt(1);
+        var rear = fit?.WheelAt(0);
+        double pad = (m.Sx - m.Spec.Sx) * .5;
         for (int i = 0; i < v.Length; i += 13)
         {
             double z = v[i + 2], x = v[i] - m.Sx / 2.0 + o.Pitch * z, y = v[i + 1] - m.Sy / 2.0 + o.Roll * z;
             double across = x * s + y * c;
-            pr[i] = (float)(size / 2.0 + ss * (x * c - y * s));
-            pr[i + 1] = (float)(size / 2.0 + ss * (across * sq - z * up * o.Spread));
+            pr[i] = (float)(originX + ss * (x * c - y * s));
+            pr[i + 1] = (float)(originY + ss * (across * sq - z * up * o.Spread));
             pr[i + 2] = (float)(across * up + z * sq * o.Spread);
             double nx = v[i + 10] * c - v[i + 11] * s, ny = v[i + 10] * s + v[i + 11] * c, nz = v[i + 12];
             double light = Math.Max(0, -.35 * nx - .38 * ny + .86 * nz);
@@ -76,6 +86,38 @@ public static class CarProjector
             pr[i + 6] = (float)eye;
             pr[i + 3] = (float)(.73 + .36 * light);
             pr[i + 4] = (float)(v[i + 8] / 255 * (22 * sun + 7 * sky) * (1 - o.Dark * .7));
+            int material = (int)v[i + 9];
+            bool alloy = (material & CarKit.WheelMaterial) != 0;
+            double satin = 0;
+            bool factory = false;
+            if ((material & 256) == 0 && rear is { } back && front is { } nose)
+            {
+                double xLocal = v[i] - pad;
+                var wheel = xLocal < (back.X + nose.X) * .5 ? back : nose;
+                double dx = xLocal - wheel.X, dz = z - wheel.Z;
+                double lateral = Math.Abs(v[i + 1] - pad - wheel.CenterY);
+                factory = lateral > wheel.Inner && lateral < wheel.Face + .6 &&
+                    dx * dx + dz * dz < wheel.Rim * wheel.Rim;
+                if (factory)
+                {
+                    // A broad sky reflection brings out the rolled edge on
+                    // dark factory alloys without filling in the openings.
+                    double radial = Math.Sqrt(dx * dx + dz * dz) / wheel.Rim;
+                    double edge = Math.Max(0, 1 - Math.Abs(radial - .91) * 9);
+                    satin = (4 + 10 * Math.Max(0, dz / wheel.Rim) + 18 * edge) * Math.Max(0, eye);
+                }
+            }
+            if (alloy || factory)
+            {
+                // Narrow strip reflections move across machined bevels as
+                // the camera orbits. Recessed brake parts have lower gloss.
+                double rx = 2 * eye * nx, rz = 2 * eye * nz - sq;
+                double strip = Math.Max(0, 1 - Math.Abs(.68 * rx + .74 * rz - .46) * 3.5);
+                double bounce = Math.Max(0, 1 - Math.Abs(rz + .72) * 5);
+                double metal = factory ? .58 : Math.Clamp((v[i + 8] - 35) / 85, 0, 1);
+                pr[i + 3] *= (float)((factory ? 1.24 : .95) + .48 * Math.Max(0, rz));
+                pr[i + 4] += (float)((1 - o.Dark * .82) * (satin + metal * (152 * strip * strip + 87 * bounce * bounce)));
+            }
             if (o.Studio)
             {
                 // Two broad softboxes above the turntable and a cooler strip

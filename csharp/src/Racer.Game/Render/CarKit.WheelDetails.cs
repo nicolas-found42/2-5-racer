@@ -23,18 +23,27 @@ public static partial class CarKit
             case 8: return (0x6b2427, 105, .93); // red
             case 9: return (0xa9abaf, 90, .93);  // white
             case 10: return (0x223b6d, 115, .93); // blue
-            default: return (t.Chrome ? rimRgb : Shade(rimRgb, 1.10), t.Chrome ? 150 : 65, .90);
+            default: return (t.Chrome ? rimRgb : Shade(rimRgb, 1.10), t.Chrome ? 175 : 124, .90);
         }
     }
 
     /// <summary>Rotor ring and face pattern, drawn behind the spokes at a depth the gaps expose.</summary>
     private static void Rotor(Corner w, double r, int style)
     {
-        int baseRgb = style == 4 ? 0x383e46 : 0x434851;
+        int baseRgb = style == 4 ? 0x383e46 : 0x535861;
         int baseGloss = style == 4 ? 55 : 25;
         // Compact darker rotor leaves a dark backdrop behind the spokes so every rim design reads clearly.
         w.Ring(r * .34, r * .68, .12, baseRgb, baseGloss);
-        if (style == 0) return;
+        w.Turn(.33 * r, .17, .4 * r, .13, 0x323740, 55);
+        w.Turn(.63 * r, .123, .67 * r, .123, 0x808892, 68);
+        w.Turn(.67 * r, .123, .7 * r, .08, 0x252930, 50);
+        if (style == 0)
+        {
+            w.Ring(r * .47, r * .49, .13, 0x484f59, 42);
+            for (int i = 0; i < 14; i++)
+                w.Hole(i * Math.Tau / 14, r * .57, .024 * r, .14, 0x27292e, 5);
+            return;
+        }
         const int dark = 0x17191d;
         double d = .15;
         switch (style)
@@ -43,7 +52,7 @@ public static partial class CarKit
                 for (int i = 0; i < 8; i++)
                 {
                     double a = Math.PI * 2 * i / 8;
-                    w.Spoke(a, r * .38, r * .65, r * .024, r * .016, d, dark, 10, .18, 2, bevel: false);
+                    w.Spoke(a, r * .38, r * .65, .068, .047, d, dark, 10, .18, 2, bevel: false);
                 }
                 break;
             case 2: // drilled: rings of small holes
@@ -62,7 +71,7 @@ public static partial class CarKit
                         w.Hole(Math.PI * 2 * i / 9 + ring * .18, rr, r * .040, d, dark, 8);
                 }
                 for (int i = 0; i < 6; i++)
-                    w.Spoke(Math.PI * 2 * i / 6 + .26, r * .40, r * .65, r * .018, r * .012, d + .005, 0x30343b, 20, .12, 2, bevel: false);
+                    w.Spoke(Math.PI * 2 * i / 6 + .26, r * .40, r * .65, .052, .035, d + .005, 0x30343b, 20, .12, 2, bevel: false);
                 break;
             case 4: // carbon-ceramic: dark disc with a bright swept wear band
                 w.Ring(r * .42, r * .67, d, 0x69717c, 70);
@@ -75,11 +84,30 @@ public static partial class CarKit
                 {
                     double a = Math.PI * 2 * i / 12;
                     bool hi = i % 2 == 0;
-                    w.Sector(r * (hi ? .57 : .52), r * (hi ? .68 : .63), a, a + Math.PI * 2 / 12 - .06, d, hi ? 0x8f98a3 : 0x3a3f47, 55);
+                    w.Sector(r * (hi ? .57 : .52), r * (hi ? .68 : .63), a, a + Math.PI * 2 / 12 - .06, d, hi ? 0x555c65 : 0x2a303a, 55);
                 }
-                w.Ring(r * .34, r * .48, d, 0x727984, 50);
+                w.Ring(r * .34, r * .48, d, 0x424750, 46);
                 break;
         }
+    }
+
+    private static void Caliper(Corner w, double r, int rgb)
+    {
+        // Follow the rotor arc. The casting wraps both faces of the disc
+        // and has rolled ends, two piston bosses and a bridge.
+        var rings = new List<V3[]>();
+        for (int i = 0; i <= 6; i++)
+        {
+            double a = Math.PI * (.57 + .27 * i / 6);
+            double taper = i is 0 or 6 ? .055 : 0;
+            double ri = r * (.46 + taper), ro = r * (.747 - taper);
+            double d = .15 + w.Flange * (i is 0 or 6 ? .05 : .13);
+            rings.Add([w.At(a, ri, .08), w.At(a, ri, d - .04), w.At(a, ri + .035 * r, d),
+                w.At(a, ro - .04 * r, d), w.At(a, ro, d - .06), w.At(a, ro, .08)]);
+        }
+        w.B.With(rgb, () => w.B.Loft(rings, shadow: false, smooth: true), 55);
+        foreach (double a in new[] { .64 * Math.PI, .77 * Math.PI })
+            w.Hole(a, r * .6, .055 * r, .16 + w.Flange * .13, Shade(rgb, .61), 8);
     }
 
     private static void Nut(Corner w, double radius, double depth, int rgb, int gloss, int sides = 6)
@@ -101,10 +129,16 @@ public static partial class CarKit
         if (t.Cap == 0)
         {
             w.Disc(hub, d, shade, gloss);
-            w.Ring(hub * .8, hub, d + .012, Shade(rimRgb, 1.18), 115);
-            w.Disc(hub * .39, d + .02, dark, 90);
-            w.Disc(hub * .25, d + .03, rimRgb, gloss);
-            for (int i = 0; i < 5; i++) w.Hole(Math.PI * 2 * i / 5 + .3, hub * .62, hub * .12, spokeDepth + .1, dark);
+            w.Turn(hub * .83, d, hub, d - .055, Shade(rimRgb, 1.36), 120);
+            w.Turn(hub * .31, d + .06, hub * .45, d, 0xb2bac3, 125);
+            w.Disc(hub * .31, d + .06, dark, 75);
+            w.Disc(hub * .18, d + .07, Shade(rimRgb, 1.32), 90);
+            for (int i = 0; i < 5; i++)
+            {
+                double angle = i * Math.Tau / 5 + .3;
+                w.Hole(angle, hub * .65, hub * .194, d + .01, 0x0e1014, 8);
+                w.Hole(angle, hub * .65, hub * .104, d + .04, 0xcdd2dc, 6);
+            }
             return;
         }
         double cap = hub * 1.12;
@@ -153,10 +187,12 @@ public static partial class CarKit
     }
 
     /// <summary>Spinner over the cap; shaped and sized to read from a distance at garage preview resolution.</summary>
-    private static void Spinner(Corner w, double r, double hub, double spokeDepth, int rimRgb, WheelTrim t)
+    private static void Spinner(Corner w, double hub, double spokeDepth, int rimRgb, WheelTrim t)
     {
         if (t.Spinner == 0) return;
-        double cap = hub * 1.48, d = spokeDepth + .12;
+        // Stand the cap proud of the spoke ridges, including at plus-four sizes.
+        double cap = hub * 1.25, d = spokeDepth + .24 * w.Flange + .06;
+        w.Turn(hub * .82, spokeDepth + .08, hub * .82, d, 0x252a33, 60);
         const int dark = 0x181a1f;
         int metal = t.Chrome ? 0xe6ebf2 : Shade(rimRgb, 1.18);
         switch (t.Spinner)
@@ -164,13 +200,13 @@ public static partial class CarKit
             case 1: // three-point star spinner
                 w.Disc(cap, d, dark, 40);
                 for (int i = 0; i < 3; i++)
-                    w.Spoke(Math.PI * 2 * i / 3 + .4, cap * .12, cap * .95, cap * .18, cap * .05, d + .02, metal, 135, bevel: false);
+                    w.Spoke(Math.PI * 2 * i / 3 + .4, cap * .12, cap * .95, .53, .16, d + .02, metal, 135, bevel: false);
                 w.Disc(cap * .24, d + .04, 0xf2f3f5, 155);
                 break;
             case 2: // turbine spinner
                 w.Disc(cap * .88, d, dark, 40);
                 for (int i = 0; i < 8; i++)
-                    w.Spoke(Math.PI * 2 * i / 8, cap * .30, cap * .90, cap * .11, cap * .03, d + .02, metal, 125, .55, 2, bevel: false);
+                    w.Spoke(Math.PI * 2 * i / 8, cap * .30, cap * .90, .31, .092, d + .02, metal, 125, .55, 2, bevel: false);
                 w.Disc(cap * .28, d + .04, metal, 145);
                 break;
             case 3: // knock-off with three ears
@@ -184,13 +220,13 @@ public static partial class CarKit
                 w.Disc(cap * .30, d + .04, dark, 40);
                 break;
             case 4: // aero disc spinner
-                w.Disc(cap * 1.05, d, 0xc8ced6, 175);
-                w.Ring(cap * .72, cap * .82, d + .02, 0x5c626c, 95);
-                w.Disc(cap * .42, d + .03, 0xe8edf2, 175);
+                w.Turn(cap * .82, d, cap * 1.05, d - .08, 0x6b747e, 135);
+                w.Turn(cap * .38, d + .03, cap * .82, d, 0x999fa7, 115);
+                w.Turn(cap * .26, d + .07, cap * .38, d + .03, 0xcdd4d9, 160);
+                w.Disc(cap * .26, d + .07, dark, 60);
                 for (int i = 0; i < 5; i++)
                     w.Hole(Math.PI * 2 * i / 5, cap * .60, cap * .055, d + .035, 0x3a3f48, 8);
                 break;
         }
-        _ = r;
     }
 }
