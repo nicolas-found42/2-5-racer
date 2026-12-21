@@ -23,7 +23,7 @@ public static partial class CarKit
     internal const int Carbon = 0x272c35, Dark = 0x1b1f26, Deeper = 0x0d1015, Steel = 0x4c5562, Chrome = 0x959fab, Lamp = 0xf2e9c8, Red = 0xbe2424, White = 0xd6d9de;
     internal static int Shade(int rgb, double k) => ((int)Math.Clamp(((rgb >> 16) & 255) * k, 0, 255) << 16) | ((int)Math.Clamp(((rgb >> 8) & 255) * k, 0, 255) << 8) | (int)Math.Clamp((rgb & 255) * k, 0, 255);
 
-    /// <summary>Collects boxes, lofted sections, plates and tubes as flat-shaded triangles in the car mesh layout.</summary>
+    /// <summary>Collects boxes, lofted sections, plates and tubes as flat or smoothly shaded triangles in the car mesh layout.</summary>
     public sealed class Builder
     {
         public readonly List<float> Vertices = [];
@@ -33,6 +33,8 @@ public static partial class CarKit
         public int Skin;
         public int Gloss = 36;
         public CarMeshData? Source;
+        // Defer the painted skirt until both flares can join the same loft.
+        internal List<V3[]>?[]? SidePanels;
         public readonly List<V3> Outlets = [];
         public int Flags;
         public double MaxZ, MinX = double.MaxValue, MaxX = double.MinValue, MinY = double.MaxValue, MaxY = double.MinValue;
@@ -172,11 +174,25 @@ public static partial class CarKit
         }
 
         /// <summary>Loft closed section rings (same point count, no repeated first point). Faces turn outward from each segment centre.</summary>
-        public void Loft(IReadOnlyList<V3[]> rings, bool caps = true, bool shadow = true)
+        public void Loft(IReadOnlyList<V3[]> rings, bool caps = true, bool shadow = true, bool smooth = false)
         {
             if (rings.Count < 2) return;
             var centres = new V3[rings.Count];
             for (int i = 0; i < rings.Count; i++) centres[i] = Average(rings[i]);
+            // Blend lighting along a swept panel without rounding its
+            // cross-section, its end caps or a deliberate sharp bend.
+            V3 Along(int i, int j, int k, V3 face)
+            {
+                if (i == 0 || i == rings.Count - 1 ||
+                    rings[i - 1].Length != rings[i].Length || rings[i + 1].Length != rings[i].Length) return face;
+                var across = rings[i][k] - rings[i][j];
+                var tangent = rings[i + 1][j] - rings[i - 1][j];
+                var normal = V3.Cross(across, tangent);
+                if (normal.Length < 1e-8) return face;
+                normal = normal.Normalized;
+                double dot = V3.Dot(normal, face);
+                return Math.Abs(dot) < .8 ? face : dot < 0 ? normal * -1 : normal;
+            }
             for (int i = 0; i + 1 < rings.Count; i++)
             {
                 var r0 = rings[i]; var r1 = rings[i + 1];
@@ -193,6 +209,19 @@ public static partial class CarKit
                     normal = normal.Normalized;
                     var faceCentre = (a + b + c + d) * 0.25;
                     if (V3.Dot(normal, faceCentre - mid) < 0) normal = normal * -1;
+                    if (smooth)
+                    {
+                        // Each copy of a ring vertex uses the same normal on
+                        // both triangles of the strip, including the diagonal.
+                        var na = Along(i, j, k, normal);
+                        var nb = Along(i, k, j, normal);
+                        var nc = Along(i + 1, k, j, normal);
+                        var nd = Along(i + 1, j, k, normal);
+                        int first = Vertices.Count / 13;
+                        Put(a, na); Put(b, nb); Put(c, nc); Put(d, nd);
+                        Indices.AddRange([first, first + 1, first + 2, first, first + 2, first + 3]);
+                        continue;
+                    }
                     Tri(a, b, c, normal);
                     Tri(a, c, d, normal);
                 }
@@ -202,17 +231,19 @@ public static partial class CarKit
                 Fan(rings[0], (centres[0] - centres[1]).Normalized);
                 Fan(rings[^1], (centres[^1] - centres[^2]).Normalized);
             }
-            if (shadow)
-            {
-                double x0 = double.MaxValue, x1 = double.MinValue, y0 = double.MaxValue, y1 = double.MinValue, z0 = double.MaxValue, z1 = double.MinValue;
-                foreach (var ring in rings)
-                    foreach (var p in ring)
-                    {
-                        x0 = Math.Min(x0, p.X); x1 = Math.Max(x1, p.X); y0 = Math.Min(y0, p.Y); y1 = Math.Max(y1, p.Y);
-                        z0 = Math.Min(z0, p.Z); z1 = Math.Max(z1, p.Z);
-                    }
-                AddBox(x0, x1, y0, y1, Math.Max(0.2, z0), z1);
-            }
+            if (shadow) AddLoftBox(rings);
+        }
+
+        internal void AddLoftBox(IReadOnlyList<V3[]> rings)
+        {
+            double x0 = double.MaxValue, x1 = double.MinValue, y0 = double.MaxValue, y1 = double.MinValue, z0 = double.MaxValue, z1 = double.MinValue;
+            foreach (var ring in rings)
+                foreach (var p in ring)
+                {
+                    x0 = Math.Min(x0, p.X); x1 = Math.Max(x1, p.X); y0 = Math.Min(y0, p.Y); y1 = Math.Max(y1, p.Y);
+                    z0 = Math.Min(z0, p.Z); z1 = Math.Max(z1, p.Z);
+                }
+            AddBox(x0, x1, y0, y1, Math.Max(0.2, z0), z1);
         }
 
         private void Fan(V3[] ring, V3 normal)

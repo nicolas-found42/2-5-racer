@@ -86,6 +86,8 @@ public static partial class CarKit
         bool follows = factory >= 0 && Mods.Get("kitcolor").Options[look["kitcolor"]].Rgb == -2;
         if (follows) color = factory;
         var b = new Builder { Rgb = color, Skin = color, Flags = follows ? 128 : 0, Source = mesh };
+        if (look["fenders"] > 1 && fit.HasWheels && look["skirts"] > 0 && !Utility(fit))
+            b.SidePanels = new List<V3[]>?[2];
         for (int slot = 0; slot < Mods.BodySlots.Length; slot++)
         {
             int style = look[Mods.BodySlots[slot]];

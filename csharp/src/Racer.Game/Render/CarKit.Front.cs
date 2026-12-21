@@ -24,7 +24,7 @@ public static partial class CarKit
         if (w < 4) w = Math.Max(3, f.Hw * 0.88);
         double hBase = Utility(f) ? Math.Max(1.8, Math.Min(2.8, 0.12 * span)) : Math.Max(1.6, Math.Min(2.5, 0.11 * span));
         double zBase = Math.Max(1.9, f.Nz - (Utility(f) ? 0.2 : 0.5));
-        int n = 15;
+        int n = 25;
         var rings = new List<V3[]>();
         for (int i = 0; i < n; i++)
         {
@@ -36,12 +36,22 @@ public static partial class CarKit
             if (zHi < zLo + 0.8) zHi = Math.Min(f.H - 0.8, zLo + 0.8);
             double proud = 0.72 * ef;
             double sLo = FrontSurf(f, y, zLo), sHi = FrontSurf(f, y, zHi);
-            double xOutLo = sLo + proud, xOutHi = sHi + proud;
+            // The fit grid stops at 84% of the half width. Ease the
+            // final stations back into the corner instead of leaving a
+            // ledge across the tyre opening.
+            double tuck = Smooth((u - .83) / .17);
+            double xOutLo = sLo + proud - .8 * tuck, xOutHi = sHi + proud - .9 * tuck;
+            if (f.WheelAt(1) is { } wheel && u > .65)
+            {
+                double stop = Math.Min(f.X1 - .6, wheel.X + wheel.R + .8);
+                xOutLo = Math.Max(stop, xOutLo);
+                xOutHi = Math.Max(stop, xOutHi);
+            }
             rings.Add([
                 new V3(sLo - 1.35, y, zLo), new V3(xOutLo - 0.45, y, zLo - 0.08), new V3(xOutLo, y, zLo + 0.32),
                 new V3(xOutHi, y, zHi - 0.28), new V3(xOutHi - 0.25, y, zHi), new V3(sHi - 1.35, y, zHi)]);
         }
-        b.With(b.Rgb, () => b.Loft(rings), 95, b.Flags);
+        b.With(b.Rgb, () => b.Loft(rings, smooth: true), 95, b.Flags);
     }
 
     /// <summary>A flat carbon splitter under the nose; short, tapered at the corners and tucked into the valance.</summary>
@@ -54,7 +64,7 @@ public static partial class CarKit
         double p = utility ? 2.4 : Clamp(Math.Round(0.017 * f.L), 2.0, 3.6);
         double z0 = Math.Max(1.75, f.Nz - (utility ? 0.3 : 0.6));
         double th = utility ? 1.1 : 0.72;
-        int n = 15;
+        int n = 25;
         var rings = new List<V3[]>();
         for (int i = 0; i < n; i++)
         {
@@ -69,7 +79,7 @@ public static partial class CarKit
                 new V3(xB, y, z0), new V3(xF - 0.35, y, z0), new V3(xF, y, z0 + 0.26),
                 new V3(xF - 0.12, y, z0 + th), new V3(xB, y, z0 + th)]);
         }
-        b.With(Carbon, () => b.Loft(rings), 100, 0);
+        b.With(Carbon, () => b.Loft(rings, smooth: true), 100, 0);
         // Subtle bright leading edge along the blade.
         var edge = new List<V3[]>();
         for (int i = 0; i < n; i++)
@@ -114,7 +124,7 @@ public static partial class CarKit
                     new V3(xF - 0.12, y, z0 + 1.05), new V3(xB, y, z0 + 1.05)]);
             }
             Bracket(b, rings[n / 2][^1], .56);
-            b.With(b.Rgb, () => b.Loft(rings), 95, b.Flags);
+            b.With(b.Rgb, () => b.Loft(rings, smooth: true), 95, b.Flags);
             // Short vertical fence on the outer corner.
             double ye = c + s * Math.Min(w, f.Hw * 0.86);
             double se = FrontSurf(f, ye, z0 + 0.7);

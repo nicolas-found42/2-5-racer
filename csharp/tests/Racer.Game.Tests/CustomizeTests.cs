@@ -218,6 +218,101 @@ public class CustomizeTests
         }
     }
 
+    [Theory]
+    [InlineData("gt4_daih0015")]
+    [InlineData("gt4_mits0067")]
+    [InlineData("gt_simulation_c_67n")]
+    public void PaintedFlaresAndSkirtsFormOneClosedPanelOnEachSide(string id)
+    {
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var fit = CarFit.For(id)!;
+        foreach (int skirt in Enumerable.Range(1, 5))
+        foreach (int flare in Enumerable.Range(2, 3))
+        {
+            var look = CarLook.Stock.With(Mods.Get("skirts"), skirt).With(Mods.Get("fenders"), flare)
+                .With(Mods.Get("height"), 3).With(Mods.Get("offset"), 2);
+            var kit = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh);
+            string label = $"{id} skirt {skirt}, flare {flare}";
+            var v = kit.Vertices;
+            var edges = new Dictionary<(V3, V3), int>();
+            var adjacent = new Dictionary<V3, HashSet<V3>>();
+            V3 Point(int i)
+            {
+                int p = kit.Indices[i] * 13;
+                return new V3(v[p], v[p + 1], v[p + 2]);
+            }
+            // Weld by position because sharp creases duplicate vertices.
+            // An open seam has one incident face, an internal cap has three.
+            for (int i = 0; i < kit.Indices.Count; i += 3)
+            {
+                if (((int)v[kit.Indices[i] * 13 + 9] & 128) == 0) continue;
+                for (int j = 0; j < 3; j++)
+                {
+                    var a = Point(i + j);
+                    var b = Point(i + (j + 1) % 3);
+                    if (!adjacent.TryGetValue(a, out var neighbors)) adjacent[a] = neighbors = [];
+                    neighbors.Add(b);
+                    var edge = edges.ContainsKey((b, a)) ? (b, a) : (a, b);
+                    edges[edge] = edges.GetValueOrDefault(edge) + 1;
+                }
+            }
+            Assert.NotEmpty(edges);
+            Assert.True(edges.Values.All(n => n == 2), label + " seam is open or has an internal face");
+            foreach (int sign in new[] { -1, 1 })
+            {
+                var remaining = adjacent.Keys.Where(p => sign * (p.Y - fit.Yc) > 0).ToHashSet();
+                var queue = new Queue<V3>();
+                queue.Enqueue(remaining.First());
+                while (queue.TryDequeue(out var point))
+                    if (remaining.Remove(point))
+                        foreach (var neighbor in adjacent[point]) queue.Enqueue(neighbor);
+                Assert.True(remaining.Count == 0, label + " disconnected");
+            }
+            Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(kit, mesh));
+        }
+    }
+
+    [Theory]
+    [InlineData("gt4_lnca0003")]
+    [InlineData("gt4_daih0015")]
+    public void RearBarFollowsThePaintAndSeatsOnTheLowerBumper(string id)
+    {
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var fit = CarFit.For(id)!;
+        var look = CarLook.Stock.With(Mods.Get("rear"), 5);
+        var kit = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh);
+        var paint = Enumerable.Range(0, kit.Vertices.Count / 13)
+            .Where(i => ((int)kit.Vertices[i * 13 + 9] & 128) != 0).ToArray();
+        Assert.NotEmpty(paint);
+        Assert.All(paint, i => Assert.InRange((double)kit.Vertices[i * 13 + 2], fit.Tz, fit.Tz + 10));
+        Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(kit, mesh));
+    }
+
+    [Fact]
+    public async Task SirionFrontReturnCoversTheWheelWellOpening()
+    {
+        const string id = "gt4_daih0015";
+        var meshes = new MeshStore(Racer.Game.Platform.Paths.DataDir());
+        await meshes.Ensure(id);
+        var look = CarLook.Stock.With(Mods.Get("skirts"), 4).With(Mods.Get("fenders"), 3);
+        using var view = CarPreview.RenderView(meshes, Catalog.ById[id], 0, .12, .22, 900, 540, null, look, .9);
+        Assert.NotNull(view);
+        // In the fixed side pose the forward sill return meets the door
+        // here. A closed loft can still expose a wedge of black wheel well.
+        // Compare against the same row of silver paint further up the door.
+        int exposed = 0;
+        for (int y = 365; y < 393; y++)
+        for (int x = 594; x < 608; x++)
+        {
+            var seam = view.GetPixel(x, y);
+            var door = view.GetPixel(x - 24, y);
+            if (seam.Alpha < 240 || seam.Green < .4 * door.Green) exposed++;
+        }
+        Assert.True(exposed <= 2, $"{exposed} dark pixels at the front sill return");
+    }
+
     [Fact]
     public void SirionGrilleClearsThePlateAndRailReachesBothArches()
     {

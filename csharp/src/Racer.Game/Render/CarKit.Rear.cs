@@ -8,11 +8,11 @@ public static partial class CarKit
     {
         switch (style)
         {
-            case 1: RearSpatLip(b, f); break;
+            case 1: TailTrim(b, f, bar: false); break;
             case 2: RearSharkFins(b, f); break;
             case 3: RearGt3Diffuser(b, f); break;
             case 4: RearVented(b, f); break;
-            default: RearBar(b, f); break;
+            default: TailTrim(b, f, bar: true); break;
         }
     }
 
@@ -24,27 +24,77 @@ public static partial class CarKit
         return Math.Max(lo + 3.2, Math.Min(f.Dz - 1.5, f.Tz + Math.Max(4.0, 0.36 * (f.Hz - f.Tz))));
     }
 
-    /// <summary>Compact lower valance lip with raised corner spats, all hugging the tail contour.</summary>
-    private static void RearSpatLip(Builder b, CarFit f)
+    // A single continuous profile keeps the guards and stripe on the same
+    // curve as the valance, including at the corners of a cut-away bumper.
+    private static void TailTrim(Builder b, CarFit f, bool bar)
     {
-        double c = f.Yc, w = TailW(f), z0 = TailLow(f);
-        bool utility = Utility(f);
-        double h = utility ? 2.5 : (Muscle(f) ? 2.9 : 2.4);
-        double z1 = Math.Min(TailCap(f), z0 + h);
-        RearPatch(b, f, c - w * 0.94, c + w * 0.94, _ => z0, _ => z1, 0.74, 1.15, b.Rgb, 95, b.Flags, 13);
-        RearPatch(b, f, c - w * 0.90, c + w * 0.90, _ => z1 - 0.42, _ => z1 + 0.14, 0.86, 0.90, CarbonHi, 85, 0, 11);
-        RearPatch(b, f, c - w * 0.92, c + w * 0.92, _ => z0 - 0.10, _ => z0 + 0.26, 0.70, 0.9, Deeper, 55, 0, 9);
-        foreach (int s in new[] { -1, 1 })
+        const int n = 25;
+        double half = TailW(f) * (bar ? .82 : .99);
+        double low = bar ? Math.Max(2.4, f.Tz + .25) : TailLow(f);
+        bool steel = bar && Utility(f);
+        double height = steel ? 3 : bar ? 2.5 : Muscle(f) ? 2.9 : 2.4;
+        double step = 2 * half / (n - 1);
+        var depth = new double[n];
+        var rise = new double[n];
+        for (int i = 0; i < n; i++)
+            depth[i] = f.RearX(f.Yc - half + i * step, low + height * .65);
+        if (b.Source != null)
         {
-            // Raised corner spat wrapping from the lip up around the corner of the bumper.
-            double inner = c + s * w * 0.72, outer = c + s * Math.Min(f.Hw * 0.97, w * 1.02);
-            var (ya, yb) = Sorted(inner, outer);
-            RearPatch(b, f, ya, yb, _ => utility ? z0 + 0.1 : z0 + 0.15, _ => Math.Min(TailCap(f), z0 + (utility ? 3.4 : 3.8)), 0.55, 0.95, Carbon, 70, 0, 4);
-            if (utility)
-                RearPatch(b, f, ya + 0.55, yb - 0.55, _ => z0 + 0.85, _ => z0 + 1.45, 0.72, 0.8, 0x7d8693, 85, 0, 3);
-            else
-                RearPatch(b, f, ya + 0.4, yb - 0.4, _ => z0 + 1.1, _ => z0 + 1.45, 0.69, 0.75, CarbonHi, 85, 0, 3);
+            // The centre of the diffuser may be below both bumper corners.
+            // Prefer a low, rear-facing contact over the undertray or boot.
+            var cells = b.Source.Cells;
+            var hit = new double[n];
+            Array.Fill(hit, double.PositiveInfinity);
+            for (int j = 0; j < cells.Length; j += 3)
+            {
+                double x = cells[j], z = cells[j + 2];
+                if (x > f.X0 + .14 * f.L || z < low - 1 || z > low + height + 4) continue;
+                int i = (int)Math.Round((cells[j + 1] + .5 - f.Yc + half) / step);
+                if (i < 0 || i >= n) continue;
+                double lift = Math.Max(0, z - low - height * .62);
+                double distance = x + lift * .8;
+                if (distance >= hit[i]) continue;
+                hit[i] = distance;
+                depth[i] = x;
+                rise[i] = lift;
+            }
         }
+        // Bridge cut-outs such as exhaust tunnels. Both sides of the bar
+        // follow the same broad curve, with a deeper return into each recess.
+        double Filter(double[] samples, int i)
+        {
+            double sum = 0;
+            for (int j = -4; j <= 4; j++)
+            {
+                int index = Math.Clamp(i + j, 0, n - 1);
+                sum += (5 - Math.Abs(j)) * (samples[index] + samples[n - 1 - index]);
+            }
+            return sum / 50;
+        }
+        var rings = new List<V3[]>();
+        var stripe = new List<V3[]>();
+        for (int i = 0; i < n; i++)
+        {
+            double y = f.Yc - half + i * step;
+            double edge = Math.Abs(y - f.Yc) / half;
+            double end = Smooth((edge - .78) / .22);
+            double guard = Smooth((edge - .64) / .22) * (1 - .7 * end);
+            double z = low + Filter(rise, i) + .65 * edge * edge;
+            double h = height + guard * (bar ? .8 : 1.45) - end * .8;
+            double surface = Filter(depth, i);
+            double face = surface - (bar ? 1.55 : 1.15) * (1 - .88 * end);
+            double back = Math.Max(surface, Math.Min(surface + 3, depth[i])) + 1.45;
+            rings.Add([
+                new V3(back, y, z), new V3(face + .4, y, z), new V3(face, y, z + .36),
+                new V3(face, y, z + h - .42), new V3(face + .5, y, z + h), new V3(back, y, z + h)]);
+            if (i > 0 && i < n - 1)
+            {
+                double line = bar ? z + h - .5 : z + .84;
+                stripe.Add([new V3(face - .06, y, line - .42), new V3(face - .06, y, line)]);
+            }
+        }
+        b.With(steel ? 0x49505b : b.Skin, () => b.Loft(rings, smooth: true), 95, steel ? 0 : b.Flags);
+        b.With(steel ? 0x7d8693 : Carbon, () => b.Sheet(stripe, V3.Back), 75, 0);
     }
 
     /// <summary>Low diffuser tray with four slim fins under the rear valance.</summary>
@@ -149,32 +199,4 @@ public static partial class CarKit
                 RearPatch(b, f, lo + 0.9, lo + 1.75, _ => z0 + 0.55, _ => z1 - 0.45, 0.70, 0.5, 0xa9372f, 90, 0, 2);
         }
     }
-
-    /// <summary>Slim painted rear bar on flush standoffs, with compact corner guards.</summary>
-    private static void RearBar(Builder b, CarFit f)
-    {
-        double c = f.Yc, w = TailW(f);
-        bool utility = Utility(f);
-        double z0 = Math.Max(2.4, f.Tz + 0.25);
-        double z1 = Math.Min(TailCap(f), z0 + (utility ? 3.0 : 2.5));
-        double half = Math.Min(w * 0.82, f.Hw * 0.86);
-        int barRgb = utility ? 0x49505b : b.Rgb;
-        RearPatch(b, f, c - half, c + half, _ => z0, _ => z1, 0.86, 1.15, barRgb, 90, 0, 11);
-        RearPatch(b, f, c - half * 0.94, c + half * 0.94, _ => z1 - 0.36, _ => z1 + 0.08, 0.98, 0.85, utility ? 0x7d8693 : CarbonHi, utility ? 85 : 85, 0, 9);
-        RearPatch(b, f, c - half * 0.94, c + half * 0.94, _ => z0 - 0.06, _ => z0 + 0.34, 0.96, 0.85, Deeper, 55, 0, 9);
-        // Short standoffs tie the bar into the bumper.
-        foreach (double fr in new[] { -0.66, 0.0, 0.66 })
-        {
-            double y = c + fr * half;
-            double surf = RearSurf(f, y, (z0 + z1) * 0.5);
-            b.With(Dark, () => b.Box(Math.Min(surf + 0.8, surf + 1.1), surf + 1.6, y - 0.65, y + 0.65, z0 + 0.25, z1 - 0.25), 45, 0);
-        }
-        foreach (int s in new[] { -1, 1 })
-        {
-            double y0 = c + s * half * 0.86, y1 = c + s * Math.Min(f.Hw * 0.94, half * 1.02);
-            var (lo, hi) = Sorted(y0, y1);
-            RearPatch(b, f, lo, hi, _ => z0 + 0.1, _ => z1 + 1.3, 0.58, 0.95, Carbon, 70, 0, 3);
-        }
-    }
-
 }

@@ -7,13 +7,43 @@ public static partial class CarKit
     /// <summary>Flares on all four wheel arches, wide enough to cover the tyre even when the wheels are pushed out.</summary>
     private static void Fenders(Builder b, CarFit f, int style, Stance stance)
     {
-        for (int axle = 0; axle < 2; axle++)
-            foreach (int s in new[] { -1, 1 })
-                Arch(b, f, axle, s, style, stance);
+        foreach (int side in new[] { -1, 1 })
+        {
+            var skirt = b.SidePanels?[side < 0 ? 0 : 1];
+            var rear = Arch(b, f, 0, side, style, stance, skirt?[0]);
+            var front = Arch(b, f, 1, side, style, stance, skirt?[^1]);
+            void Draw(List<V3[]> rings)
+            {
+                void Sweep() => b.Loft(rings, shadow: false, smooth: true);
+                if (style == 1) Detail(b, 0x2a2e36, 55, Sweep);
+                else Painted(b, 110, Sweep);
+            }
+            if (skirt == null)
+            {
+                Draw(rear);
+                Draw(front);
+                continue;
+            }
+
+            // One uninterrupted surface from the rear bumper to the nose.
+            // Keep the shared rings only once, with no internal cap faces.
+            rear.Reverse();
+            front.Reverse();
+            rear.RemoveAt(rear.Count - 1);
+            front.RemoveAt(0);
+            foreach (var ring in skirt)
+                rear.Add(FitSection(ring, front[0].Length));
+            rear.AddRange(front);
+            Draw(rear);
+        }
     }
 
+    // Seven-point lips split the lower bevel without changing its shape.
+    private static V3[] FitSection(V3[] ring, int count) => count == 6 ? ring :
+        [ring[0], ring[1], V3.Lerp(ring[1], ring[2], .5), ring[2], ring[3], ring[4], ring[5]];
+
     /// <summary>One flare lofted around the arch lip, in the plane of the wheel; (rho, y) sections are radius from the hub and distance from the centre line.</summary>
-    private static void Arch(Builder b, CarFit f, int axle, int s, int style, Stance stance)
+    private static List<V3[]> Arch(Builder b, CarFit f, int axle, int s, int style, Stance stance, V3[]? end)
     {
         var w = f.WheelAt(axle)!.Value;
         double k = Scale(f), cx = w.X, cz = w.Z;
@@ -60,6 +90,7 @@ public static partial class CarKit
             return (Math.Sign(c) * Math.Pow(Math.Abs(c), p), Math.Sign(sn) * Math.Pow(Math.Abs(sn), p));
         }
 
+        const int turn = 5;
         int n = 29;
         var rings = new List<V3[]>();
         var bolts = new List<(double Rho, double Y, double Dx, double Dz)>();
@@ -107,14 +138,14 @@ public static partial class CarKit
             }
             // Feather the outer edge into the measured panel. Retain a deep
             // inboard return for contact behind the visible rounded shoulder.
-            double seat = Clamp(surface - .12, yIn, yOut - .50);
+            double seat = Clamp(surface - .2, yIn + .1, yOut - .50);
             double m = yOut - yIn, bd = r1 - r0;
             (double R, double Y)[] sec = style switch
             {
                 1 => [(r0, yIn), (r0, yOut - 0.35), (r0 + 0.35, yOut), (r1, yOut - 0.3), (r1, yIn)],
-                2 => [(r0, yIn), (r0, yOut - 0.45), (r0 + 0.45, yOut), (r0 + 0.55 * bd, yOut - 0.12 * m), (r1 - 0.3, yIn + 0.4 * m), (r1, seat), (r1, yIn)],
-                3 => [(r0, yIn), (r0, yOut), (r0 + .54 * bd, yOut), (r0 + .79 * bd, yOut - .32), (r1, seat), (r1, yIn)],
-                _ => [(r0, yIn), (r0, yOut - 0.6), (r0 + 0.6, yOut), (r0 + 0.45 * bd, yOut - 0.12 * m), (r0 + 0.82 * bd, yIn + 0.42 * m), (r1, seat), (r1, yIn)],
+                2 => [(r0, yIn), (r0, yOut - 0.45), (r0 + Math.Min(.45, .35 * bd), yOut), (r0 + 0.55 * bd, yOut - 0.12 * m), (r1 - Math.Min(.3, .25 * bd), seat + .15 * (yOut - seat)), (r1, seat), (r1, yIn)],
+                3 => [(r0, yIn), (r0, yOut), (r0 + .36 * bd, yOut), (r0 + .69 * bd, .64 * yOut + .36 * seat), (r1, seat), (r1, yIn)],
+                _ => [(r0, yIn), (r0, yOut - 0.6), (r0 + Math.Min(.6, .3 * bd), yOut), (r0 + 0.45 * bd, yOut - 0.12 * m), (r0 + 0.82 * bd, seat + .15 * (yOut - seat)), (r1, seat), (r1, yIn)],
             };
             // Roll the last section level with the sill. A radial cut
             // leaves the outside corner hanging below the blade.
@@ -123,14 +154,57 @@ public static partial class CarKit
                 cz + (q.R + (r0 - q.R) * level) * dz))]);
             if (i == n / 3 || i == 2 * n / 3)
                 rings[^1][^1] = Seat(b, rings[^1][^1]);
-            if ((style == 5 || style == 2) && i % 3 == 0 && i > 0 && i < n - 1)
+            if ((style == 5 || style == 2) && i % 3 == 0 && i > 0 && i < n - 1 &&
+                (end == null || (front ? n - 1 - i : i) >= turn))
             {
-                double rb = r0 + 0.72 * bd, u = (rb - (r0 + 0.55 * bd)) / Math.Max(0.1, (r1 - 0.3) - (r0 + 0.55 * bd));
-                bolts.Add((rb, (yOut - 0.12 * m) + ((yIn + 0.4 * m) - (yOut - 0.12 * m)) * Clamp(u, 0, 1), dx, dz));
+                // Seat each fastener on the actual sloped face of the lip.
+                double rb = r0 + .72 * bd;
+                double u = (rb - sec[3].R) / (sec[4].R - sec[3].R);
+                bolts.Add((rb, sec[3].Y + (sec[4].Y - sec[3].Y) * u, dx, dz));
             }
         }
-        if (style == 1) Detail(b, 0x2a2e36, 55, () => b.Loft(rings, true, false));
-        else Painted(b, 110, () => b.Loft(rings, true, false));
+        // On cars with enough overhang, let the outside of the flare
+        // roll into the bumper skin rather than terminate in a vertical cut.
+        double roomAtEnd = (front ? f.X1 - cx : cx - f.X0) - toe;
+        if (style > 1 && roomAtEnd >= 8 && b.Source != null && !Utility(f))
+        {
+            double x = cx + (front ? 1 : -1) * (toe + Math.Min(7, roomAtEnd * .44));
+            double low = front ? f.NoseZ : f.TailZ;
+            double side = MeshSide(b.Source, f, x, low + 1.7, s, 0);
+            if (side > .74 * f.Hw && low < cz + .26 * w.R)
+            {
+                var cheek = SideRing(f.Yc, s, side, -2.5, -.65, -.1, low + .28, low + 2.6);
+                for (int i = 0; i < cheek.Length; i++) cheek[i] = cheek[i] with { X = x };
+                Bend(cheek, !front, 3);
+            }
+        }
+        if (end != null) Bend(end, front, turn, Math.Min(2.7, band));
+
+        void Bend(V3[] target, bool reverse, int steps, double overlap = 0)
+        {
+            // Bend the last few sections through a quarter turn. The
+            // wheel-facing edge feeds the bottom of the skirt, and the
+            // inboard return feeds the top.
+            int Index(int step) => reverse ? n - 1 - step : step;
+            var start = rings[Index(steps)];
+            var finish = FitSection(target, start.Length);
+            for (int i = 0; i < steps; i++)
+            {
+                var ring = rings[Index(i)];
+                double t = i / (double)steps;
+                for (int j = 0; j < ring.Length; j++)
+                {
+                    var a = finish[j];
+                    var lip = start[j];
+                    // The stock wheel opening can flare out at the base.
+                    // Fan the shoulder into the sill behind the lip, leaving
+                    // the tyre-facing edge on its original clearance curve.
+                    double spread = overlap * Smooth((j - (ring.Length - 5)) / 3.0);
+                    var corner = new V3(lip.X + (front ? -spread : spread), a.Y, a.Z);
+                    ring[j] = V3.Lerp(V3.Lerp(a, corner, t), V3.Lerp(corner, lip, t), t);
+                }
+            }
+        }
         for (int i = 0; i + 1 < n; i += 3)
         {
             var pts = rings[i].Concat(rings[Math.Min(n - 1, i + 3)]).ToList();
@@ -141,5 +215,6 @@ public static partial class CarKit
             var at = new V3(cx + rho * dx, f.Yc + s * (y - 0.35), cz + rho * dz);
             Detail(b, Shade(b.Skin, 0.55), 55, () => b.Tube([at, at + new V3(0, s * 0.62, 0)], 0.36 * Math.Max(0.8, k), 6, false));
         }
+        return rings;
     }
 }
