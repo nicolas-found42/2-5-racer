@@ -133,6 +133,11 @@ public static class CarProjector
             left = Math.Min(left, pr[i]); right = Math.Max(right, pr[i]);
             top = Math.Min(top, pr[i + 1]); bottom = Math.Max(bottom, pr[i + 1]);
         }
+        // Only GT1 lacks wheel wells. Other games use the same alpha cutoff for real openings.
+        bool wells = m.Spec.Id.StartsWith("gt_simulation_", StringComparison.Ordinal);
+        // The well is one tyre width deep across the car. A view ray travels farther to get
+        // there as it turns toward the nose or tail, leaving nearer bodywork in front.
+        double inward = Math.Max(Math.Abs(c * up), .01);
         var tint = m.Tint;
         var shade = m.Shade;
         // Preserve dark trim on pale cars and bright hardware on dark ones
@@ -169,7 +174,27 @@ public static class CarProjector
                     {
                         int u = (int)(v[a + 3] * wa + v[b + 3] * wb + v[d + 3] * wd), w = (int)(v[a + 4] * wa + v[b + 4] * wb + v[d + 4] * wd);
                         texel = atlas[(w & 1023) * 1024 + (u & 1023)] * 4;
-                        if (palette[texel + 3] < mode - 1) continue;
+                        if (palette[texel + 3] < mode - 1)
+                        {
+                            // GT1 cuts its wheel arches out of a single outer skin with no
+                            // wheel well behind them, so the gap around the tyre shows the
+                            // background. Add dark backing one tyre width inboard of the cutout.
+                            if (wells && mode == 124 && (flags & 128) != 0 && rear is { } back && front is { } nose)
+                            {
+                                double lx = v[a] * wa + v[b] * wb + v[d] * wd - pad, lz = v[a + 2] * wa + v[b + 2] * wb + v[d + 2] * wd;
+                                var wheel = lx < (back.X + nose.X) * .5 ? back : nose;
+                                double ex = lx - wheel.X, ez = lz - wheel.Z, behind = z - (wheel.Face - wheel.Inner) / inward;
+                                if (ex * ex + ez * ez <= wheel.R * wheel.R * 2.25 && behind > depth[j])
+                                {
+                                    depth[j] = (float)behind;
+                                    pixels[j * 4] = 24; pixels[j * 4 + 1] = 24; pixels[j * 4 + 2] = 28; pixels[j * 4 + 3] = 255;
+                                    // A wheel well is not paintable, even where it hides far-side bodywork.
+                                    if (o.Pick != null && x % samples == 0 && y % samples == 0)
+                                        o.Pick[x / samples + width * (y / samples)] = null;
+                                }
+                            }
+                            continue;
+                        }
                     }
                     depth[j] = (float)z;
                     double gloss = pr[a + 4] * wa + pr[b + 4] * wb + pr[d + 4] * wd;
