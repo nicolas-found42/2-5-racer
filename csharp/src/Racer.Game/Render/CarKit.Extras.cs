@@ -57,14 +57,17 @@ public static partial class CarKit
             return (a, bx);
         }
         var (wa, _) = Plateau(Math.Max(2.5, 0.1 * peak));
-        // Open cars: right behind the windscreen header the cockpit drops far below it.
+        // Open cars: right behind the windscreen header the cockpit drops far below it. Only scan
+        // inside the car: closed hatchbacks/vans whose roof reaches the tail have wa near x0 and
+        // previously sampled past the tail, clamping to tail height and falsely reading as open.
         double low = double.MaxValue, lowX = wa;
-        for (double x = wa - 0.12 * L; x <= wa; x += 1)
+        double scanFrom = Math.Max(f.X0 + 1, wa - 0.12 * L);
+        for (double x = scanFrom; x <= wa; x += 1)
         {
             double z = Avg(x);
             if (z < low) { low = z; lowX = x; }
         }
-        bool open = !f.IsPickup && (peak - low) / Math.Max(1, peak) >= 0.42;
+        bool open = !f.IsPickup && wa >= f.X0 + 0.24 * L && (peak - low) / Math.Max(1, peak) >= 0.42;
         var (ra, rb) = Plateau(Math.Max(1.5, 0.05 * peak));
         if (rb - ra < 6) { double m = (ra + rb) * 0.5; ra = m - 3; rb = m + 3; }
         double xm = (ra + rb) * 0.5, zc = f.TopAt(xm, yc), half = 0.3 * f.Hw;

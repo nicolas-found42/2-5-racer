@@ -13,42 +13,43 @@ public static partial class CarKit
     {
         switch (t.Lip)
         {
-            case 1: return (0xdde2e8, 175, .83); // polished
-            case 2: return (0xc9d2dc, 200, .82); // chrome
-            case 3: return (t.BodyRgb, 95, .82); // body colour
-            case 4: return (0x121418, 160, .82); // gloss black
-            case 5: return (0x26292e, 25, .83);  // matte black
-            case 6: return (0xd4a53a, 150, .82); // gold
-            case 7: return (0x9a6a3a, 140, .82); // bronze
-            case 8: return (0xd01f25, 140, .83); // red
-            case 9: return (0xf2f3f5, 120, .83); // white
-            case 10: return (0x1f5bd6, 150, .83); // blue
-            default: return (t.Chrome ? rimRgb : Shade(rimRgb, 1.08), t.Chrome ? 160 : 70, .88);
+            case 1: return (0x9fa6b0, 145, .92); // polished
+            case 2: return (0x939ca8, 155, .92); // chrome
+            case 3: return (Shade(t.BodyRgb, .86), 95, .92); // body colour
+            case 4: return (0x14161a, 145, .92); // gloss black
+            case 5: return (0x25282e, 25, .92);  // matte black
+            case 6: return (0x7c6832, 115, .93); // gold
+            case 7: return (0x604c35, 105, .93); // bronze
+            case 8: return (0x6b2427, 105, .93); // red
+            case 9: return (0xa9abaf, 90, .93);  // white
+            case 10: return (0x223b6d, 115, .93); // blue
+            default: return (t.Chrome ? rimRgb : Shade(rimRgb, 1.10), t.Chrome ? 150 : 65, .90);
         }
     }
 
     /// <summary>Rotor ring and face pattern, drawn behind the spokes at a depth the gaps expose.</summary>
     private static void Rotor(Corner w, double r, int style)
     {
-        int baseRgb = style == 4 ? 0x555a63 : 0x7c8088;
-        int baseGloss = style == 4 ? 95 : 40;
-        w.Ring(r * .32, r * .80, .12, baseRgb, baseGloss);
+        int baseRgb = style == 4 ? 0x262a31 : 0x2d323a;
+        int baseGloss = style == 4 ? 55 : 25;
+        // Compact darker rotor leaves a dark backdrop behind the spokes so every rim design reads clearly.
+        w.Ring(r * .34, r * .68, .12, baseRgb, baseGloss);
         if (style == 0) return;
         const int dark = 0x17191d;
         double d = .15;
         switch (style)
         {
             case 1: // slotted: curved grooves across the braking face
-                for (int i = 0; i < 10; i++)
+                for (int i = 0; i < 8; i++)
                 {
-                    double a = Math.PI * 2 * i / 10;
-                    w.Spoke(a, r * .38, r * .77, r * .022, r * .016, d, dark, 10, .20, 2);
+                    double a = Math.PI * 2 * i / 8;
+                    w.Spoke(a, r * .38, r * .65, r * .024, r * .016, d, dark, 10, .18, 2);
                 }
                 break;
             case 2: // drilled: rings of small holes
                 for (int ring = 0; ring < 3; ring++)
                 {
-                    double rr = r * (.46 + ring * .14);
+                    double rr = r * (.43 + ring * .095);
                     for (int i = 0; i < 8; i++)
                         w.Hole(Math.PI * 2 * i / 8 + ring * .22, rr, r * .042, d, dark, 8);
                 }
@@ -56,27 +57,27 @@ public static partial class CarKit
             case 3: // cross-drilled: two hole rings plus short slots
                 for (int ring = 0; ring < 2; ring++)
                 {
-                    double rr = r * (.47 + ring * .17);
+                    double rr = r * (.44 + ring * .11);
                     for (int i = 0; i < 9; i++)
-                        w.Hole(Math.PI * 2 * i / 9 + ring * .18, rr, r * .038, d, dark, 8);
+                        w.Hole(Math.PI * 2 * i / 9 + ring * .18, rr, r * .040, d, dark, 8);
                 }
                 for (int i = 0; i < 6; i++)
-                    w.Spoke(Math.PI * 2 * i / 6 + .26, r * .40, r * .74, r * .016, r * .012, d + .005, 0x30343b, 20, .12, 2);
+                    w.Spoke(Math.PI * 2 * i / 6 + .26, r * .40, r * .65, r * .018, r * .012, d + .005, 0x30343b, 20, .12, 2);
                 break;
             case 4: // carbon-ceramic: dark disc with a bright swept wear band
-                w.Ring(r * .42, r * .76, d, 0x7f8792, 80);
-                w.Ring(r * .58, r * .63, d + .01, 0x30343b, 55);
+                w.Ring(r * .42, r * .67, d, 0x69717c, 70);
+                w.Ring(r * .54, r * .59, d + .01, 0x282c33, 55);
                 for (int i = 0; i < 8; i++)
-                    w.Sector(r * .44, r * .57, Math.PI * 2 * i / 8 + .08, Math.PI * 2 * i / 8 + .32, d + .01, 0x3c414a, 60);
+                    w.Sector(r * .43, r * .53, Math.PI * 2 * i / 8 + .08, Math.PI * 2 * i / 8 + .32, d + .01, 0x343941, 60);
                 break;
             case 5: // wave: alternating light and dark outer segments
                 for (int i = 0; i < 12; i++)
                 {
                     double a = Math.PI * 2 * i / 12;
                     bool hi = i % 2 == 0;
-                    w.Sector(r * (hi ? .64 : .59), r * (hi ? .78 : .71), a, a + Math.PI * 2 / 12 - .06, d, hi ? 0xa8b0ba : 0x4a4e56, 55);
+                    w.Sector(r * (hi ? .57 : .52), r * (hi ? .68 : .63), a, a + Math.PI * 2 / 12 - .06, d, hi ? 0x8f98a3 : 0x3a3f47, 55);
                 }
-                w.Ring(r * .34, r * .56, d, 0x8f96a0, 50);
+                w.Ring(r * .34, r * .48, d, 0x727984, 50);
                 break;
         }
     }

@@ -80,6 +80,7 @@ public static class CarProjector
         }
         var tint = m.Tint;
         var shade = m.Shade;
+        bool explicitGlass = mesh.HasGlass;
         for (int tri = 0; tri < indices.Length; tri += 3)
         {
             int a = indices[tri] * 13, b = indices[tri + 1] * 13, d = indices[tri + 2] * 13;
@@ -92,6 +93,7 @@ public static class CarProjector
             // The high bit marks paintable faces. Zero means untextured in the low bits, 127 is opaque glass,
             // and other values encode alpha cutoff + 1.
             int flags = (int)v[a + 9], mode = flags & 127;
+            bool part = (flags & 256) != 0;
             for (int y = Math.Max(0, y0); y <= y1 && y < size; y++)
                 for (int x = Math.Max(0, x0); x <= x1 && x < size; x++)
                 {
@@ -126,11 +128,21 @@ public static class CarProjector
                     // Some textured imports split saturated factory paint across flagged and
                     // unflagged materials. Only extend the mask for a close chromatic match.
                     bool secondary = shade!=null && mode is >0 and <127 && Math.Min(tint[0],Math.Min(tint[1],tint[2]))<.65;
-                    if ((flags >= 128 || secondary) && (m.Paint != 0 || shade != null))
+                    if (!glass && ((flags & 128) != 0 || secondary) && (m.Paint != 0 || shade != null))
                     {
                         double r = pixels[offset], g = pixels[offset + 1], bl = pixels[offset + 2];
-                        double max = Math.Max(r, Math.Max(g, bl));
-                        body = max > (shade == null ? tint[3] : Math.Min(tint[3], 12)) && Math.Max(Math.Abs(r / max - tint[0]), Math.Max(Math.Abs(g / max - tint[1]), Math.Abs(bl / max - tint[2]))) < (flags >= 128 ? .3 : .22);
+                        // For textured faces test the unlit palette colour: gloss/ambient terms in the lit pixel
+                        // desaturate shaded panels and would leave unpainted patches when changing paint.
+                        bool textured = mode > 0 && mode < 127;
+                        double mr = textured ? palette[texel] : r, mg = textured ? palette[texel + 1] : g, mb = textured ? palette[texel + 2] : bl;
+                        double max = Math.Max(mr, Math.Max(mg, mb));
+                        // Dark-painted cars keep their glass in dedicated faces, so their body mask can include
+                        // very dark texels. Baked-window cars stay above a conservative brightness floor and the
+                        // window guard in CarShade protects any baked glass texels.
+                        double floor = shade != null
+                            ? (explicitGlass ? 10 : tint[3] * 0.55)
+                            : tint[3];
+                        body = max > floor && Math.Max(Math.Abs(mr / max - tint[0]), Math.Max(Math.Abs(mg / max - tint[1]), Math.Abs(mb / max - tint[2]))) < ((flags & 128) != 0 ? .36 : .26);
                         if (body && shade == null)
                         {
                             double lt = .38 + (.3 * r + .59 * g + .11 * bl) / 255;
@@ -145,7 +157,7 @@ public static class CarProjector
                         if (o.Pick!=null && x%samples==0 && y%samples==0)
                             o.Pick[x/samples+width*(y/samples)] = body ? shade.Locate(Lerp(0),Lerp(1),Lerp(2),Lerp(11),Lerp(12)) : null;
                         shade.Pixel(pixels, offset, body, glass, Lerp(0), Lerp(1), Lerp(2), Lerp(10), Lerp(11), Lerp(12),
-                            pr[a + 6] * wa + pr[b + 6] * wb + pr[d + 6] * wd);
+                            pr[a + 6] * wa + pr[b + 6] * wb + pr[d + 6] * wd, part);
                     }
                 }
         }

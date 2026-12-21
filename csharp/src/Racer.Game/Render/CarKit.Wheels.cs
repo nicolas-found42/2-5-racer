@@ -15,9 +15,9 @@ public readonly record struct Stance(double Drop, double Push, double Camber = 0
         int camber = Mods.ById.TryGetValue("camber", out var cc) ? look[cc] : 0;
         int width = Mods.ById.TryGetValue("width", out var wc) ? look[wc] : 0;
         // Slammed uses all the room under the body (at most 5 voxels, 14 cm); the other drops are even steps toward it.
-        double drop = Math.Min(5, Math.Max(0, fit.Clearance - 0.8)) * h / 4;
+        double drop = Math.Min(2.4, Math.Max(0, fit.Clearance - 0.8)) * h / 4;
         if (look.Build is { } build)
-            drop = Math.Clamp(drop + Math.Clamp(128 - build.Tune[2] / 1000.0, -45, 45) / 28, -1.61, Math.Max(0, fit.Clearance - .8));
+            drop = Math.Clamp(drop + Math.Clamp(128 - build.Tune[2] / 1000.0, -45, 45) / 28, -1.61, Math.Min(2.4, Math.Max(0, fit.Clearance - .8)));
         double face = Math.Max(fit.WheelAt(0)!.Value.Face, fit.WheelAt(1)!.Value.Face);
         double push = o > 0 ? Math.Clamp(Math.Min(o * 0.9, fit.Hw + 3 - face), 0, 3) : 0;
         return new(drop, push, CamberAngle(camber), WidthExtra(width));
@@ -30,7 +30,8 @@ public readonly record struct Stance(double Drop, double Push, double Camber = 0
         {
             var w = fit.WheelAt(axle)!.Value;
             double dx = x - w.X, dz = z - w.Z;
-            if (dx * dx + dz * dz < w.R * w.R * 1.1 && Math.Abs(y - w.CenterY) > w.Inner - 1.5) return true;
+            double ay = Math.Abs(y - w.CenterY), rr = w.R - 0.75;
+            if (dx * dx + dz * dz <= rr * rr && ay > w.Inner - 1.5 && ay <= w.Face + 0.6) return true;
         }
         return false;
     }
@@ -44,12 +45,16 @@ public readonly record struct Stance(double Drop, double Push, double Camber = 0
         for (int i = 0; i < length; i += 13)
         {
             double x = v[i], y = v[i + 1], z = v[i + 2];
-            bool wheel = false;
-            for (int axle = 0; axle < 2 && !wheel; axle++)
+            bool wheel = false, arch = false;
+            for (int axle = 0; axle < 2 && !wheel && !arch; axle++)
             {
                 var w = fit.WheelAt(axle)!.Value;
-                double dx = x - w.X, dz = z - w.Z;
-                if (dx * dx + dz * dz >= w.R * w.R * 1.1 || Math.Abs(y - w.CenterY) <= w.Inner - 1.5) continue;
+                double dx = x - w.X, dz = z - w.Z, ay = Math.Abs(y - w.CenterY);
+                if (ay <= w.Inner - 1.5 || ay > w.Face + 0.6) continue;
+                double r2 = dx * dx + dz * dz;
+                if (r2 > (w.R + 0.12) * (w.R + 0.12)) continue;
+                double inner = w.R - 0.75;
+                if (r2 > inner * inner) { arch = true; continue; }
                 wheel = true;
                 double side = y >= w.CenterY ? 1 : -1;
                 double lo = side * (y - w.CenterY) - w.Face, lz = z - w.Z;
@@ -57,7 +62,9 @@ public readonly record struct Stance(double Drop, double Push, double Camber = 0
                 v[i + 1] = (float)(w.CenterY + side * outward);
                 v[i + 2] = (float)Math.Max(0.3, w.Z + lz * cos + lo * sin);
             }
-            if (!wheel) v[i + 2] = (float)Math.Max(0.3, z - Drop);
+            // Arch-lip vertices stay at their height and are never pushed or tilted with the wheel, so the fender
+            // lip keeps wrapping the tyre without spawning stray body horns or torn panels.
+            if (!wheel && !arch) v[i + 2] = (float)Math.Max(0.3, z - Drop);
         }
     }
 }
@@ -112,7 +119,7 @@ public static partial class CarKit
             // Aftermarket rims start at the stock size (kept between 55 and 72 % of the tyre so there is sidewall to
             // spare) and each plus size takes an even share of what is left up to a 90 % low-profile tyre.
             double rim0 = Math.Clamp(w.Rim, w.R * 0.55, w.R * 0.72);
-            double rim = fam > 0 ? rim0 + (w.R * 0.9 - rim0) * axleSize / 4 : w.Rim;
+            double rim = fam > 0 ? rim0 + (w.R * 0.81 - rim0) * axleSize / 4 : w.Rim;
             double offset = AxleOffset(look.Build, axle, w);
             if (assembly is { Diameter: > 0 })
             {
@@ -222,84 +229,98 @@ public static partial class CarKit
         switch (style)
         {
             case 1:
-            case 5: // raised letters: blocks around the middle of the sidewall
-                int ink = style == 1 ? 0xeceae4 : 0xd8b04a;
+            case 5: // raised letters: subtle blocks around the middle of the sidewall
+                int ink = style == 1 ? 0x9fa19d : 0x8e8162;
                 for (int i = 0; i < 2; i++)
-                    for (int k = 0; k < 7; k++)
+                    for (int k = 0; k < 3; k++)
                     {
-                        double a = (i == 0 ? Math.PI * 0.62 : Math.PI * 1.62) + (k - 3) * 0.092;
-                        w.Sector(band0, band1, a - 0.034, a + 0.034, d, ink, 20);
+                        double a = (i == 0 ? Math.PI * 0.72 : Math.PI * 1.72) + (k - 1) * 0.115;
+                        w.Sector(band0, band1, a - 0.026, a + 0.026, d, ink, 20);
                     }
                 break;
-            case 2: w.Ring(inner + wall * 0.06, inner + wall * 0.66, d, 0xf2f0ea, 20); break;
-            case 3: w.Ring(band0, band1, d, 0xd01f25, 20); break;
-            case 4: w.Ring(band0, band1, d, 0x1f5bd6, 20); break;
+            case 2: w.Ring(inner + wall * 0.18, inner + wall * 0.56, d, 0xb5b3ac, 20); break;
+            case 3: w.Ring(inner + wall * 0.34, inner + wall * 0.56, d, 0x932226, 20); break;
+            case 4: w.Ring(inner + wall * 0.34, inner + wall * 0.56, d, 0x1d407c, 20); break;
         }
     }
 
     private static void Rim(Corner w, int family, double r, double cover, int rgb, int caliper, bool chrome, WheelTrim trim, double width)
     {
-        int gloss = chrome ? 160 : 70, dark = 0x1a1c20, shade = Shade(rgb, 0.78);
+        int gloss = chrome ? 160 : 70, dark = 0x15171b, shade = Shade(rgb, 0.78);
         var (lip, lipGloss, lipInner) = LipLook(trim, rgb);
         double face = 0.42, spoke = 0.36;
-        // Hide the stock rim, then the brake, then the face.
+        // Hide the stock rim, then the brake, then the face. A dark bowl behind the spokes keeps the
+        // negative space reading clearly from a distance so the wheel never flattens into a grey disc.
         w.Disc(cover, 0.06, dark, 10);
         Rotor(w, r, trim.Rotor);
-        if (caliper >= 0) w.Sector(r * 0.5, r * 0.84, Math.PI * 0.56, Math.PI * 0.82, 0.2, caliper, 50);
-        w.Barrel(r, 0.06 - width * 0.9, face, Shade(rgb, 0.6), gloss / 2);
+        w.Disc(r * 0.86, 0.10, dark, 15);
+        if (caliper >= 0) w.Sector(r * 0.50, r * 0.72, Math.PI * 0.56, Math.PI * 0.82, 0.16, caliper, 55);
+        w.Barrel(r, 0.06 - width * 0.9, face, Shade(rgb, 0.42), gloss / 2);
         double hub = r * 0.24;
+        int bright = chrome ? Shade(rgb, 1.18) : Shade(rgb, 1.12);
         switch (family)
         {
-            case 1: Spokes(w, 5, r, 0.42, 0.2, 0, spoke, rgb, gloss); break;
-            case 2: Spokes(w, 6, r, 0.26, 0.2, 0, spoke, rgb, gloss); break;
-            case 3: Spokes(w, 10, r, 0.15, 0.1, 0, spoke, rgb, gloss); break;
+            case 1: Spokes(w, 5, r, 0.26, 0.15, 0, spoke, bright, gloss); break;
+            case 2: Spokes(w, 6, r, 0.20, 0.14, 0, spoke, bright, gloss); break;
+            case 3: Spokes(w, 10, r, 0.11, 0.10, 0, spoke, bright, gloss); break;
             case 4:
-                for (int i = 0; i < 5; i++) { double a = Math.PI * 2 * i / 5; w.Spoke(a - 0.12, hub, r * 0.9, 0.12 * r, 0.08 * r, spoke, rgb, gloss); w.Spoke(a + 0.12, hub, r * 0.9, 0.12 * r, 0.08 * r, spoke, rgb, gloss); }
+                for (int i = 0; i < 5; i++) { double a = Math.PI * 2 * i / 5; w.Spoke(a - 0.12, hub, r * 0.9, 0.055 * r, 0.042 * r, spoke, bright, gloss); w.Spoke(a + 0.12, hub, r * 0.9, 0.055 * r, 0.042 * r, spoke, bright, gloss); }
                 break;
             case 5:
                 for (int i = 0; i < 5; i++)
                 {
                     double a = Math.PI * 2 * i / 5;
-                    w.Spoke(a, hub, r * 0.55, 0.2 * r, 0.14 * r, spoke, rgb, gloss);
-                    w.Spoke(a - 0.08, r * 0.55, r * 0.9, 0.1 * r, 0.08 * r, spoke, rgb, gloss, -0.22);
-                    w.Spoke(a + 0.08, r * 0.55, r * 0.9, 0.1 * r, 0.08 * r, spoke, rgb, gloss, 0.22);
+                    w.Spoke(a, hub, r * 0.55, 0.075 * r, 0.055 * r, spoke, bright, gloss);
+                    w.Spoke(a - 0.08, r * 0.55, r * 0.9, 0.055 * r, 0.042 * r, spoke, bright, gloss, -0.22);
+                    w.Spoke(a + 0.08, r * 0.55, r * 0.9, 0.055 * r, 0.042 * r, spoke, bright, gloss, 0.22);
                 }
                 break;
             case 6:
-                for (int i = 0; i < 12; i++) { double a = Math.PI * 2 * i / 12; w.Spoke(a, hub, r * 0.9, 0.05 * r, 0.04 * r, spoke, rgb, gloss, 0.5, 3); w.Spoke(a, hub, r * 0.9, 0.05 * r, 0.04 * r, spoke + 0.02, shade, gloss, -0.5, 3); }
+                for (int i = 0; i < 12; i++) { double a = Math.PI * 2 * i / 12; w.Spoke(a, hub, r * 0.9, 0.036 * r, 0.03 * r, spoke, bright, gloss, 0.5, 3); w.Spoke(a, hub, r * 0.9, 0.036 * r, 0.03 * r, spoke + 0.02, Shade(bright, 0.82), gloss, -0.5, 3); }
                 break;
-            case 7: Spokes(w, 20, r, 0.07, 0.05, 0, spoke, rgb, gloss); break;
+            case 7: Spokes(w, 12, r, 0.13, 0.13, 0, spoke, bright, gloss); break;
             case 8:
-                w.Disc(r * 0.9, spoke, rgb, gloss);
-                for (int i = 0; i < 12; i++) { double a = Math.PI * 2 * i / 12; w.Spoke(a, r * 0.42, r * 0.84, 0.035 * r, 0.06 * r, spoke + 0.03, dark, 10, 0.35, 3); }
+                // Turbofan: dark recessed bowl with a thin bright rim and nine swept turbine vanes.
+                w.Ring(r * 0.80, r * 0.92, face - 0.06, Shade(rgb, 0.82), gloss);
+                Spokes(w, 9, r, 0.17, 0.10, 0.55, spoke, bright, gloss, 2);
+                w.Ring(r * 0.20, r * 0.30, spoke + 0.04, bright, gloss);
                 break;
             case 9:
-                w.Disc(r * 0.9, spoke, rgb, gloss);
-                for (int i = 0; i < 5; i++) w.Hole(Math.PI * 2 * i / 5 + 0.6, r * 0.52, r * 0.11, spoke + 0.03, dark);
+                // Dish: deep dark bowl with five tapered spokes and a stepped rim edge.
+                w.Ring(r * 0.84, r * 0.94, face - 0.04, Shade(rgb, 0.92), gloss);
+                Spokes(w, 5, r * 0.94, 0.30, 0.18, 0, spoke, bright, gloss);
+                w.Ring(r * 0.24, r * 0.36, spoke + 0.02, bright, gloss);
                 break;
             case 10:
-                w.Ring(r * 0.62, r * 0.98, face, chrome ? rgb : 0xd9dde3, 150);
-                Spokes(w, 5, r * 0.64, 0.4, 0.22, 0, spoke - 0.1, rgb, gloss);
+                // Deep dish: bright outer lip, recessed barrel and five broad spokes.
+                w.Ring(r * 0.68, r * 0.88, spoke - 0.08, Shade(rgb, 0.42), gloss / 2);
+                Spokes(w, 5, r * 0.84, 0.085 * 5 / 2.4, 0.06 * 5 / 2.4, 0, spoke - 0.02, bright, gloss);
                 break;
             case 11:
-                w.Disc(r * 0.9, spoke, rgb, gloss);
-                for (int i = 0; i < 6; i++) w.Sector(r * 0.4, r * 0.78, Math.PI * 2 * i / 6 + 0.12, Math.PI * 2 * (i + 1) / 6 - 0.12, spoke + 0.03, dark, 10);
+                // Monoblock: six sculpted spokes over a dark recessed bowl.
+                w.Ring(r * 0.80, r * 0.93, face - 0.05, Shade(rgb, 0.88), gloss);
+                Spokes(w, 6, r * 0.92, 0.30, 0.17, 0, spoke, bright, gloss);
                 break;
-            case 12: Spokes(w, 8, r, 0.16, 0.1, 0.55, spoke, rgb, gloss, 4); break;
+            case 12: Spokes(w, 8, r, 0.13, 0.10, 0.55, spoke, bright, gloss, 4); break;
             case 13:
-                w.Disc(r * 0.92, spoke, Shade(rgb, 0.9), 30);
-                for (int i = 0; i < 8; i++) w.Sector(r * 0.56, r * 0.7, Math.PI * 2 * i / 8 - 0.12, Math.PI * 2 * i / 8 + 0.12, spoke + 0.03, dark, 10);
-                w.Disc(r * 0.3, spoke + 0.05, 0xd0d4da, 120);
+                w.Disc(r * 0.88, spoke - 0.05, Shade(rgb, 0.72), 35);
+                w.Ring(r * 0.82, r * 0.94, face - 0.03, Shade(rgb, 0.9), gloss);
+                for (int i = 0; i < 8; i++) w.Sector(r * 0.54, r * 0.72, Math.PI * 2 * i / 8 - 0.17, Math.PI * 2 * i / 8 + 0.17, spoke + 0.01, Shade(rgb, 0.25), 10);
+                w.Disc(r * 0.32, spoke + 0.03, Shade(rgb, 1.14), 100);
+                w.Ring(r * 0.30, r * 0.40, spoke + 0.05, 0x9aa3ae, 110);
                 break;
             case 14:
-                for (int i = 0; i < 24; i++) { double a = Math.PI * 2 * i / 24; w.Spoke(a, hub * 0.7, r * 0.92, 0.025 * r, 0.02 * r, spoke, rgb, gloss, i % 2 == 0 ? 0.35 : -0.35, 2); }
-                w.Disc(hub * 0.8, spoke + 0.06, 0xe8edf2, 160);
+                w.Ring(r * 0.84, r * 0.94, face - 0.04, Shade(rgb, 0.88), gloss);
+                for (int i = 0; i < 18; i++) { double a = Math.PI * 2 * i / 18; w.Spoke(a, hub * 0.7, r * 0.88, 0.028 * r, 0.022 * r, spoke, bright, gloss, i % 2 == 0 ? 0.35 : -0.35, 2); }
+                w.Disc(hub * 0.9, spoke + 0.05, Shade(bright, 1.05), 130);
                 break;
             case 15:
-                w.Disc(r * 0.9, spoke, rgb, gloss);
-                for (int i = 0; i < 8; i++) w.Hole(Math.PI * 2 * i / 8, r * 0.6, r * 0.1, spoke + 0.03, dark);
+                // Rally: eight-spoke competition wheel over a dark bowl with a polished outer ring.
+                w.Ring(r * 0.84, r * 0.95, face - 0.04, Shade(rgb, 0.88), gloss);
+                Spokes(w, 8, r, 0.22, 0.14, 0, spoke, bright, gloss);
+                w.Ring(r * 0.22, r * 0.32, spoke + 0.03, bright, gloss);
                 break;
-            case 16: Spokes(w, 3, r, 0.6, 0.32, 0, spoke, rgb, gloss); break;
+            case 16: Spokes(w, 3, r, 0.32, 0.19, 0, spoke, bright, gloss); break;
         }
         // Lip and centre cap over everything; the lip widens when a custom finish is chosen so it reads clearly.
         w.Ring(r * lipInner, r, face, lip, lipGloss);

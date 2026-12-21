@@ -16,6 +16,18 @@ public sealed class CarMeshData
     public byte[] Palette = [], Atlas = [];
     /// <summary>x y z of each shadow voxel, three bytes per voxel.</summary>
     public byte[] Cells = [];
+    private bool? _hasGlass;
+    /// <summary>True when the mesh carries dedicated opaque glass faces (flag mode 127) for its windows.</summary>
+    public bool HasGlass
+    {
+        get
+        {
+            if (_hasGlass is bool hit) return hit;
+            for (int i = 9; i < Vertices.Length; i += 13)
+                if (((int)Vertices[i] & 127) == 127) return (_hasGlass = true).Value;
+            return (_hasGlass = false).Value;
+        }
+    }
 
     public static CarMeshData Decode(byte[] buffer)
     {

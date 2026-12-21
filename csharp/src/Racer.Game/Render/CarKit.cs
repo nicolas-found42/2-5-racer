@@ -80,12 +80,12 @@ public static partial class CarKit
     /// Builds the body parts alone. When the kit follows the body colour and <paramref name="factory"/> is given, body-coloured
     /// panels are made in the factory colour and flagged paintable, so the projector paints and finishes them like the body.
     /// </summary>
-    public static Builder Build(CarFit fit, CarLook look, int body, int factory = -1)
+    public static Builder Build(CarFit fit, CarLook look, int body, int factory = -1, CarMeshData? mesh = null, double[]? cowl = null)
     {
         int color = KitRgb(look, body);
         bool follows = factory >= 0 && Mods.Get("kitcolor").Options[look["kitcolor"]].Rgb == -2;
         if (follows) color = factory;
-        var b = new Builder { Rgb = color, Skin = color, Flags = follows ? 128 : 0 };
+        var b = new Builder { Rgb = color, Skin = color, Flags = follows ? 128 : 0, Source = mesh, Cowl = cowl };
         for (int slot = 0; slot < Mods.BodySlots.Length; slot++)
         {
             int style = look[Mods.BodySlots[slot]];
@@ -107,9 +107,73 @@ public static partial class CarKit
         return b;
     }
 
+    /// <summary>Topmost mesh z at (x, y) by vertical ray test over the car triangles (fallback to the fit grid).</summary>
+    internal static double MeshTop(CarMeshData? mesh, CarFit fit, double x, double y)
+    {
+        if (mesh == null) return fit.TopAt(x, y);
+        var v = mesh.Vertices; var ix = mesh.Indices;
+        double best = double.MinValue;
+        const double eps = 1e-6;
+        for (int t = 0; t + 2 < ix.Length; t += 3)
+        {
+            int a = ix[t] * 13, b = ix[t + 1] * 13, c = ix[t + 2] * 13;
+            double ax = v[a], ay = v[a + 1], bx = v[b], by = v[b + 1], cx = v[c], cy = v[c + 1];
+            double det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+            if (Math.Abs(det) < 1e-9) continue;
+            double u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / det;
+            double w = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / det;
+            if (u < -eps || w < -eps || u + w > 1 + eps) continue;
+            double z = u * v[a + 2] + w * v[b + 2] + (1 - u - w) * v[c + 2];
+            if (z > best) best = z;
+        }
+        return best > -1e8 ? best : fit.TopAt(x, y);
+    }
+
+    /// <summary>Outer half-width of the mesh side surface at (x, z), from XZ-plane triangle hits.</summary>
+    internal static double MeshSide(CarMeshData? mesh, CarFit fit, double x, double z, int side)
+    {
+        if (mesh == null) return fit.Hw * 0.8;
+        var v = mesh.Vertices; var ix = mesh.Indices;
+        double c = fit.Yc, best = -1;
+        const double eps = 1e-5;
+        for (int t = 0; t + 2 < ix.Length; t += 3)
+        {
+            int a = ix[t] * 13, b = ix[t + 1] * 13, d = ix[t + 2] * 13;
+            double ax = v[a], az = v[a + 2], bx = v[b], bz = v[b + 2], dx = v[d], dz = v[d + 2];
+            double det = (bx - ax) * (dz - az) - (dx - ax) * (bz - az);
+            if (Math.Abs(det) < 1e-9) continue;
+            double u = ((x - ax) * (dz - az) - (dx - ax) * (z - az)) / det;
+            double w = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / det;
+            if (u < -eps || w < -eps || u + w > 1 + eps) continue;
+            double y = u * v[b + 1] + w * v[d + 1] + (1 - u - w) * v[a + 1];
+            double off = side * (y - c);
+            if (off > best) best = off;
+        }
+        return best > 0.5 ? best : fit.Hw * 0.8;
+    }
+
+    internal static double MeshTopOf(Builder b, CarFit f, double x, double y) =>
+        b.Source != null ? Math.Max(0.5, Math.Min(f.H + 1.2, MeshTop(b.Source, f, x, y) + 0.12)) : TopSurf(f, x, y);
+
+    /// <summary>Measured hood height profile just ahead of the cowl for parked wipers.</summary>
+    private static double[] CowlProfile(CarMeshData mesh, CarFit fit)
+    {
+        int n = 7;
+        var prof = new double[n];
+        double L = Math.Max(1, fit.L), hoodLen = Math.Max(2, fit.X1 - fit.Hx);
+        double xBlade = Math.Min(fit.X1 - 1.6, fit.Hx + Clamp(0.06 * hoodLen, 1.8, 4.5));
+        for (int i = 0; i < n; i++)
+        {
+            double u = -0.68 + 1.36 * i / (n - 1);
+            double y = fit.Yc + u * fit.Hw;
+            prof[i] = Math.Clamp(MeshTop(mesh, fit, xBlade, y), fit.Nz + 0.5, fit.H + 1);
+        }
+        return prof;
+    }
+
     private static (CarMeshData, CarModel) Compose(CarMeshData mesh, CarModel model, CarFit fit, CarLook look, int body)
     {
-        var parts = Build(fit, look, body, model.Spec.Factory);
+        var parts = Build(fit, look, body, model.Spec.Factory, mesh, CowlProfile(mesh, fit));
         var stance = Stance.For(fit, look);
         var wheels = BuildWheels(fit, look, body, stance);
         int count = mesh.Vertices.Length / 13, partCount = parts.Vertices.Count / 13;

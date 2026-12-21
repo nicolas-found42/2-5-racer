@@ -4,7 +4,7 @@ namespace Racer.Game.Render;
 
 public static partial class CarKit
 {
-    private const int CarbonHi = 0x565d6b, CarbonDark = 0x20242d, Mouth = 0x0a0b0f;
+    private const int CarbonHi = 0x323944, CarbonDark = 0x12161c, Mouth = 0x050608;
 
     private static void Hood(Builder b, CarFit f, int style, int color)
     {
@@ -41,13 +41,13 @@ public static partial class CarKit
             for (int j = 0; j < ny; j++)
             {
                 double s = -1 + 2.0 * j / (ny - 1), y = f.Yc + s * hw;
-                double top = TopSurf(f, x, y) + Math.Max(0.08, relief(t, s));
+                double top = MeshTopOf(b, f, x, y) + Math.Max(0.08, relief(t, s));
                 ring.Add(new V3(x, y, top));
             }
             for (int j = ny - 1; j >= 0; j--)
             {
                 double s = -1 + 2.0 * j / (ny - 1), y = f.Yc + s * (hw + 0.55);
-                ring.Add(new V3(x, y, TopSurf(f, x, y) + zBase));
+                ring.Add(new V3(x, y, MeshTopOf(b, f, x, y) + zBase));
             }
             rings.Add([.. ring]);
         }
@@ -71,12 +71,12 @@ public static partial class CarKit
             for (int j = 0; j < ny; j++)
             {
                 double y = y0 + (y1 - y0) * j / (ny - 1);
-                ring.Add(new V3(x, y, TopSurf(f, x, y) + zTop));
+                ring.Add(new V3(x, y, MeshTopOf(b, f, x, y) + zTop));
             }
             for (int j = ny - 1; j >= 0; j--)
             {
                 double y = y0 + (y1 - y0) * j / (ny - 1);
-                ring.Add(new V3(x, y, TopSurf(f, x, y) + zBase));
+                ring.Add(new V3(x, y, MeshTopOf(b, f, x, y) + zBase));
             }
             rings.Add([.. ring]);
         }
@@ -90,14 +90,14 @@ public static partial class CarKit
         if (xb <= xa || halfW < 1.8) return;
         double fw = Math.Min(frameW, Math.Max(0.5, halfW * 0.32));
         double x0 = xa, x1 = xb, yc = yCenter;
-        HoodStrip(b, f, x0 + fw, x1 - fw, _ => (yc - halfW + fw, yc + halfW - fw), lift + 0.06, lift + 0.26, Deeper, 140, nx, 3, 127);
+        HoodStrip(b, f, x0 + fw, x1 - fw, _ => (yc - halfW + fw, yc + halfW - fw), lift + 0.05, lift + 0.22, 0x0d1015, 25, nx, 3, 0);
         // side rails
-        HoodStrip(b, f, x0, x1, _ => (yc - halfW, yc - halfW + fw), lift - 0.08, lift + 0.62, frameRgb, 65, nx, 2);
-        HoodStrip(b, f, x0, x1, _ => (yc + halfW - fw, yc + halfW), lift - 0.08, lift + 0.62, frameRgb, 65, nx, 2);
+        HoodStrip(b, f, x0, x1, _ => (yc - halfW, yc - halfW + fw), lift - 0.12, lift + 0.38, Shade(frameRgb, 0.85), 35, nx, 2);
+        HoodStrip(b, f, x0, x1, _ => (yc + halfW - fw, yc + halfW), lift - 0.12, lift + 0.38, Shade(frameRgb, 0.85), 35, nx, 2);
         // front and rear bars
-        HoodStrip(b, f, x0, x0 + fw, _ => (yc - halfW, yc + halfW), lift - 0.08, lift + 0.62, frameRgb, 65, 2, 3);
-        HoodStrip(b, f, x1 - fw, x1, _ => (yc - halfW, yc + halfW), lift - 0.08, lift + 0.62, frameRgb, 65, 2, 3);
-        HoodStrip(b, f, x0 + 0.12, x0 + Math.Min(fw, 0.75), _ => (yc - halfW + fw, yc + halfW - fw), lift + 0.60, lift + 0.76, CarbonHi, 85, 2, 3);
+        HoodStrip(b, f, x0, x0 + fw, _ => (yc - halfW, yc + halfW), lift - 0.12, lift + 0.38, Shade(frameRgb, 0.85), 35, 2, 3);
+        HoodStrip(b, f, x1 - fw, x1, _ => (yc - halfW, yc + halfW), lift - 0.12, lift + 0.38, Shade(frameRgb, 0.85), 35, 2, 3);
+        HoodStrip(b, f, x0 + 0.12, x0 + Math.Min(fw, 0.75), _ => (yc - halfW + fw, yc + halfW - fw), lift + 0.34, lift + 0.44, Shade(slatRgb, 0.9), 30, 2, 3);
         int n = Math.Clamp(slats, 2, 7);
         double inner0 = x0 + fw + 0.75, inner1 = x1 - fw - 0.75;
         if (inner1 - inner0 < 3.0) { n = Math.Clamp((int)Math.Round((inner1 - inner0 + 1.2) / 1.7), 2, 3); inner0 = x0 + fw + 0.45; inner1 = x1 - fw - 0.45; }
@@ -107,8 +107,8 @@ public static partial class CarKit
             double xc = inner0 + (inner1 - inner0) * (n == 1 ? 0.5 : k / (double)(n - 1));
             double half = Math.Min(0.55, (inner1 - inner0) / Math.Max(3.0, n * 2.2));
             var (ylo, yhi) = (yc - halfW + fw + 0.15, yc + halfW - fw - 0.15);
-            HoodStrip(b, f, xc - half, xc + half, _ => (ylo, yhi), lift + 0.24, lift + 0.58, slatRgb, 70, 2, 3);
-            HoodStrip(b, f, xc + half * 0.2, xc + half, _ => (ylo, yhi), lift + 0.56, lift + 0.74, CarbonHi, 85, 2, 3);
+            HoodStrip(b, f, xc - half, xc + half, _ => (ylo, yhi), lift + 0.20, lift + 0.48, Shade(slatRgb, 0.8), 30, 2, 3);
+            HoodStrip(b, f, xc + half * 0.2, xc + half, _ => (ylo, yhi), lift + 0.46, lift + 0.58, Shade(slatRgb, 0.95), 30, 2, 3);
         }
     }
 
@@ -138,7 +138,7 @@ public static partial class CarKit
         double mouthH = Math.Max(1.2, (topZ - baseZ) * 0.42);
         double mz0 = baseZ + 0.18, mz1 = Math.Min(topZ - 0.55, mz0 + mouthH);
         if (mz1 < mz0 + 0.9) mz1 = Math.Min(topZ - 0.35, mz0 + 0.9);
-        b.With(Deeper, () => b.Box(xf - 0.05, xf + 0.55, f.Yc - mouthHalf, f.Yc + mouthHalf, mz0, mz1), 140, 127);
+        b.With(Deeper, () => b.Box(xf - 0.05, xf + 0.55, f.Yc - mouthHalf, f.Yc + mouthHalf, mz0, mz1), 55, 0);
         b.With(Carbon, () => b.Box(xf + 0.02, xf + 0.70, f.Yc - mouthHalf - 0.55, f.Yc + mouthHalf + 0.55, mz1 - 0.10, mz1 + 0.22), 70, 0);
         if (mouthHalf >= 3.4)
             b.With(Steel, () => b.Box(xf + 0.48, xf + 0.76, f.Yc - mouthHalf + 0.45, f.Yc + mouthHalf - 0.45, (mz0 + mz1) * 0.5 - 0.17, (mz0 + mz1) * 0.5 + 0.17), 95, 0);
@@ -176,12 +176,12 @@ public static partial class CarKit
         double xf = Math.Min(xb - 2.2, xr + len);
         xr = Math.Max(xa + 2.0, xf - len);
         double maxHalf = hHalf * (muscle ? 0.58 : Utility(f) ? 0.52 : 0.56);
-        double amp = Math.Clamp(muscle ? 0.125 * f.H : Utility(f) ? 0.11 * f.H : 0.10 * f.H, 4.2, 6.0);
-        if (Exotic(f)) amp = Math.Min(amp, 3.6);
-        double ShapeX(double t) => Smooth(Math.Min(t, 1 - t) / 0.22 + 0.12);
+        double amp = Math.Clamp(muscle ? 0.085 * f.H : Utility(f) ? 0.075 * f.H : 0.070 * f.H, 2.3, 3.7);
+        if (Exotic(f)) amp = Math.Min(amp, 2.2);
+        double ShapeX(double t) => Smooth(Math.Min(t, 1 - t) / 0.28 + 0.10);
         double ShapeY(double s) => Math.Pow(Math.Max(0, 1 - Math.Pow(Math.Abs(s), 2.2)), 0.9);
-        double Relief(double t, double s) => 0.20 + amp * 0.80 * ShapeX(t) * ShapeY(s);
-        double Half(double t) => maxHalf * (0.72 + 0.28 * ShapeX(t));
+        double Relief(double t, double s) => 0.12 + amp * 0.82 * ShapeX(t) * ShapeY(s);
+        double Half(double t) => maxHalf * (0.80 + 0.20 * ShapeX(t));
         HoodMound(b, f, xr, xf, Half, Relief, b.Skin, 110, 9, 7);
         // Long twin extractor vents with body-colour bezels and dark interiors.
         double slotHalf = Math.Max(1.6, maxHalf * 0.20);
@@ -191,11 +191,11 @@ public static partial class CarKit
         {
             double y = f.Yc + s * sy;
             HoodStrip(b, f, sl0 - 0.35, sl1 + 0.35, _ => (y - slotHalf - 0.7, y + slotHalf + 0.7),
-                0.20 + amp * 0.72, 0.20 + amp * 0.80, Shade(b.Skin, 0.82), 100, 4, 3);
+                0.12 + amp * 0.76, 0.12 + amp * 0.84, Shade(b.Skin, 0.84), 65, 4, 3);
             HoodStrip(b, f, sl0, sl1, _ => (y - slotHalf, y + slotHalf),
-                0.20 + amp * 0.80, 0.20 + amp * 0.855, Deeper, 140, 4, 3, 127);
+                0.12 + amp * 0.86, 0.12 + amp * 0.92, Deeper, 30, 4, 3, 0);
             HoodStrip(b, f, sl0 + 0.25, sl0 + 0.85, _ => (y - slotHalf + 0.45, y + slotHalf - 0.45),
-                0.20 + amp * 0.855, 0.20 + amp * 0.885, CarbonHi, 85, 2, 2);
+                0.12 + amp * 0.92, 0.12 + amp * 0.95, CarbonHi, 45, 2, 2);
         }
     }
 
@@ -204,36 +204,24 @@ public static partial class CarKit
         var (xa, xb, hl, hHalf) = HoodArea(f);
         double pa = xa + 0.9, pb = Math.Min(xb - 0.9, xa + 0.86 * hl);
         if (pb - pa < 10) { pa = xa + 0.5; pb = Math.Max(pa + 8, xb - 0.8); }
-        double wmax = hHalf * (Muscle(f) ? 0.74 : Utility(f) ? 0.72 : 0.70);
-        double Half(double t) => wmax * (1 - 0.14 * t);
-        double Thickness(double t) => 1.05 + 0.18 * Math.Sin(Math.PI * Clamp(t, 0, 1));
+        double wmax = hHalf * (Muscle(f) ? 0.70 : Utility(f) ? 0.68 : 0.66);
+        double Half(double t) => wmax * (0.94 + 0.06 * Smooth(Math.Min(t, 1 - t) / 0.12));
         double Relief(double t, double s)
         {
-            double feather = 0.45 + 0.55 * Smooth(Math.Min(t, 1 - t) / 0.07);
-            double spine = 0.0;
-            if (s > -0.22 && s < 0.22) spine = 0.42 * Smooth(1 - Math.Abs(s) / 0.22) * Smooth(Math.Min(t - 0.22, 0.58 - t) / 0.12 + 0.5);
-            return (Thickness(t) * (1 - 0.12 * Math.Abs(s)) + spine) * feather;
+            double feather = 0.06 + 0.94 * Smooth(Math.Min(t, 1 - t) / 0.20);
+            return (0.04 + 0.16 * (1 - 0.22 * Math.Abs(s))) * feather;
         }
-        HoodMound(b, f, pa, pb, Half, Relief, Carbon, 95, 9, 7);
-        // Raised centre spine highlight.
-        HoodStrip(b, f, pa + (pb - pa) * 0.18, pa + (pb - pa) * 0.68, _ => (f.Yc - 0.95, f.Yc + 0.95), 1.25, 1.72, CarbonHi, 85, 6, 2);
-        // Dark perimeter seam along the two long edges.
-        foreach (int s in new[] { -1, 1 })
-            HoodStrip(b, f, pa + 0.6, pb - 0.6, t =>
-            {
-                double hw = Half(Clamp((t * (pb - pa - 1.2) + 0.6) / Math.Max(1, pb - pa), 0, 1));
-                return (f.Yc + s * (hw - 0.28), f.Yc + s * hw + s * 0.18);
-            }, 0.05, 0.48, Deeper, 80, 6, 2);
-        // Two extractor vents cut visually into the front of the carbon overlay.
-        double vLen = Math.Clamp(0.24 * (pb - pa), 7.5, 11.5);
+        HoodMound(b, f, pa, pb, Half, Relief, Carbon, 70, 13, 9, zBase: -1.6);
+        // Two extractor vents set into the front of the carbon overlay.
+        double vLen = Math.Clamp(0.24 * (pb - pa), 7.5, 11.0);
         double vf = pb - 1.0;
         double vr = Math.Max(pa + 2.0, vf - vLen);
-        double vHalf = Math.Clamp(0.105 * hHalf, 1.65, 3.0);
-        double vSep = Math.Max(vHalf + 1.1, 0.27 * hHalf);
-        if (vSep + vHalf > 0.78 * wmax) vSep = Math.Max(vHalf + 0.9, 0.78 * wmax - vHalf);
+        double vHalf = Math.Clamp(0.105 * hHalf, 1.55, 2.9);
+        double vSep = Math.Max(vHalf + 1.05, 0.27 * hHalf);
+        if (vSep + vHalf > 0.72 * wmax) vSep = Math.Max(vHalf + 0.85, 0.72 * wmax - vHalf);
         int n = vLen < 8.5 ? 3 : 4;
         foreach (int s in new[] { -1, 1 })
-            HoodLouverVent(b, f, vr, vf, f.Yc + s * vSep, vHalf, 0.9, 1.08, n, Carbon, CarbonHi, 4);
+            HoodLouverVent(b, f, vr, vf, f.Yc + s * vSep, vHalf, 0.78, 0.10, n, Carbon, CarbonHi, 4);
     }
 
     private static void HoodGills(Builder b, CarFit f)

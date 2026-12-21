@@ -10,35 +10,35 @@ public static partial class CarKit
         double c = f.Yc, k = Clamp(Scale(f), 0.86, 1.16);
         double half = Math.Min(TailW(f), f.Hw * 0.92);
         double span = Math.Max(2.0, f.Tt - f.Tz);
-        double zMin = Math.Max(2.0, f.Tz + 1.0);
-        double zMax = Math.Max(zMin + 1.0, f.Tt - 1.2);
-        double zE = Clamp(f.Tz + Clamp(0.24 * span, 2.6, 8.5), zMin, zMax);
+        // Exhausts exit at the lower bumper valance so centred tips never collide with the licence plate.
+        double zE = Math.Max(2.8, f.Tz + 1.15);
+        const int TipMetal = 0x5a6472;
 
         switch (style)
         {
             case 1:
                 for (int s = -1; s <= 1; s += 2)
-                    Tip(b, f, c + s * half * 0.34, zE, 2.05 * k, 2.05 * k, 4.6 * k, 10, Chrome, 125);
+                    Tip(b, f, c + s * half * 0.44, zE, 1.72 * k, 1.72 * k, 2.35 * k, 10, TipMetal, 78);
                 break;
             case 2:
                 foreach (int s in new[] { -1, 1 })
                 {
-                    Tip(b, f, c + s * half * 0.18, zE, 1.70 * k, 1.70 * k, 4.0 * k, 10, Chrome, 125);
-                    Tip(b, f, c + s * half * 0.40, zE, 1.70 * k, 1.70 * k, 4.0 * k, 10, Chrome, 125);
+                    Tip(b, f, c + s * half * 0.40, zE, 1.48 * k, 1.48 * k, 2.2 * k, 10, TipMetal, 78);
+                    Tip(b, f, c + s * half * 0.62, zE, 1.48 * k, 1.48 * k, 2.2 * k, 10, TipMetal, 78);
                 }
                 break;
             case 3:
                 for (int s = -1; s <= 1; s += 2)
-                    Tip(b, f, c + s * half * 0.34, zE, 2.75 * k, 1.32 * k, 4.4 * k, 12, Chrome, 125);
+                    Tip(b, f, c + s * half * 0.44, zE, 2.20 * k, 1.04 * k, 2.3 * k, 12, TipMetal, 78);
                 break;
             case 4:
-                Tip(b, f, c, zE, 3.55 * k, 3.15 * k, 6.8 * k, 14, Chrome, 125);
+                Tip(b, f, c, zE, 2.25 * k, 1.65 * k, 2.5 * k, 14, TipMetal, 78);
                 break;
             case 5:
                 SidePipes(b, f, k);
                 break;
             default:
-                Tip(b, f, c + half * 0.40, zE, 3.75 * k, 3.75 * k, 7.2 * k, 16, Chrome, 130);
+                Tip(b, f, c + half * 0.46, zE, 2.75 * k, 2.5 * k, 3.15 * k, 16, TipMetal, 80);
                 break;
         }
     }
@@ -62,6 +62,11 @@ public static partial class CarKit
             }
             return ring;
         }
+        // Dark valance surround seats the tip visually into the bumper skin.
+        double sy0 = Math.Max(f.Yc - f.Hw * 0.94, y - ry * 1.16), sy1 = Math.Min(f.Yc + f.Hw * 0.94, y + ry * 1.16);
+        double sz0 = Math.Max(1.8, z - rz * 1.20), sz1 = Math.Min(f.H + 1, z + rz * 1.20);
+        RearPatch(b, f, sy0, sy1, _ => sz0, _ => sz1, 0.30, 0.90, Deeper, 30, 0, 4);
+
         double dx = xOut - xIn;
         var rings = new List<V3[]>
         {
@@ -77,47 +82,41 @@ public static partial class CarKit
         Detail(b, Deeper, 20, () => b.Poly(bore, V3.Back));
     }
 
-    /// <summary>Chrome rocker pipes on both sides, ending just ahead of the rear wheel with heat-shield sleeves.</summary>
+    /// <summary>Compact side-exit pipes hugging the rocker just ahead of the rear wheel.</summary>
     private static void SidePipes(Builder b, CarFit f, double k)
     {
         double c = f.Yc;
-        double xExit = f.X0 + 0.34 * f.L;
-        double xStart = xExit + Clamp(0.26 * f.L, 18, 40);
-        if (f.HasWheels && f.WheelAt(0) is { } rear && f.WheelAt(1) is { } front)
-        {
-            double ex = rear.X + rear.R + 2.1 * k, st = front.X - front.R - 1.8 * k;
-            if (st - ex >= 10)
-            {
-                xExit = ex;
-                xStart = Math.Min(st, ex + Clamp(0.30 * f.L, 22, 40));
-            }
-        }
-        xExit = Clamp(xExit, f.X0 + 3, Math.Max(f.X0 + 4, f.X1 - 8));
-        xStart = Math.Min(Math.Max(xExit + 6, xStart), Math.Max(xExit + 6, f.X1 - 3));
-        double r = 1.55 * k;
-
+        double xExit, xStart;
+        if (f.HasWheels && f.WheelAt(0) is { } rear) { xExit = rear.X + rear.R * 0.55 + 1.2 * k; xStart = xExit + 7.0 * k; }
+        else { xExit = f.X0 + 0.38 * f.L; xStart = xExit + 7.0 * k; }
+        xExit = Clamp(xExit, f.X0 + 8, f.X1 - 14);
+        xStart = Math.Min(xExit + 7.5 * k, f.X1 - 9);
+        if (xStart < xExit + 4) xStart = xExit + 4;
+        double r = 0.92 * k;
         foreach (int s in new[] { -1, 1 })
         {
             V3 At(double t)
             {
                 double x = xStart + (xExit - xStart) * t;
                 var (w, zSide) = f.SideAt(x);
-                double yOff = Math.Min(f.Hw + 5.0, Math.Max(w, f.Hw * 0.80) + 1.2 * k);
-                double z = Math.Max(2.3, zSide + 1.5 * k);
-                return new V3(x, c + s * yOff, z);
+                double body = Math.Min(f.Hw - 0.6, Math.Max(w, f.Hw * 0.80));
+                double outAmt = t > 0.82 ? (t - 0.82) / 0.18 * 0.30 * k : 0.0;
+                return new V3(x, c + s * (body + 0.32 * k + outAmt), Math.Max(2.5, zSide + 0.38));
             }
-
-            var path = new List<V3> { At(0), At(0.28), At(0.55), At(0.78), At(1) };
-            Detail(b, Chrome, 120, () => b.Tube(path, r, 8));
-            foreach (double t in new[] { 0.22, 0.58 })
-                Detail(b, Steel, 85, () => b.Tube([At(t), At(t + 0.13)], r * 1.30, 8, false));
-
+            var path = new List<V3> { At(0), At(0.3), At(0.6), At(0.86), At(1) };
+            Detail(b, 0x3f4854, 65, () => b.Tube(path, r, 8));
+            foreach (double t in new[] { 0.18, 0.52, 0.82 })
+            {
+                var p = At(t);
+                Detail(b, Dark, 40, () => b.Box(p.X - 0.55, p.X + 0.55, Math.Min(p.Y, p.Y - s * 0.95), Math.Max(p.Y, p.Y - s * 0.95), p.Z - 0.30, p.Z + 0.42));
+            }
+            Detail(b, 0x6d7784, 70, () => b.Tube([At(0.92), At(1)], r * 1.06, 8, false));
             var end = At(1);
             var bore = new V3[10];
             for (int i = 0; i < bore.Length; i++)
             {
                 double a = Math.PI * 2 * i / bore.Length;
-                bore[i] = new V3(end.X - 0.07, end.Y + Math.Cos(a) * r * 0.66, end.Z + Math.Sin(a) * r * 0.66);
+                bore[i] = new V3(end.X - 0.10, end.Y + Math.Cos(a) * r * 0.66, end.Z + Math.Sin(a) * r * 0.66);
             }
             Detail(b, Deeper, 20, () => b.Poly(bore, V3.Back));
         }

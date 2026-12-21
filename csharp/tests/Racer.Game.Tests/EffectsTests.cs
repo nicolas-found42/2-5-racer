@@ -16,7 +16,7 @@ public class EffectsTests
     }
 
     [Fact]
-    public async Task TurntableShowsUnderglowFlamesAndColouredSmoke()
+    public async Task TurntableShowsUnderglowAndFlamesButNoSmoke()
     {
         string id = Catalog.StarterCar;
         var meshes = new MeshStore(Racer.Game.Platform.Paths.DataDir());
@@ -35,11 +35,10 @@ public class EffectsTests
             if (ps[i].Alpha > ps[i].Red && ps[i].Alpha > 30 && (ps[i] != qs[i]) && ps[i].Blue >= ps[i].Red) { blueGlow = true; break; }
         Assert.True(blueGlow);
 
-        // Coloured tyre smoke in the turntable turns the puffs red rather than grey.
+        // Tyre smoke is a driving effect only; the static turntable stays clean.
         using var white = CarPreview.Render(meshes, spec, 0, 2.6, 200, 150, null, CarLook.Stock.With(Mods.Get("smoke"), 1))!;
         using var red = CarPreview.Render(meshes, spec, 0, 2.6, 200, 150, null, CarLook.Stock.With(Mods.Get("smoke"), 2))!;
-        Assert.True(Changed(white, red) > 20, "smoke colour should change the turntable");
-        Assert.Contains(red.Pixels, p => p.Alpha > 30 && p.Red > p.Green + 20 && p.Red > p.Blue + 10);
+        Assert.Equal(0, Changed(white, red));
 
         if (Mods.ById.TryGetValue("flame", out var flame))
         {

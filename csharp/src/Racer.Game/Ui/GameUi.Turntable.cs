@@ -78,7 +78,7 @@ public sealed partial class GameUi
         float extent = (float)(_shopSprite.Width * zoom / scale * .5);
         var spriteRect = new SKRect(cx - extent, cy - extent, cx + extent, cy + extent);
         c.DrawImage(_shopSprite, spriteRect, Pixels.Linear);
-        EffectFx.PreviewAfter(c, stock, model, look, cx, cy, zoom, angle, (int)p.W, (int)h, elevation);
+        EffectFx.PreviewAfter(c, stock, model, look, cx, cy, zoom, angle, (int)p.W, (int)h, elevation, CarFit.For(car.Id));
         c.Restore();
     }
 }

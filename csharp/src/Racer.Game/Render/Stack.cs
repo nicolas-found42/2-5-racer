@@ -144,9 +144,9 @@ public static class Stack
     private static readonly SKPaint Smooth = new() { IsAntialias = false };
 
     /// <summary>Draws a car projected live. Smoothing is on, so the sprite is filtered when scaled up to the screen.</summary>
-    public static Placed? DrawLive(SKCanvas cv, CarModel m, CarMeshData mesh, double sx, double sy, double ang, ProjectOptions o, bool outline = true, bool capture = false)
+    public static Placed? DrawLive(SKCanvas cv, CarModel m, CarMeshData mesh, double sx, double sy, double ang, ProjectOptions o, bool outline = true, bool capture = false, double elevation = Sq)
     {
-        var sprite = CarProjector.Project(m, mesh, ang, o, Sq);
+        var sprite = CarProjector.Project(m, mesh, ang, o, elevation);
         int size = sprite.Width;
         float x = (float)(RoundHalfUp(sx) - size / 2), y = (float)(RoundHalfUp(sy) - size / 2);
         if (outline)

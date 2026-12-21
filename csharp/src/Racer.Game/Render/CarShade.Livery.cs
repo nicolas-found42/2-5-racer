@@ -127,15 +127,17 @@ public sealed partial class CarShade
                 if (SecondPattern(Vinyl2, q, r, face)) rgb = MixRgb(rgb, Vinyl2Rgb, V2Alpha);
             }
         }
+        double zt = z / H;
         if (Decal > 0 && SideQr(x, y, z, nx, ny, nz, out q, out r))
         {
-            Transform(ref q, ref r, DScale, DCos, DSin, DDx, DDy, DMirror);
-            if (DecalHit(Decal, q, r)) rgb = MixRgb(rgb, DecalRgb, DAlpha);
+            // Keep decals a tidy graphic on the panel: never a giant patch spanning the whole flank.
+            Transform(ref q, ref r, 0.55 + 0.38 * DScale, DCos, DSin, DDx, DDy, DMirror);
+            if (DecalHit(Decal, q, r + .14)) rgb = MixRgb(rgb, DecalRgb, DAlpha);
         }
         if (Number > 0 && NumA >= 0 && SideQr(x, y, z, nx, ny, nz, out q, out r))
         {
             Transform(ref q, ref r, NScale, NCos, NSin, NDx, NDy, NMirror);
-            if (NumberHit(q, r)) rgb = MixRgb(rgb, NumberRgb, NAlpha);
+            if (NumberHit(q, r + .13)) rgb = MixRgb(rgb, NumberRgb, NAlpha);
         }
         return rgb;
     }
@@ -299,7 +301,7 @@ public sealed partial class CarShade
 
     private bool NumberHit(double q, double r)
     {
-        const double gh = .56, rows = 5;
+        const double gh = .27, rows = 5;
         double cellH = gh / rows, cellW = cellH * 1.08;
         double gw = cellW * 3, gap = cellW * .5;
         int count = NumB >= 0 ? 2 : 1;

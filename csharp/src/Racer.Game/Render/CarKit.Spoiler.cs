@@ -6,8 +6,8 @@ public static partial class CarKit
 {
     private static void Spoiler(Builder b, CarFit f, int style, int color)
     {
-        double k = Math.Clamp(f.L / 150.0, 0.58, 1.0);
-        if (k > 0.985) { SpoilerRaw(b, f, style, color); return; }
+        double k = Math.Clamp(f.L / 175.0, 0.52, 1.0);
+        if (k > 0.999) { SpoilerRaw(b, f, style, color); return; }
         var tmp = new Builder { Rgb = b.Rgb, Skin = b.Skin };
         SpoilerRaw(tmp, f, style, color);
         double xp, zp;
@@ -85,27 +85,29 @@ public static partial class CarKit
             }
             case 3:
             {
-                double half = Math.Min(f.Hw * 0.88, f.Hw - 0.6);
-                double chord = Clamp(0.056 * f.L, 6.8, 9.4);
-                double thick = Clamp(0.22 * chord, 1.8, 2.4);
+                double half = Math.Min(f.Hw * 0.82, f.Hw - 1.0);
+                double chord = Clamp(0.050 * f.L, 6.0, 8.4);
+                double thick = Clamp(0.22 * chord, 1.6, 2.1);
                 double tanA = 0.145;
                 double xFoot = Math.Max(xAnchor + chord * 0.55, xAnchor + 4.0);
                 xFoot = Math.Min(xFoot, Math.Max(xAnchor + 3.5, f.Dx - 2.0));
                 double off = half * 0.42;
-                double deckTop = Math.Max(TopSurf(f, xFoot, f.Yc - off), TopSurf(f, xFoot, f.Yc + off));
-                double gap = Clamp(0.06 * f.H, 3.1, 4.9);
+                double zDeckL = f.TopAt(xFoot, f.Yc - off), zDeckR = f.TopAt(xFoot, f.Yc + off);
+                double deckTop = Math.Max(zDeckL, zDeckR);
+                double gap = Clamp(0.050 * f.H, 2.4, 3.8);
                 double maxBottom = f.H - 0.5 - chord * tanA - thick * 0.85;
-                gap = Math.Max(2.7, Math.Min(gap, maxBottom - deckTop));
+                gap = Math.Max(2.0, Math.Min(gap, maxBottom - deckTop));
                 double bladeBottom = deckTop + gap;
                 double zC = bladeBottom + chord * tanA * 0.5 + thick * 0.36;
                 double xBlade = xFoot - chord * 0.12;
                 foreach (int s in new[] { -1, 1 })
                 {
                     double yP = f.Yc + s * off;
-                    Pylon(b, xFoot, xBlade - 1.0, yP, TopSurf(f, xFoot, yP) - 1.2, bladeBottom + 0.1, 5.2, 3.8, 2.0, Dark, 45);
-                    Pylon(b, xFoot + 0.2, xFoot + 0.2, yP, TopSurf(f, xFoot, yP) - 1.0, TopSurf(f, xFoot, yP) + 0.35, 5.8, 5.2, 3.0, Carbon, 60);
+                    double zDeck = f.TopAt(xFoot, yP);
+                    Pylon(b, xFoot, xBlade - 0.8, yP, zDeck - 0.9, bladeBottom + 0.12, 4.6, 3.4, 1.8, Dark, 45);
+                    Pylon(b, xFoot + 0.15, xFoot + 0.15, yP, zDeck - 0.55, zDeck + 0.22, 4.4, 3.8, 2.5, Dark, 45);
                 }
-                WingAssembly(b, f.Yc, xBlade, zC, half, chord, thick, tanA, b.Skin, Carbon, Clamp(chord * 0.38, 2.8, 4.0), Clamp(chord * 0.36, 2.5, 3.8), true, false, 1.0, 0.4, 0.92, 0.35);
+                WingAssembly(b, f.Yc, xBlade, zC, half, chord, thick, tanA, b.Skin, b.Skin, Clamp(chord * 0.28, 2.0, 2.8), Clamp(chord * 0.28, 1.8, 2.6), true, false, 0.8, 0.30, 0.92, 0.26);
                 break;
             }
             case 4:
@@ -116,11 +118,11 @@ public static partial class CarKit
                 double tanA = 0.175;
                 double xFoot = Math.Min(Math.Max(xAnchor + chord * 0.7 + 2.5, xAnchor + 6.0), Math.Max(xAnchor + 5.0, f.Dx - 2.0));
                 double off = half * 0.42;
-                double deckTop = Math.Max(TopSurf(f, xFoot, f.Yc - off), TopSurf(f, xFoot, f.Yc + off));
-                double maxTop = f.H + (Exotic(f) ? 2.6 : -0.6);
+                double deckTop = Math.Max(f.TopAt(xFoot, f.Yc - off), f.TopAt(xFoot, f.Yc + off));
+                double maxTop = f.H + (Exotic(f) ? 2.0 : -1.0);
                 double maxBottom = maxTop - chord * tanA - thick * 0.82;
-                double gap = Clamp(0.145 * f.H, 5.8, 8.8);
-                gap = Math.Max(4.2, Math.Min(gap, maxBottom - deckTop));
+                double gap = Clamp(0.125 * f.H, 4.8, 7.4);
+                gap = Math.Max(3.6, Math.Min(gap, maxBottom - deckTop));
                 double bladeBottom = deckTop + gap;
                 double zC = bladeBottom + chord * tanA * 0.5 + thick * 0.36;
                 double xBlade = xFoot - chord * 0.06;
@@ -128,8 +130,8 @@ public static partial class CarKit
                 foreach (int s in new[] { -1, 1 })
                 {
                     double yP = f.Yc + s * off;
-                    double zBase = TopSurf(f, xFoot, yP);
-                    Pylon(b, xFoot + 0.2, xFoot + 0.2, yP, zBase - 1.0, zBase + 0.95, 5.8, 5.0, 3.2, Dark, 45);
+                    double zBase = f.TopAt(xFoot, yP);
+                    Pylon(b, xFoot + 0.2, xFoot + 0.2, yP, zBase - 0.9, zBase + 0.7, 4.8, 4.2, 2.8, Dark, 45);
                     var path = new[]
                     {
                         new V3(xFoot, yP, zBase + 0.5),
@@ -157,10 +159,10 @@ public static partial class CarKit
         switch (style)
         {
             case 1:
-                RoofVisor(b, f, Math.Clamp(0.042 * f.L, 5.0, 8.0), 2.2, 0.62, 2.1, 0.9);
+                RoofVisor(b, f, Math.Clamp(0.040 * f.L, 4.6, 7.0), 1.35, 0.72, 0.78, 0.85);
                 break;
             case 2:
-                RoofVisor(b, f, Math.Clamp(0.060 * f.L, 8.0, 11.5), Math.Clamp(0.085 * f.H, 4.4, 6.8), 0.38, 2.5, 1.45);
+                RoofVisor(b, f, Math.Clamp(0.056 * f.L, 7.0, 10.0), Math.Clamp(0.066 * f.H, 2.7, 4.2), 0.52, 0.82, 1.0);
                 break;
             case 3:
             {
@@ -168,20 +170,21 @@ public static partial class CarKit
                 double chord = Clamp(0.046 * f.L, 6.2, 8.4);
                 double thick = Clamp(0.24 * chord, 1.8, 2.5);
                 double tanA = 0.14;
-                double xFoot = Math.Min(roofEdge - 0.4, f.X1 - 3.0);
+                double xFoot = Math.Min(roofEdge - 0.6, f.X1 - 3.0);
                 double off = half * 0.40;
-                double deckTop = Math.Max(TopSurf(f, xFoot, f.Yc - off), TopSurf(f, xFoot, f.Yc + off));
-                double gap = Clamp(0.055 * f.H, 2.9, 4.4);
-                double maxBottom = f.H + 2.2 - chord * tanA - thick * 0.85;
-                gap = Math.Max(2.3, Math.Min(gap, maxBottom - deckTop));
+                double deckTop = Math.Max(f.TopAt(xFoot, f.Yc - off), f.TopAt(xFoot, f.Yc + off));
+                double gap = Clamp(0.050 * f.H, 2.2, 3.4);
+                double maxBottom = f.H + 1.6 - chord * tanA - thick * 0.85;
+                gap = Math.Max(1.8, Math.Min(gap, maxBottom - deckTop));
                 double bladeBottom = deckTop + gap;
                 double zC = bladeBottom + chord * tanA * 0.5 + thick * 0.36;
-                double xBlade = xFoot - 2.2 - chord * 0.12;
+                double xBlade = xFoot - 1.8 - chord * 0.12;
                 foreach (int s in new[] { -1, 1 })
                 {
                     double yP = f.Yc + s * off;
-                    Pylon(b, xFoot, xBlade + 1.2, yP, TopSurf(f, xFoot, yP) - 1.1, bladeBottom + 0.08, 5.0, 3.8, 2.0, Dark, 45);
-                    Pylon(b, xFoot + 0.2, xFoot + 0.2, yP, TopSurf(f, xFoot, yP) - 0.9, TopSurf(f, xFoot, yP) + 0.35, 5.6, 5.0, 3.0, Carbon, 60);
+                    double zDeck = f.TopAt(xFoot, yP);
+                    Pylon(b, xFoot, xBlade + 1.0, yP, zDeck - 0.9, bladeBottom + 0.08, 4.4, 3.2, 1.7, Dark, 45);
+                    Pylon(b, xFoot + 0.15, xFoot + 0.15, yP, zDeck - 0.45, zDeck + 0.20, 4.2, 3.6, 2.4, Dark, 45);
                 }
                 WingAssembly(b, f.Yc, xBlade, zC, half, chord, thick, tanA, b.Skin, Carbon, Clamp(chord * 0.38, 2.5, 3.4), Clamp(chord * 0.42, 2.7, 3.8), true, false, 0.8, 0.3, 0.92, 0.3);
                 break;
@@ -192,21 +195,21 @@ public static partial class CarKit
                 double chord = Clamp(0.062 * f.L, 8.4, 11.2);
                 double thick = 1.95;
                 double tanA = 0.17;
-                double xFoot = Math.Min(roofEdge + 0.6, f.X1 - 3.2);
+                double xFoot = Math.Min(roofEdge + 0.3, f.X1 - 3.2);
                 double off = half * 0.39;
-                double deckTop = Math.Max(TopSurf(f, xFoot, f.Yc - off), TopSurf(f, xFoot, f.Yc + off));
-                double maxBottom = f.H + 3.2 - chord * tanA - thick * 0.84;
-                double gap = Clamp(0.12 * f.H, 5.2, 7.6);
-                gap = Math.Max(4.0, Math.Min(gap, maxBottom - deckTop));
+                double deckTop = Math.Max(f.TopAt(xFoot, f.Yc - off), f.TopAt(xFoot, f.Yc + off));
+                double maxBottom = f.H + 2.4 - chord * tanA - thick * 0.84;
+                double gap = Clamp(0.10 * f.H, 4.2, 6.2);
+                gap = Math.Max(3.4, Math.Min(gap, maxBottom - deckTop));
                 double bladeBottom = deckTop + gap;
                 double zC = bladeBottom + chord * tanA * 0.5 + thick * 0.36;
-                double xBlade = xFoot - chord * 0.55;
+                double xBlade = xFoot - chord * 0.50;
                 double bladeTop = zC + chord * tanA * 0.5 + thick * 0.45;
                 foreach (int s in new[] { -1, 1 })
                 {
                     double yP = f.Yc + s * off;
-                    double zBase = TopSurf(f, xFoot, yP);
-                    Pylon(b, xFoot, xFoot, yP, zBase - 1.0, zBase + 0.9, 5.2, 4.8, 2.8, Dark, 45);
+                    double zBase = f.TopAt(xFoot, yP);
+                    Pylon(b, xFoot, xFoot, yP, zBase - 0.9, zBase + 0.6, 4.4, 4.0, 2.4, Dark, 45);
                     var path = new[]
                     {
                         new V3(xFoot, yP, zBase + 0.4),
@@ -220,7 +223,7 @@ public static partial class CarKit
                 break;
             }
             default:
-                LowActiveWing(b, f, roofAnchor: true);
+                RoofVisor(b, f, Math.Clamp(0.044 * f.L, 5.2, 7.8), 1.75, 0.66, 0.86, 0.9);
                 break;
         }
     }
@@ -229,45 +232,45 @@ public static partial class CarKit
     {
         double roofEdge = Math.Clamp(f.RoofX + 1.2, f.X0 + 3.5, f.X1 - 1.2);
         double w = Math.Min(f.Hw * wFrac, Math.Max(f.Hw - 2.6, 4.5));
-        double xFront = roofEdge;
-        double xRear = Math.Max(f.X0 - 2.2, xFront - chord);
+        double xFront = Math.Min(f.X1 - 1.2, roofEdge + Math.Min(chord * 0.38, 2.4));
+        double xRear = Math.Max(f.X0 - 2.0, xFront - chord);
         int ny = 11;
-        double[] ts = [0.0, 0.12, 0.36, 0.68, 1.0];
+        double[] ts = [0.0, 0.14, 0.38, 0.68, 1.0];
+        double RoofZ(double x, double y) => Math.Max(1.0, f.TopAt(Math.Clamp(x, f.X0 + 1, Math.Min(f.X1 - 1, roofEdge + 0.8)), y));
         var rings = new List<V3[]>();
         for (int i = 0; i < ny; i++)
         {
             double s = -1 + 2.0 * i / (ny - 1), y = f.Yc + s * w;
-            double edge = Smooth((Math.Abs(s) - 0.70) / 0.30);
-            double zEdge = TopSurf(f, xFront, y) + 0.95;
-            double xr = xRear + 1.6 * edge;
-            double scale = 1 - 0.70 * edge;
+            double edge = Smooth((Math.Abs(s) - 0.72) / 0.28);
+            double xr = xRear + 1.8 * edge;
+            double xf = xFront - 0.5 * edge;
             var ring = new List<V3>();
             foreach (double t in ts)
             {
-                double x = xr + (xFront - xr) * t;
-                double z = zEdge + Math.Max(0.4, (0.75 + (ht - 0.75) * Math.Pow(1 - t, power)) * scale);
-                ring.Add(new V3(x, y, z));
+                double x = xr + (xf - xr) * t;
+                double rz = RoofZ(x, y);
+                double lift = 0.12 + (ht * (1 - 0.70 * edge) - 0.12) * Math.Pow(1 - t, power);
+                ring.Add(new V3(x, y, rz + lift));
             }
-            for (int k = ts.Length - 1; k >= 0; k--)
+            foreach (double t in new[] { 1.0, 0.5, 0.0 })
             {
-                double x = xr + (xFront - xr) * ts[k];
-                ring.Add(new V3(x, y, zEdge - embed));
+                double x = xr + (xf - xr) * t;
+                ring.Add(new V3(x, y, RoofZ(x, y) - embed));
             }
             rings.Add([.. ring]);
         }
         b.With(b.Skin, () => b.Loft(rings), 110, 0);
-        // Dark glass-shadow lip under the trailing edge.
+        // Dark trim lip along the trailing edge.
         var lip = new List<V3[]>();
         for (int i = 0; i < ny; i++)
         {
             double s = -1 + 2.0 * i / (ny - 1), y = f.Yc + s * w * 0.94;
-            double edge = Smooth((Math.Abs(s) - 0.72) / 0.28);
-            double xr = xRear + 1.0 + 1.5 * edge;
-            double zEdge = TopSurf(f, xFront, y) + 0.95;
-            double zTop = zEdge + Math.Max(0.5, (0.75 + (ht - 0.75) * 0.8) * (1 - 0.62 * edge));
-            lip.Add([new V3(xr - 0.2, y, zTop - 0.55), new V3(xr + 0.7, y, zTop - 0.7), new V3(xr + 0.7, y, zTop - 1.15), new V3(xr - 0.2, y, zTop - 1.0)]);
+            double edge = Smooth((Math.Abs(s) - 0.74) / 0.26);
+            double xr = xRear + 1.6 * edge;
+            double zTop = RoofZ(xr + 0.4, y) + ht * (1 - 0.70 * edge);
+            lip.Add([new V3(xr - 0.15, y, zTop - 0.36), new V3(xr + 0.42, y, zTop - 0.44), new V3(xr + 0.42, y, zTop - 0.80), new V3(xr - 0.15, y, zTop - 0.70)]);
         }
-        b.With(CarbonDark, () => b.Loft(lip), 60, 0);
+        b.With(Carbon, () => b.Loft(lip), 70, 0);
     }
 
     private static void PickupSpoiler(Builder b, CarFit f, int style)
@@ -278,18 +281,19 @@ public static partial class CarKit
         {
             case 1:
             {
-                double chord = Clamp(0.042 * f.L, 7.0, 10.0);
-                double ht = Clamp(0.07 * f.H, 4.6, 5.8);
-                SpanWedge(b, f, wBed, xAnchor, chord, t => 0.8 + (ht - 0.8) * Math.Pow(1 - t, 0.8), b.Skin, 110, 13, 0.5, 1.2, baseZ: f.Tt);
-                // Dark trailing lip band gives the body-colour cap a visible edge against the tailgate.
-                SpanWedge(b, f, wBed * 0.95, xAnchor + 0.1, Math.Min(2.5, chord * 0.34), t => 0.65 + 1.25 * Math.Pow(1 - t, 0.9),
-                    Carbon, 85, 13, 0.45, 0.5, 0.9, f.Tt + ht - 0.15);
+                double chord = Clamp(0.019 * f.L, 3.0, 4.2);
+                double ht = Clamp(0.022 * f.H, 1.3, 1.8);
+                double wLip = Math.Min(wBed * 0.74, f.Tw + 2.0);
+                SpanWedge(b, f, wLip, f.X0 + 1.2, chord, t => 0.35 + (ht - 0.35) * Math.Pow(1 - t, 0.9), b.Skin, 110, 11, 0.35, 0.7, baseZ: f.Tt);
+                // Slim dark trailing edge along the cap.
+                SpanWedge(b, f, wLip * 0.96, f.X0 + 1.25, Math.Min(1.2, chord * 0.30), t => 0.3 + 0.55 * Math.Pow(1 - t, 0.9),
+                    Carbon, 70, 11, 0.32, 0.3, 0.9, f.Tt + ht - 0.08);
                 break;
             }
             case 2:
             {
-                double chord = Clamp(0.06 * f.L, 10.0, 13.0);
-                double ht = Clamp(0.10 * f.H, 7.0, 9.2);
+                double chord = Clamp(0.042 * f.L, 7.2, 9.6);
+                double ht = Clamp(0.065 * f.H, 4.4, 6.0);
                 double capH = ht * 0.62;
                 SpanWedge(b, f, wBed, xAnchor + 0.3, chord, t => 0.8 + (capH - 0.8) * Math.Pow(1 - t, 1.2), b.Skin, 110, 13, 0.35, 1.9, baseZ: f.Tt);
                 // Swept carbon trailing kick over the rear third of the sport cap.
@@ -315,17 +319,17 @@ public static partial class CarKit
         double half = Math.Min(f.Hw * 0.84, Math.Max(f.Tw, f.Hw * 0.68));
         double xFoot = low || swan ? f.X0 + Math.Max(10.0, Math.Min(0.085 * f.L, 20.0)) : f.X0 + Math.Max(6.0, Math.Min(0.06 * f.L, 14.0));
         double off = half * (low || swan ? 0.37 : 0.62);
-        double chord = low ? Clamp(0.050 * f.L, 7.5, 10.0) : swan ? Clamp(0.062 * f.L, 10.5, 13.2) : Clamp(0.050 * f.L, 7.8, 10.5);
-        double thick = low ? 1.9 : swan ? 2.15 : 2.0;
-        double tanA = low ? 0.08 : swan ? 0.17 : 0.125;
-        double zPylL = TopSurf(f, xFoot, f.Yc - off), zPylR = TopSurf(f, xFoot, f.Yc + off);
+        double chord = low ? Clamp(0.042 * f.L, 6.4, 8.8) : swan ? Clamp(0.062 * f.L, 10.5, 13.2) : Clamp(0.050 * f.L, 7.8, 10.5);
+        double thick = low ? 1.6 : swan ? 2.15 : 2.0;
+        double tanA = low ? 0.065 : swan ? 0.17 : 0.125;
+        double zPylL = f.TopAt(xFoot, f.Yc - off), zPylR = f.TopAt(xFoot, f.Yc + off);
         double footMax = Math.Max(zPylL, zPylR);
-        double railTop = Math.Max(TopSurf(f, xFoot, f.Yc + 0.68 * f.Hw), TopSurf(f, xFoot, f.Yc - 0.68 * f.Hw));
-        double baseZ = Math.Max(footMax, Math.Max(f.Rz + 0.7, TopSurf(f, xFoot, f.Yc) + 1.0));
+        double railTop = Math.Max(f.TopAt(xFoot, f.Yc + 0.68 * f.Hw), f.TopAt(xFoot, f.Yc - 0.68 * f.Hw));
+        double baseZ = Math.Max(footMax, Math.Max(f.Rz + 0.7, f.TopAt(xFoot, f.Yc) + 0.8));
         double maxTop = f.H - (low ? 2.8 : 0.9);
         double maxBottom = maxTop - chord * tanA - thick * 0.82;
-        double gap = low ? Clamp(0.055 * f.H, 3.2, 4.6) : swan ? Clamp(0.16 * f.H, 9.2, 13.5) : Clamp(0.12 * f.H, 7.4, 10.0);
-        gap = Math.Max(low ? 2.8 : swan ? 6.5 : 5.8, Math.Min(gap, maxBottom - baseZ));
+        double gap = low ? Clamp(0.030 * f.H, 1.7, 2.8) : swan ? Clamp(0.16 * f.H, 9.2, 13.5) : Clamp(0.12 * f.H, 7.4, 10.0);
+        gap = Math.Max(low ? 1.5 : swan ? 6.5 : 5.8, Math.Min(gap, maxBottom - baseZ));
         double bladeBottom = baseZ + gap;
         double zC = bladeBottom + chord * tanA * 0.5 + thick * 0.36;
         double xBlade = xFoot - chord * (low || swan ? 0.08 : 0.10);
@@ -333,7 +337,7 @@ public static partial class CarKit
         foreach (int s in new[] { -1, 1 })
         {
             double yP = f.Yc + s * off;
-            double zP = swan || low ? TopSurf(f, xFoot, yP) : Math.Max(TopSurf(f, xFoot, yP), f.Rz);
+            double zP = swan || low ? f.TopAt(xFoot, yP) : Math.Max(f.TopAt(xFoot, yP), f.Rz);
             if (swan)
             {
                 Pylon(b, xFoot + 0.2, xFoot + 0.2, yP, zP - 1.0, zP + 0.95, 5.6, 4.8, 3.0, Dark, 45);
@@ -348,8 +352,8 @@ public static partial class CarKit
             }
             else
             {
-                Pylon(b, xFoot, xBlade - 0.8, yP, zP - 1.2, bladeBottom + 0.1, 5.2, 3.9, 2.3, Dark, 45);
-                Pylon(b, xFoot + 0.2, xFoot + 0.2, yP, zP - 1.0, zP + 0.4, 5.8, 5.2, 3.2, Carbon, 60);
+                Pylon(b, xFoot, xBlade - 0.8, yP, zP - 1.0, bladeBottom + 0.20, 4.6, 3.6, 2.4, Dark, 45);
+                Pylon(b, xFoot + 0.15, xFoot + 0.15, yP, zP - 0.55, zP + 0.22, 4.6, 4.0, 2.6, Dark, 45);
             }
         }
         int bladeRgb = swan ? Carbon : b.Skin;
@@ -387,21 +391,21 @@ public static partial class CarKit
         {
             SpanWedge(b, f, wPanel, xRearP, chordP, t => 0.45 + 0.75 * Math.Pow(1 - t, 0.85), b.Skin, 110, 11, 0.45, 1.0);
         }
-        double half = Math.Min(f.Hw * 0.94, Math.Max(wPanel + 2.2, f.Hw * 0.90));
-        if (half > f.Hw + 1.0) half = f.Hw + 1.0;
-        double chord = Clamp(0.050 * f.L, 6.5, 8.5);
-        double thick = 1.45;
+        double half = roofAnchor ? Math.Min(f.Hw * 0.80, Math.Max(wPanel + 1.0, f.Hw * 0.74)) : Math.Min(f.Hw * 0.88, Math.Max(wPanel + 1.6, f.Hw * 0.82));
+        if (half > f.Hw + 0.6) half = f.Hw + 0.6;
+        double chord = Clamp(0.040 * f.L, 4.8, 6.8);
+        double thick = 1.15;
         double tanA = 0.04;
         double xFoot = roofAnchor ? Math.Min(roofEdge - 1.4, xFrontP - 1.0) : xFrontP - chordP * 0.55;
         double off = half * 0.37;
-        double zFootL = TopSurf(f, xFoot, f.Yc - off), zFootR = TopSurf(f, xFoot, f.Yc + off);
+        double zFootL = f.TopAt(xFoot, f.Yc - off), zFootR = f.TopAt(xFoot, f.Yc + off);
         double footMax = Math.Max(zFootL, zFootR);
-        double baseRef = roofAnchor ? footMax + 0.55 : footMax + 0.75;
-        if (!roofAnchor) baseRef = Math.Max(baseRef, TopSurf(f, xFoot, f.Yc) + 0.55);
-        double maxTop = f.H + (roofAnchor ? 3.2 : 1.2);
+        double baseRef = roofAnchor ? footMax + 0.35 : footMax + 0.45;
+        if (!roofAnchor) baseRef = Math.Max(baseRef, f.TopAt(xFoot, f.Yc) + 0.35);
+        double maxTop = f.H + (roofAnchor ? 2.0 : 0.8);
         double maxBottom = maxTop - chord * tanA - thick * 0.82;
-        double gap = Clamp(0.025 * f.H, 1.8, 2.6);
-        gap = Math.Max(1.7, Math.Min(gap, maxBottom - baseRef));
+        double gap = Clamp(0.014 * f.H, 0.85, 1.3);
+        gap = Math.Max(0.8, Math.Min(gap, maxBottom - baseRef));
         double bladeBottom = baseRef + gap;
         double zC = bladeBottom + chord * tanA * 0.5 + thick * 0.36;
         double xBlade = xFoot - chord * 0.38;
@@ -409,13 +413,13 @@ public static partial class CarKit
         foreach (int s in new[] { -1, 1 })
         {
             double yP = f.Yc + s * off;
-            double zP = TopSurf(f, xFoot, yP);
-            Pylon(b, xFoot, xBlade + 0.4, yP, zP - 1.0, bladeBottom + 0.06, 3.4, 2.6, 1.5, Dark, 50);
+            double zP = f.TopAt(xFoot, yP);
+            Pylon(b, xFoot, xBlade + 0.4, yP, zP - 0.9, bladeBottom + 0.20, 4.0, 3.0, 2.0, Dark, 50);
         }
-        double zCtr = TopSurf(f, xFoot, f.Yc);
-        b.With(Dark, () => b.Box(xFoot - 1.3, xFoot + 1.6, f.Yc - 1.25, f.Yc + 1.25, zCtr - 0.6, Math.Min(bladeBottom, zCtr + 1.45)), 55, 0);
+        double zCtr = f.TopAt(xFoot, f.Yc);
+        b.With(Dark, () => b.Box(xFoot - 1.3, xFoot + 1.6, f.Yc - 1.25, f.Yc + 1.25, zCtr - 0.75, Math.Min(bladeBottom, zCtr + 1.45)), 55, 0);
         b.With(CarbonHi, () => b.Box(xFoot - 0.8, xFoot + 1.0, f.Yc - 0.7, f.Yc + 0.7, Math.Min(bladeBottom, zCtr + 1.45), Math.Min(bladeBottom + 0.18, zCtr + 1.75)), 85, 0);
-        WingAssembly(b, f.Yc, xBlade, zC, half, chord, thick, tanA, Carbon, b.Skin, 0.95, 2.15, false, true, 0.6, 0.35, 0.95, 0.25);
+        WingAssembly(b, f.Yc, xBlade, zC, half, chord, thick, tanA, b.Skin, Dark, 0.95, 1.35, false, true, 0.45, 0.30, 0.96, 0.20);
     }
 
     private static void Pylon(Builder b, double xBase, double xTop, double y, double zBase, double zTop, double baseLen, double topLen, double width, int rgb, int gloss)

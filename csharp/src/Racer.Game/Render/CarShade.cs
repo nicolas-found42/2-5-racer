@@ -9,9 +9,10 @@ namespace Racer.Game.Render;
 /// </summary>
 public sealed partial class CarShade
 {
-    public int Paint, Factory, Finish, Vinyl, VinylRgb, Tint, TintRgb, Head, HeadRgb, Tail, TailRgb, Neon, Smoke;
+    public int Paint, Factory, Finish, Vinyl, VinylRgb, Tint, TintRgb, Head, HeadRgb, Tail, TailRgb, HeadCover, TailCover, Neon, Smoke;
     /// <summary>Car-space frame in the drawn mesh's coordinates (after padding and lowering).</summary>
     public double X0, X1, Yc, Hw, H, Belt;
+    public double Nz, Hz, Tz, Tt;
 
     public static CarModel Apply(CarModel model, CarFit fit, CarLook look, int body, int pad)
     {
@@ -22,10 +23,15 @@ public sealed partial class CarShade
             Tint = look["tint"], TintRgb = Mods.Get("tint").Options[look["tint"]].Rgb,
             Head = look["headlights"], HeadRgb = Mods.Get("headlights").Options[look["headlights"]].Rgb,
             Tail = look["taillights"], TailRgb = Mods.Get("taillights").Options[look["taillights"]].Rgb,
+            HeadCover = look.Build?.At("front") == null && look.Build != null ? 0 : Mods.ById.TryGetValue("headlightcovers", out var hc) ? look[hc] : 0,
+            TailCover = look.Build?.At("rear") == null && look.Build != null ? 0 : Mods.ById.TryGetValue("tailcovers", out var tc) ? look[tc] : 0,
             Neon = look["neon"] > 0 ? Mods.Get("neon").Options[look["neon"]].Rgb : -1,
             Smoke = Mods.Get("smoke").Options[look["smoke"]].Rgb,
             X0 = fit.X0 + pad, X1 = fit.X1 + pad, Yc = fit.Yc + pad, Hw = Math.Max(1, fit.Hw), H = Math.Max(1, fit.H) - drop * 0.5,
-            Belt = Math.Max(fit.HoodZ, fit.DeckZ) - drop - 1,
+            // Beltline sits at the lower of cowl and rear-deck heights. Hatchbacks report their
+            // tailgate top in DeckZ, which would otherwise push the window zone up into the roof.
+            Belt = Math.Min(fit.HoodZ, fit.DeckZ) - drop - 1,
+            Nz = fit.NoseZ - drop, Hz = fit.HoodZ - drop, Tz = fit.TailZ - drop, Tt = fit.TailTop - drop,
         };
         s.ApplyLivery(fit, look);
         s._work = look.Build;
@@ -39,54 +45,141 @@ public sealed partial class CarShade
     private double L => Math.Max(1, X1 - X0);
 
     /// <summary>Recolours one sample. Position and normal are car space; eye is how squarely the surface faces the camera.</summary>
-    public void Pixel(byte[] px, int o, bool body, bool glass, double x, double y, double z, double nx, double ny, double nz, double eye)
+    public void Pixel(byte[] px, int o, bool body, bool glass, double x, double y, double z, double nx, double ny, double nz, double eye, bool part = false)
     {
         double r = px[o], g = px[o + 1], b = px[o + 2];
         double lum = .3 * r + .59 * g + .11 * b;
-        if (body)
-        {
-            int rgb = WorkshopRgb(LiveryRgb(x, y, z, nx, ny, nz), x,y,z,ny,nz);
-            if (rgb == Factory && Finish == 0) return; // the car's own paint, exactly as modelled
-            // The factory colour keeps the mesh's own shading; any other colour is relit from the pixel's brightness
-            // the way the showroom paints are.
-            double lt = rgb == Factory ? lum / Math.Max(1, .3 * (Factory >> 16) + .59 * ((Factory >> 8) & 255) + .11 * (Factory & 255)) : .38 + lum / 255;
-            Finished(px, o, rgb, lt, eye, x, y, z);
-            return;
-        }
-        if (glass && _work!=null && Math.Abs(ny)>.5 && _work.At(y>Yc ? "lg":"rg")==null)
-        {
-            px[o]=15; px[o+1]=20; px[o+2]=23; return;
-        }
-        if (glass && _work!=null && Math.Abs(ny)>.5 && _work.At(y>Yc ? "lg":"rg") is { Color:>0 } pane)
-        {
-            px[o] = (byte)(pane.Color>>17); px[o+1]=(byte)((pane.Color>>9)&127); px[o+2]=(byte)((pane.Color&255)/2);
-            return;
-        }
         double side = Math.Abs(y - Yc);
         double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
         double reach = Math.Max(10, .14 * L);
         bool lampZone = side >= Hw * .15 && z >= H * .1 && z <= Math.Min(H * .82, Belt + 1);
         // Lamps: bright near-white texels or lens glass in the nose; red texels or lens glass in the tail.
         bool nose = lampZone && x >= X1 - reach, rear = lampZone && x <= X0 + reach;
-        bool head = Head > 0 && nose && (glass || max > 100 && max - min < 90 || side > Hw * .52 && Math.Abs(z - Belt * .8) < 2 && nx > .6);
-        bool tail = Tail > 0 && rear && (glass || r > 60 && r > 1.35 * g && r > 1.35 * b);
-        if (!head && !tail)
+        bool headLamp = nose && (glass || max > 100 && max - min < 90 || side > Hw * .52 && Math.Abs(z - Belt * .8) < 2 && nx > .6);
+        bool tailLamp = rear && (glass || r > 60 && r > 1.35 * g && r > 1.35 * b
+            || side > Hw * .50 && z > Tz + .42 * Math.Max(1, Tt - Tz) && max > 95 && max - min < 70);
+        bool head = !part && (Head > 0 || HeadCover > 0) && headLamp;
+        bool tail = !part && (Tail > 0 || TailCover > 0) && tailLamp;
+        if (head || tail)
         {
-            if (Tint > 0 && (glass || (z > Belt && lum < 110 && side < Hw * 0.98)) && !(glass && z < Belt && (nose || rear)))
-            {
-                double k = Tint == 8 ? .75 : .55 + Tint * .05;
-                double sheen = glass ? Math.Max(0, lum - 60) * .4 : 0;
-                px[o] = Pixels.Clamp8(r * (1 - k) + ((TintRgb >> 16) & 255) * k * .6 + sheen);
-                px[o + 1] = Pixels.Clamp8(g * (1 - k) + ((TintRgb >> 8) & 255) * k * .6 + sheen);
-                px[o + 2] = Pixels.Clamp8(b * (1 - k) + (TintRgb & 255) * k * .6 + sheen);
-            }
+            ApplyLamp(px, o, r, g, b, lum, x, y, z, head, head ? Head : Tail, head ? HeadRgb : TailRgb, head ? HeadCover : TailCover);
             return;
         }
-        int t = head ? HeadRgb : TailRgb;
-        double l = Math.Min(1.25, .35 + lum / 255);
-        px[o] = Pixels.Clamp8(((t >> 16) & 255) * l);
-        px[o + 1] = Pixels.Clamp8(((t >> 8) & 255) * l);
-        px[o + 2] = Pixels.Clamp8((t & 255) * l);
+        if (body && (part || !IsWindowPixel(x, y, z, nx, ny, nz, lum)))
+        {
+            int rgb = WorkshopRgb(LiveryRgb(x, y, z, nx, ny, nz), x,y,z,ny,nz);
+            if (rgb == Factory && Finish == 0) { NeonWash(px, o, z); return; } // the car's own paint, exactly as modelled
+            // The factory colour keeps the mesh's own shading; any other colour is relit from the pixel's brightness
+            // the way the showroom paints are.
+            double lt = rgb == Factory ? lum / Math.Max(1, .3 * (Factory >> 16) + .59 * ((Factory >> 8) & 255) + .11 * (Factory & 255)) : .38 + lum / 255;
+            Finished(px, o, rgb, lt, eye, x, y, z);
+            return;
+        }
+        if (body) body = false; // baked window texels are shaded like glass below, never painted or vinyl-wrapped
+        if (glass && _work!=null && Math.Abs(ny)>.5 && _work.At(y>Yc ? "lg":"rg")==null)
+        {
+            (r, g, b) = (15, 20, 23); (px[o], px[o+1], px[o+2]) = ((byte)15, (byte)20, (byte)23);
+            lum = .3 * r + .59 * g + .11 * b;
+        }
+        else if (glass && _work!=null && Math.Abs(ny)>.5 && _work.At(y>Yc ? "lg":"rg") is { Color:>0 } pane)
+        {
+            r = pane.Color>>17; g = (pane.Color>>9)&127; b = (pane.Color&255)/2;
+            (px[o], px[o+1], px[o+2]) = ((byte)r, (byte)g, (byte)b);
+            lum = .3 * r + .59 * g + .11 * b;
+        }
+        if (Tint > 0 && (glass || (!part && IsWindowPixel(x, y, z, nx, ny, nz, lum))) && !(glass && z < Belt && (nose || rear)))
+        {
+            if (Tint == 8) // mirror film: reflective blue-grey rather than flat white
+            {
+                double l = Math.Min(70, lum * .55);
+                double sheen = glass ? Math.Max(0, lum - 60) * .35 : 0;
+                px[o] = Pixels.Clamp8(r * .34 + 48 + l * .72 + sheen);
+                px[o + 1] = Pixels.Clamp8(g * .34 + 60 + l * .82 + sheen);
+                px[o + 2] = Pixels.Clamp8(b * .34 + 76 + l * .94 + sheen);
+            }
+            else
+            {
+                double k = Tint switch { 1 => .34, 2 => .58, 3 => .84, _ => .50 };
+                double tr = (TintRgb >> 16) & 255, tg = (TintRgb >> 8) & 255, tb = TintRgb & 255;
+                double shade = .42 + .58 * Math.Min(1.2, lum / 130.0);
+                double sheen = glass ? Math.Max(0, lum - 70) * .32 : 0;
+                px[o] = Pixels.Clamp8(r * (1 - k) + tr * shade * k + sheen);
+                px[o + 1] = Pixels.Clamp8(g * (1 - k) + tg * shade * k + sheen);
+                px[o + 2] = Pixels.Clamp8(b * (1 - k) + tb * shade * k + sheen);
+            }
+        }
+    }
+
+    /// <summary>Lamp tint and fitted lens film (clear/yellow/smoked/blackout/carbon eyelid) applied only to lens texels.</summary>
+    private void ApplyLamp(byte[] px, int o, double r, double g, double b, double lum, double x, double y, double z, bool front, int tint, int tintRgb, int cover)
+    {
+        double cr = r, cg = g, cb = b;
+        if (tint > 0)
+        {
+            double l = Math.Min(1.25, .35 + lum / 255);
+            double tr = (tintRgb >> 16) & 255, tg = (tintRgb >> 8) & 255, tb = tintRgb & 255;
+            bool pale = tr > 170 && tg > 170 && tb > 170;
+            if (pale)
+            {
+                // Clear/translucent lens: brighten while keeping the original lens detail and hue.
+                cr = r * .84 + 50;
+                cg = g * .82 + 38;
+                cb = b * .82 + 40;
+            }
+            else { cr = tr * l; cg = tg * l; cb = tb * l; }
+        }
+        if (cover > 0)
+        {
+            if (cover == 5)
+            {
+                bool lid = front
+                    ? z > Nz + Math.Min(.58 * Math.Max(1, Hz - Nz), 9.0)
+                    : z > Tz + Math.Min(.50 * Math.Max(1, Tt - Tz), 7.0);
+                if (lid) { cr = cr * .18 + 0x24 * .60; cg = cg * .18 + 0x29 * .60; cb = cb * .18 + 0x32 * .60; }
+                else { cr *= .84; cg *= .84; cb *= .84; }
+            }
+            else if (front)
+            {
+                switch (cover)
+                {
+                    case 1: cr = cr * .78 + 18; cg = cg * .86 + 22; cb = cb * .96 + 30; break; // clear
+                    case 2: cr = cr * .94 + 26; cg = cg * .82 + 14; cb = cb * .26; break; // yellow film
+                    case 3: cr = cr * .46 + 12; cg = cg * .48 + 14; cb = cb * .54 + 18; break; // smoked
+                    default: cr = cr * .34 + 8; cg = cg * .34 + 8; cb = cb * .34 + 10; break; // smoked blackout
+                }
+            }
+            else
+            {
+                switch (cover)
+                {
+                    case 1: cr = cr * .70 + 34; cg = cg * .62 + 26; cb = cb * .62 + 28; break; // clear/pale
+                    case 2: cr = cr * .48 + 12; cg = cg * .48 + 13; cb = cb * .52 + 16; break; // smoked
+                    case 3: cr = cr * .92 + 26; cg = cg * .36 + 4; cb = cb * .36 + 6; break; // red
+                    default: cr = cr * .34 + 8; cg = cg * .34 + 8; cb = cb * .34 + 10; break; // smoked blackout
+                }
+            }
+        }
+        px[o] = Pixels.Clamp8(cr);
+        px[o + 1] = Pixels.Clamp8(cg);
+        px[o + 2] = Pixels.Clamp8(cb);
+    }
+
+    /// <summary>
+    /// True for dark baked window texels on paintable faces. Many cars mix dedicated glass faces with textures
+    /// that paint windows inside the body map; this geometric guard keeps paint, vinyl, decals and numbers off them.
+    /// </summary>
+    private bool IsWindowPixel(double x, double y, double z, double nx, double ny, double nz, double lum)
+    {
+        if (z <= Belt + 0.5 || z > H + 1.5) return false;
+        if (nz > 0.84 && Math.Abs(nx) < 0.28) return false; // flat roof panel, not sloped windshield glass
+        double factoryLum = .3 * (Factory >> 16) + .59 * ((Factory >> 8) & 255) + .11 * (Factory & 255);
+        double cut = Math.Max(16, .68 * factoryLum);
+        if (lum > cut) return false;
+        double cabinRear = FitRx - 3.5, cabinFront = FitHx + 3.0;
+        if (x > cabinRear && x < cabinFront) return true;
+        // Rear hatch glass can sit behind the measured roof trailing edge.
+        if (x > X0 + 1 && x <= cabinRear && nx < -0.18 && nz > 0.08) return true;
+        return false;
     }
 
     private void Finished(byte[] px, int o, int rgb, double lt, double eye, double x, double y, double z)
@@ -129,6 +222,21 @@ public sealed partial class CarShade
         px[o] = Pixels.Clamp8(r * lt + add);
         px[o + 1] = Pixels.Clamp8(g * lt + add);
         px[o + 2] = Pixels.Clamp8(b * lt + add);
+        NeonWash(px, o, z);
+    }
+
+    /// <summary>Underglow lighting the lower body surfaces: strongest at the sills, fading up toward the belt.</summary>
+    private void NeonWash(byte[] px, int o, double z)
+    {
+        if (Neon < 0) return;
+        double t = (z - H * 0.02) / (H * 0.30);
+        if (t >= 1 || t <= -0.35) return;
+        double f = t <= 0 ? 1 : Math.Pow(1 - t, 1.8);
+        f *= 0.62;
+        double nr = (Neon >> 16) & 255, ng = (Neon >> 8) & 255, nb = Neon & 255;
+        px[o] = Pixels.Clamp8(px[o] * (1 - f * 0.55) + nr * f);
+        px[o + 1] = Pixels.Clamp8(px[o + 1] * (1 - f * 0.55) + ng * f);
+        px[o + 2] = Pixels.Clamp8(px[o + 2] * (1 - f * 0.55) + nb * f);
     }
 
     /// <summary>True where the vinyl covers this point. u runs tail to nose, s across, t up; faces pick top, side or end mapping.</summary>

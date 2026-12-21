@@ -23,10 +23,10 @@ public static partial class CarKit
         // Radial band, outward reach from the body, extra cover past the tyre, superellipse power (1 round, lower squarer).
         var (band, reach, cover, p) = style switch
         {
-            1 => (Clamp(0.11 * w.R, 1.2, 1.8), 1.1 * k, 0.5, 1.0),
-            2 => (Clamp(0.26 * w.R, 2.6, 4.2), 2.9 * k, 1.2, 0.94),
-            3 => (Clamp(0.25 * w.R, 2.6, 4.0), 3.1 * k, 1.2, 0.36),
-            _ => (Clamp(0.40 * w.R, 3.8, 6.6), 5.2 * k, 2.0, 0.78),
+            1 => (Clamp(0.145 * w.R, 1.6, 2.2), 0.95 * k, 0.35, 1.0),
+            2 => (Clamp(0.19 * w.R, 1.9, 2.9), 1.55 * k, 0.7, 0.96),
+            3 => (Clamp(0.18 * w.R, 1.9, 2.8), 1.7 * k, 0.7, 0.66),
+            _ => (Clamp(0.205 * w.R, 2.1, 3.0), 1.95 * k, 0.8, 0.9),
         };
         double yIn = bodyW - 1.3;
         double yTop = Math.Min(f.Hw + 7.0, Math.Max(bodyW + reach, tyreOut + cover));
@@ -74,13 +74,13 @@ public static partial class CarKit
                 _ => [(r0, yIn), (r0, yOut - 0.6), (r0 + 0.6, yOut), (r0 + 0.45 * bd, yOut - 0.12 * m), (r0 + 0.82 * bd, yIn + 0.42 * m), (r1, yIn + 0.1 * m), (r1, yIn)],
             };
             rings.Add([.. sec.Select(q => new V3(cx + q.R * dx, f.Yc + s * q.Y, cz + q.R * dz))]);
-            if (style == 2 && i % 3 == 0 && i > 0 && i < n - 1)
+            if ((style == 5 || style == 2) && i % 3 == 0 && i > 0 && i < n - 1)
             {
                 double rb = r0 + 0.72 * bd, u = (rb - (r0 + 0.55 * bd)) / Math.Max(0.1, (r1 - 0.3) - (r0 + 0.55 * bd));
                 bolts.Add((rb, (yOut - 0.12 * m) + ((yIn + 0.4 * m) - (yOut - 0.12 * m)) * Clamp(u, 0, 1), dx, dz));
             }
         }
-        if (style == 1) Detail(b, Dark, 40, () => b.Loft(rings, true, false));
+        if (style == 1) Detail(b, 0x2a2e36, 55, () => b.Loft(rings, true, false));
         else Painted(b, 110, () => b.Loft(rings, true, false));
         for (int i = 0; i + 1 < n; i += 3)
         {
@@ -90,7 +90,7 @@ public static partial class CarKit
         foreach (var (rho, y, dx, dz) in bolts)
         {
             var at = new V3(cx + rho * dx, f.Yc + s * (y - 0.35), cz + rho * dz);
-            Detail(b, Chrome, 120, () => b.Tube([at, at + new V3(0, s * 0.95, 0)], 0.52 * Math.Max(0.8, k), 6, false));
+            Detail(b, Shade(b.Skin, 0.55), 55, () => b.Tube([at, at + new V3(0, s * 0.62, 0)], 0.36 * Math.Max(0.8, k), 6, false));
         }
     }
 }
