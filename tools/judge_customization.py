@@ -5,7 +5,7 @@ Each car is rendered by `Racer --audit <dir> --cars ...` into three 2x2 sheets:
   <car>-2.png  chassis/extras: full kit side, wheels & stance, front extras, rear extras
   <car>-3.png  paint/livery: paint & finish, vinyl layers, decals & number, tint/lights/effects
 
-Jev answers a binary defect-free rubric (19 checks). Following the calibrated 0.5 boundary, a check
+Jev answers a binary defect-free rubric (19 original checks plus 19 detail checks). Following the calibrated 0.5 boundary, a check
 passes when its Noul probability is >= 0.5; the car score is the percentage of passed checks and the
 set score is the mean across cars.
 
@@ -45,7 +45,7 @@ STATE = (
     "Do not invent defects in regions too small to see; answer from what is visibly shown."
 )
 
-QUESTIONS = {
+ORIGINAL = {
     "body_attached": "In image 1 tiles 2-4, every added body part (bumpers, skirts, hood, spoiler, fenders, roof part, canards) is visibly attached to the car; no part floats or hovers.",
     "body_fits": "In image 1 tiles 2-4, the added body parts fit this car's contours and body type, clear the wheels, arches, lights and glass, and are not wildly oversized or undersized.",
     "body_blends": "In image 1 tiles 2-4, the added body parts meet and blend with the body cleanly, without visible gaps, awkward cuts through bodywork, stray fragments or crude slabs stuck on.",
@@ -66,7 +66,34 @@ QUESTIONS = {
     "tint_lights_clean": "In image 3 tile 4, the window tint, lamp finishes and effects affect the correct surfaces and look clean without artifacts.",
     "overall_coherent": "Across all three images, the customized versions of this car look like a coherent, cleanly fitted, polished game customization with no glaring visual defects.",
 }
+DETAILS = {
+    "lip_contour": "Image 1 tile 2: the front lip follows the bumper corners without shelf-like overhangs or a missing centre section.",
+    "rocker_returns": "Image 2 tile 1: both ends of the visible skirt transition into the wheel openings without end gaps, spikes or hanging tabs.",
+    "arch_profile": "Image 2 tile 1: the added arch lips maintain a continuous curve around both tyres without jagged steps or tyre intersections.",
+    "panel_tone": "Image 1 tiles 2-4: body-colour extensions match the adjoining painted panels in shading and hue, apart from deliberate contrasting trim.",
+    "hood_seat": "Image 1 tile 3: hood additions sit on the bonnet plane, clear of the windshield, with no exposed underside or stray cuts.",
+    "wing_support": "Image 1 tile 4: spoiler feet or lip sit on a plausible support and do not intersect or duplicate a factory wing.",
+    "roof_mount": "Image 2 tile 1: the roof accessory sits at a sensible angle on the roof skin, with no detached mounts or glass penetration.",
+    "rear_valance": "Image 1 tile 4: the rear bumper extension follows the lower body without covering the tail lamps or slicing through the tyres.",
+    "wheel_concentric": "Image 2 tile 2: the visible rim lips, centres and tyre sidewalls share the same axle centres.",
+    "rim_depth": "Image 2 tile 2: the wheel faces show a distinct lip, centre and spoke or dish depth without flat opaque blobs.",
+    "brake_clearance": "Image 2 tile 2: visible brake hardware stays inside the rims and behind the wheel faces, without protruding or covering the spokes.",
+    "nose_opening": "Image 2 tile 3: the grille follows the front opening without obscuring the factory plate or headlamps.",
+    "mirror_roots": "Image 2 tile 3: mirror stalks join the door or pillar cleanly without a second mirror sticking through.",
+    "windshield_edges": "Image 2 tile 3: wipers sit on the windshield and bonnet pins stay on the hood, without loose strips crossing the roof or pillars.",
+    "plate_readability": "Image 2 tile 4: the rear plate has a readable, uninterrupted face and an aligned frame on the rear panel, clear of the wing and lamps.",
+    "exhaust_exit": "Image 2 tile 4: exhaust outlets emerge at the lower bumper or sill, visibly clear of the ground and plate.",
+    "number_contrast": "Image 3 tile 3: every added race digit is legible at this scale, separated from the decal and distinguishable from factory lettering.",
+    "glass_boundary": "Image 3 tiles 1-3: added graphics and paint stop at side glazing and windshield edges including steeply sloped glass.",
+    "lamp_detail": "Image 3 tile 4: lens highlights or markings remain distinct within the lamps and the lighting effect does not stain surrounding paint.",
+}
+QUESTIONS = ORIGINAL | DETAILS
 PASS_AT = 0.5
+
+
+def breakdown(passed):
+    return {name: {"passed": sum(passed[k] for k in group), "total": len(group)}
+            for name, group in (("original", ORIGINAL), ("details", DETAILS))}
 
 
 def load_key():
@@ -222,7 +249,7 @@ def main():
         scored.append({
             "car": car_id, "name": names.get(car_id, car_id), "score": round(score, 2),
             "passed": sum(passed.values()), "total": len(QUESTIONS), "fails": fails,
-            "probabilities": {k: round(probs[k], 4) for k in QUESTIONS},
+            "sections": breakdown(passed), "probabilities": probs,
             "request_sha256": raw["request_sha256"],
             "usage": raw.get("usage", {}), "model": raw.get("model"), "id": raw.get("id"),
         })
@@ -230,7 +257,12 @@ def main():
     total_pass = sum(r["passed"] for r in scored)
     total_checks = len(scored) * len(QUESTIONS)
     set_score = 100.0 * total_pass / total_checks
+    sections = {
+        name: {field: sum(row["sections"][name][field] for row in scored) for field in ("passed", "total")}
+        for name in ("original", "details")
+    }
     summary = {
+        "sections": sections,
         "reference": str(args.reference) if args.reference else None,
         "set": args.set, "seed": args.seed, "model_requested": MODEL,
         "model_returned": sorted({r["model"] for r in scored}),
@@ -253,6 +285,7 @@ def main():
         f"- Model: `{MODEL}` (returned {', '.join('`' + m + '`' for m in summary['model_returned'])})",
         f"- Cars: {len(scored)}; rubric checks per car: {len(QUESTIONS)}; pass boundary: p >= {PASS_AT}",
         f"- Set score: **{set_score:.2f}%** (passed checks {total_pass}/{total_checks}); pass >= {args.pass_score:g}%, target >= {args.target_score:g}%",
+        *(f"- {name.title()} checks passed: {counts['passed']}/{counts['total']}" for name, counts in sections.items()),
         f"- Usage: {summary['usage']['input_tokens']} input tokens, {summary['usage']['output_tokens']} output tokens, ${summary['usage']['cost']}",
         "",
         "| Car | Score | Passed | Failing checks |",

@@ -69,7 +69,9 @@ public static partial class CarKit
                 var (u0, u1, u2, zb, zt) = section(surf, t, zl);
                 if (rgb == b.Skin)
                 {
-                    zt = Math.Max(zt, zl + 2.4);
+                    double shoulder = 1 - Smooth(Math.Min(t, 1 - t) / .12);
+                    zt = Math.Max(zt, zl + 2.4 + shoulder);
+                    u2 += (.84 - u2) * shoulder;
                     if (b.Source != null)
                     {
                         double side = MeshSide(b.Source, f, x, zt, s, surf);

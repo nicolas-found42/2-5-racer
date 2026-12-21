@@ -55,11 +55,15 @@ public sealed partial class CarShade
         // can share the lamp colour, so colour alone cannot decide which samples get film.
         bool nose = x >= X1 - .105 * L, rear = x <= X0 + .09 * L;
         bool corner = side > Hw * .48 && side < Hw * .94 && z < Belt + .5;
+        // A baked lens can share the paint material. Restrict that fallback to
+        // the reflector itself, away from the bonnet and the inner grille.
+        double lensY = (side / Math.Max(1, Hw) - .74) / .16, lensZ = (z - .80 * Hz) / 1.6;
         bool headLamp = nose && corner && z > Nz + .26 * (Hz - Nz) && nx > .22 && nz < .83
-            && (glass || !body && max - min < 90 && max > 26 || Math.Abs(z - .80 * Hz) < 1.6 && nx > .62);
+            && (glass || !body && max - min < 90 && max > 26
+                || nx > .62 && lensY * lensY + lensZ * lensZ < 1);
         bool tailLamp = rear && corner && z > Tz + .32 * (Math.Min(Tt, Belt) - Tz) && nx < -.26
             && (glass || !body && (r > 1.3 * g && r > 1.3 * b || max > 95 && max - min < 60)
-                || Math.Abs(z - .84 * Belt) < 1.8 && nx < -.64);
+                || !body && Math.Abs(z - .84 * Belt) < 1.8 && nx < -.64);
         bool head = !part && (Head > 0 || HeadCover > 0) && headLamp;
         bool tail = !part && (Tail > 0 || TailCover > 0) && tailLamp;
         if (head || tail)
@@ -70,7 +74,10 @@ public sealed partial class CarShade
         // Preserve the factory lamp texture under a repaint. A few headlight
         // textures are tagged as paint, including the reflective silver housing.
         if (!part && body && (headLamp || tailLamp)) return;
-        bool painted = body && !glass && (part || !IsWindowPixel(x, y, z, nx, ny, nz, lum));
+        // A cool, nearly neutral reflection can share the palette of a
+        // dark shell. Saturated paint and bright door frames still take colour.
+        bool reflection = max - min < 42 && (lum < 94 || b >= r + 2 && g >= r);
+        bool painted = body && !glass && (part || !IsWindowPixel(x, y, z, nx, ny, nz, lum, reflection));
         if (painted)
         {
             int rgb = _work == null ? PanelLayers(x, y, z, nx, ny, nz)
@@ -137,7 +144,6 @@ public sealed partial class CarShade
         double cr = r, cg = g, cb = b;
         if (tint > 0)
         {
-            double l = Math.Min(1.25, .35 + lum / 255);
             double tr = (tintRgb >> 16) & 255, tg = (tintRgb >> 8) & 255, tb = tintRgb & 255;
             bool pale = tr > 170 && tg > 170 && tb > 170;
             if (pale)
@@ -147,7 +153,17 @@ public sealed partial class CarShade
                 cg = g * .82 + 38;
                 cb = b * .82 + 40;
             }
-            else { cr = r * .35 + tr * l * .65; cg = g * .35 + tg * l * .65; cb = b * .35 + tb * l * .65; }
+            else
+            {
+                // Preserve the reflector and the dark divisions in the lens.
+                // The brightest glints are reflections on top of the film.
+                double glint = Smooth(125, 220, lum);
+                double film = .57 - .32 * glint;
+                double l = Math.Min(1.2, lum / 145);
+                cr = r * (1 - film) + tr * l * film;
+                cg = g * (1 - film) + tg * l * film;
+                cb = b * (1 - film) + tb * l * film;
+            }
         }
         if (cover > 0)
         {
@@ -186,19 +202,22 @@ public sealed partial class CarShade
     }
 
     /// <summary>
-    /// True for dark baked window texels on paintable faces. Many cars mix dedicated glass faces with textures
+    /// Identify baked window texels on paintable faces. Many cars mix dedicated glass faces with textures
     /// that paint windows inside the body map; this geometric guard keeps paint, vinyl, decals and numbers off them.
     /// </summary>
-    private bool IsWindowPixel(double x, double y, double z, double nx, double ny, double nz, double lum)
+    private bool IsWindowPixel(double x, double y, double z, double nx, double ny, double nz, double lum, bool protectReflections = false)
     {
         if (z <= Belt + 0.5 || z > H + 1.5) return false;
         if (nz > 0.84 && Math.Abs(nx) < 0.28) return false; // flat roof panel, not sloped windshield glass
         double factoryLum = .3 * (Factory >> 16) + .59 * ((Factory >> 8) & 255) + .11 * (Factory & 255);
         double cut = Math.Max(16, .68 * factoryLum);
-        // Baked glass may reflect bright sky even on a black car. Protect the cabin
-        // from graphics independently of brightness. Tint still uses the material test.
-        if (lum > cut) return false;
+        // Bright reflections baked into the side panes and windscreen can
+        // pass the factory paint test. Keep the roof and sill paintable.
         double cabinRear = FitRx - 3.5, cabinFront = FitHx + 3.0;
+        // Excluding paint here must not apply window tint to the pillars.
+        if (protectReflections && x > cabinRear && x < CabinFront && z < H - 1 &&
+            (Math.Abs(ny) > .55 || nx > .32 && nz > .08)) return true;
+        if (lum > cut) return false;
         if (x > cabinRear && x < cabinFront) return true;
         // Rear hatch glass can sit behind the measured roof trailing edge.
         if (x > X0 + 1 && x <= cabinRear && nx < -0.18 && nz > 0.08) return true;
@@ -255,7 +274,7 @@ public sealed partial class CarShade
         double t = (z - H * 0.02) / (H * 0.30);
         if (t >= 1 || t <= -0.35) return;
         double f = t <= 0 ? 1 : Math.Pow(1 - t, 1.8);
-        f *= 0.62;
+        f *= .38;
         double nr = (Neon >> 16) & 255, ng = (Neon >> 8) & 255, nb = Neon & 255;
         px[o] = Pixels.Clamp8(px[o] * (1 - f * 0.55) + nr * f);
         px[o + 1] = Pixels.Clamp8(px[o + 1] * (1 - f * 0.55) + ng * f);

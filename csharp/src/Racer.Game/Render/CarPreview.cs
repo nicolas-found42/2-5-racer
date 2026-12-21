@@ -22,7 +22,7 @@ public static class CarPreview
         using (var shadow = new SKPaint { Color = SKColors.White.WithAlpha(102) })
             Stack.DrawShadowLive(cv, m, mesh, x, y, ang, 0, scale, shadow);
         if (look != null) EffectFx.PreviewBefore(cv, stockModel, m, look, x, y, scale, ang, fit, Stack.Sq);
-        Stack.DrawLive(cv, m, mesh, x, y, ang, new ProjectOptions { Scale = scale });
+        Stack.DrawLive(cv, m, mesh, x, y, ang, new ProjectOptions { Scale = scale, Studio = true });
         return bmp;
     }
 
@@ -56,7 +56,7 @@ public static class CarPreview
         var fit = CarFit.For(car.Id);
         DrawFootprint(cv, car, cx, cy, zoom, ang, elevation);
         if (look != null) EffectFx.PreviewBefore(cv, stockModel, m, look, cx, cy, zoom, ang, fit, elevation);
-        Stack.DrawLive(cv, m, mesh, cx, cy, ang, new ProjectOptions { Scale = zoom }, true, false, elevation);
+        Stack.DrawLive(cv, m, mesh, cx, cy, ang, new ProjectOptions { Scale = zoom, Studio = true }, true, false, elevation);
         return bmp;
     }
 

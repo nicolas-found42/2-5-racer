@@ -30,7 +30,19 @@ class TestCustomizationJudge(unittest.TestCase):
         score, _, passed = judge.score_answers(self.answers)
         self.assertFalse(passed["body_attached"])
         self.assertTrue(passed["body_blends"])
-        self.assertAlmostEqual(score, 100 * 18 / 19)
+        self.assertAlmostEqual(score, 100 * 37 / 38)
+
+    def test_details_are_distinct_and_have_equal_weight(self):
+        self.assertEqual((len(judge.ORIGINAL), len(judge.DETAILS), len(judge.QUESTIONS)), (19, 19, 38))
+        self.assertEqual(len(set(judge.QUESTIONS.values())), 38)
+        for name in judge.DETAILS:
+            self.answers[name]["noul"] = .49
+        score, _, passed = judge.score_answers(self.answers)
+        self.assertEqual(score, 50)
+        self.assertEqual(judge.breakdown(passed), {
+            "original": {"passed": 19, "total": 19}, "details": {"passed": 0, "total": 19}})
+        with self.assertRaises(ValueError):
+            judge.validate(dict(self.raw, answers={k: self.answers[k] for k in judge.ORIGINAL}))
 
     def test_replacing_any_evidence_invalidates_cached_decision(self):
         with tempfile.TemporaryDirectory() as tmp:

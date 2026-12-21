@@ -55,7 +55,7 @@ public sealed partial class GameUi
             int width = (int)(Math.Ceiling(((Sim.Hypot(model.Sx, model.Sy) / 2 + model.Sz) * scale + 1) / 16) * 32);
             if (!painting) _pick = null;
             else if (_pick?.Length != width * width) _pick = new PanelPoint?[width * width];
-            var sprite = CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale, Pick = _pick }, elevation, 2);
+            var sprite = CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale, Studio = true, Pick = _pick }, elevation, 2);
             _shopSprite?.Dispose();
             _shopSprite = SKImage.FromBitmap(sprite);
             _shopView = key;

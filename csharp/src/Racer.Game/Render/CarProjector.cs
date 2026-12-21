@@ -6,6 +6,7 @@ namespace Racer.Game.Render;
 public struct ProjectOptions
 {
     public double Roll, Pitch, Spread = 1, Scale, Dark;
+    public bool Studio;
     public PanelPoint?[]? Pick;
     public ProjectOptions() { }
 }
@@ -75,6 +76,18 @@ public static class CarProjector
             pr[i + 6] = (float)eye;
             pr[i + 3] = (float)(.73 + .36 * light);
             pr[i + 4] = (float)(v[i + 8] / 255 * (22 * sun + 7 * sky) * (1 - o.Dark * .7));
+            if (o.Studio)
+            {
+                // Two broad softboxes above the turntable and a cooler strip
+                // along its back edge. Compute reflection weights once per vertex.
+                double height = Math.Clamp(z / m.Spec.Sz, 0, 1);
+                double reflected = 2 * eye * nz - sq;
+                double strip = Math.Max(0, 1 - Math.Abs(reflected - .42) * 3.4);
+                double edge = Math.Max(0, 1 - Math.Abs(eye)) * Math.Max(0, nz + .25);
+                double specular = Math.Min(1, v[i + 8] / 120.0);
+                pr[i + 7] = (float)(.80 + .25 * Math.Min(1, 2.2 * height) + .18 * Math.Max(0, nx * .58 + nz * .65));
+                pr[i + 8] = (float)((10 + 34 * specular) * strip * strip + 35 * edge * edge);
+            }
             left = Math.Min(left, pr[i]); right = Math.Max(right, pr[i]);
             top = Math.Min(top, pr[i + 1]); bottom = Math.Max(bottom, pr[i + 1]);
         }
@@ -160,6 +173,16 @@ public static class CarProjector
                             o.Pick[x/samples+width*(y/samples)] = body ? shade.Locate(Lerp(0),Lerp(1),Lerp(2),Lerp(11),Lerp(12)) : null;
                         shade.Pixel(pixels, offset, body, glass, Lerp(0), Lerp(1), Lerp(2), Lerp(10), Lerp(11), Lerp(12),
                             pr[a + 6] * wa + pr[b + 6] * wb + pr[d + 6] * wd, part);
+                    }
+                    if (o.Studio)
+                    {
+                        // Light the final material so the colour mask and the panel picker
+                        // see the original texture even on a bright reflection.
+                        double fill = pr[a + 7] * wa + pr[b + 7] * wb + pr[d + 7] * wd;
+                        double reflection = pr[a + 8] * wa + pr[b + 8] * wb + pr[d + 8] * wd;
+                        pixels[offset] = Pixels.Clamp8(pixels[offset] * fill + reflection * .82);
+                        pixels[offset + 1] = Pixels.Clamp8(pixels[offset + 1] * fill + reflection * .91);
+                        pixels[offset + 2] = Pixels.Clamp8(pixels[offset + 2] * fill + reflection);
                     }
                 }
         }

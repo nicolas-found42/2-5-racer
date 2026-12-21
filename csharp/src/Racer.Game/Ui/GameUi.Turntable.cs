@@ -29,7 +29,7 @@ public sealed partial class GameUi
         var key = (model.Name, angle, elevation);
         if (_shopSprite == null || key != _shopView)
         {
-            var sprite = CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale }, elevation, 2);
+            var sprite = CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale, Studio = true }, elevation, 2);
             _shopSprite?.Dispose();
             _shopSprite = SKImage.FromBitmap(sprite);
             _shopView = key;

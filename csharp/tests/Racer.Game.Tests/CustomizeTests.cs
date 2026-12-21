@@ -163,6 +163,61 @@ public class CustomizeTests
         Assert.True(misses.Count == 0, string.Join(", ", misses));
     }
 
+    [Theory]
+    [InlineData("gt4_bmw_0004")]
+    [InlineData("gt4_subr0017")]
+    public void SlimPlateKeepsItsCarrierAgainstRecessedPanels(string id)
+    {
+        var spec = Catalog.ById[id];
+        var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var look = CarLook.Stock.With(Mods.Get("plate"), 3);
+        var plate = CarKit.Build(CarFit.For(id)!, look, spec.Factory, spec.Factory, mesh);
+        Assert.NotEmpty(plate.Indices);
+        Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(plate, mesh));
+    }
+
+    [Fact]
+    public void StudioLightingPreservesSilhouetteAndPaintPicker()
+    {
+        const string id = "gt4_daih0015";
+        var spec = Catalog.ById[id];
+        var source = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
+        var look = CarLook.Stock.With(Mods.Get("paint"), 5).With(Mods.Get("rims"), 1);
+        var (mesh, model) = CarKit.Resolve(source, CarModel.Get(id), look);
+        var options = new ProjectOptions { Scale = 1.5 };
+        int width = CarProjector.Project(model, mesh, .45, options, .22, 2).Width;
+        var original = new PanelPoint?[width * width];
+        options.Pick = original;
+        var a = CarProjector.Project(model, mesh, .45, options, .22, 2).Pixels;
+        options.Pick = new PanelPoint?[original.Length];
+        options.Studio = true;
+        var b = CarProjector.Project(model, mesh, .45, options, .22, 2).Pixels;
+        Assert.Contains(original, point => point != null);
+        Assert.True(original.SequenceEqual(options.Pick));
+        Assert.Equal(a.Select(p => p.Alpha), b.Select(p => p.Alpha));
+        Assert.False(a.SequenceEqual(b));
+    }
+
+    [Fact]
+    public void BrightBakedGlassRejectsPaintWithoutTintingBrightTrim()
+    {
+        const string id = "gt_simulation_mmgrr";
+        var look = CarLook.Stock.With(Mods.Get("paint"), 5).With(Mods.Get("tint"), 3);
+        var model = CarShade.Apply(CarModel.Get(id), CarFit.For(id)!, look, 0xff0000, 0);
+        byte[] original = [195, 204, 211];
+        foreach (double side in new[] { -1.0, 1.0 })
+        {
+            byte[] pixel = [.. original];
+            model.Shade!.Pixel(pixel, 0, true, false, 75, 32 + side * 28, 39, 0, side, .1, .8);
+            Assert.Equal(original, pixel);
+            byte[] door = [145, 20, 27];
+            model.Shade.Pixel(door, 0, true, false, 75, 32 + side * 28, 39, 0, side, .1, .8);
+            Assert.NotEqual(new byte[] { 145, 20, 27 }, door);
+            model.Shade.Pixel(pixel, 0, true, false, 75, 32 + side * 28, 24, 0, side, .1, .8);
+            Assert.NotEqual(original, pixel);
+        }
+    }
+
     [Fact]
     public void SirionGrilleClearsThePlateAndRailReachesBothArches()
     {

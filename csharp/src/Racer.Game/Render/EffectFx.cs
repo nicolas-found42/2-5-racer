@@ -91,8 +91,8 @@ public static class EffectFx
         var style = Mods.ResolveStyle(look);
         if (model.Shade is { Neon: >= 0 } shade)
         {
-            // Faint ground-plane halo under the car footprint; the main underglow read comes from CarShade's
-            // neon wash on the lower body so nothing spills out as a coloured blob across the floor.
+            // Two light sources follow the sills on the ground plane. Keep
+            // the reflected colour on the body weaker than the light below.
             double cx = x, cy = y;
             double rx = fit != null ? fit.L * .45 : stock.Sx * .46;
             double ry = fit != null ? Math.Max(fit.Hw, fit.W / 2) : stock.Sy * .46;
@@ -101,7 +101,8 @@ public static class EffectFx
             cv.Scale(1f, (float)elevation);
             cv.RotateRadians((float)ang);
             cv.Scale((float)scale, (float)scale);
-            Underglow(cv, 0, 0, rx * .86, ry * .80, shade.Neon, clock, style.NeonMode, true, 0.32f);
+            for (int side = -1; side <= 1; side += 2)
+                Underglow(cv, 0, side * ry * .69, rx * .93, ry * .78, shade.Neon, clock, style.NeonMode, true, .52f);
             cv.Restore();
         }
         // Exhaust / nitrous flames: drawn on the ground layer behind the car so overlaps are occluded by the body.

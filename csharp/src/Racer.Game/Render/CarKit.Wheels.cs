@@ -192,7 +192,7 @@ public static partial class CarKit
         }
 
         /// <summary>A spoke from radius r0 to r1 centred on angle a, with angular half-widths w0 and w1, twisted by twist radians at the tip.</summary>
-        public void Spoke(double a, double r0, double r1, double w0, double w1, double depth, int rgb, int gloss, double twist = 0, int steps = 1)
+        public void Spoke(double a, double r0, double r1, double w0, double w1, double depth, int rgb, int gloss, double twist = 0, int steps = 1, bool bevel = true)
         {
             for (int i = 0; i < steps; i++)
             {
@@ -200,7 +200,21 @@ public static partial class CarKit
                 double ra = r0 + (r1 - r0) * t0, rb = r0 + (r1 - r0) * t1;
                 double ca = a + twist * t0, cb = a + twist * t1;
                 double wa = (w0 + (w1 - w0) * t0) / Math.Max(0.3, ra) * r0, wb = (w0 + (w1 - w0) * t1) / Math.Max(0.3, rb) * r0;
-                B.Quad(At(ca - wa, ra, depth), At(cb - wb, rb, depth), At(cb + wb, rb, depth), At(ca + wa, ra, depth), Out, rgb, gloss);
+                // Keep grooves, badges and spinner graphics flat. The load-bearing
+                // spokes get a recessed centre and two chamfered edges.
+                if (!bevel)
+                {
+                    B.Quad(At(ca - wa, ra, depth), At(cb - wb, rb, depth), At(cb + wb, rb, depth), At(ca + wa, ra, depth), Out, rgb, gloss);
+                    continue;
+                }
+                double da = depth - .09 * (1 - t0), db = depth - .09 * (1 - t1);
+                var rootLeft = At(ca - wa * .68, ra, da);
+                var tipLeft = At(cb - wb * .68, rb, db);
+                var tipRight = At(cb + wb * .68, rb, db);
+                var rootRight = At(ca + wa * .68, ra, da);
+                B.Quad(rootLeft, tipLeft, tipRight, rootRight, Out, rgb, gloss);
+                B.Quad(At(ca - wa, ra, da - .09), At(cb - wb, rb, db - .09), tipLeft, rootLeft, Out, Shade(rgb, .55), gloss);
+                B.Quad(rootRight, tipRight, At(cb + wb, rb, db - .09), At(ca + wa, ra, da - .09), Out, Shade(rgb, 1.22), gloss);
             }
         }
 
@@ -253,7 +267,7 @@ public static partial class CarKit
         // negative space reading clearly from a distance so the wheel never flattens into a grey disc.
         w.Disc(cover, 0.06, dark, 10);
         Rotor(w, r, trim.Rotor);
-        w.Disc(r * 0.86, 0.10, dark, 15);
+        w.Ring(r * .69, r * .89, .10, 0x0e1014, 10);
         if (caliper >= 0) w.Sector(r * 0.50, r * 0.72, Math.PI * 0.56, Math.PI * 0.82, 0.16, caliper, 55);
         w.Barrel(r, 0.06 - width * 0.9, face, Shade(rgb, 0.42), gloss / 2);
         double hub = r * 0.24;
@@ -323,7 +337,15 @@ public static partial class CarKit
             case 16: Spokes(w, 3, r, 0.32, 0.19, 0, spoke, bright, gloss); break;
         }
         // Lip and centre cap over everything; the lip widens when a custom finish is chosen so it reads clearly.
-        w.Ring(r * lipInner, r, face, lip, lipGloss);
+        // A rolled lip catches the overhead light along its inner bevel.
+        w.Ring(r * lipInner, r * .965, face, lip, lipGloss);
+        w.Ring(r * .965, r, face + .015, Shade(lip, 1.28), lipGloss);
+        for (int i = 0; i < Segments; i++)
+        {
+            double a = Math.Tau * i / Segments, b = Math.Tau * (i + 1) / Segments;
+            w.B.Quad(w.At(a, r * .86, .23), w.At(a, r * lipInner, face),
+                w.At(b, r * lipInner, face), w.At(b, r * .86, .23), w.Out, Shade(lip, .72), lipGloss);
+        }
         CenterCap(w, r, hub, spoke, shade, rgb, gloss, trim);
         Spinner(w, r, hub, spoke, rgb, trim);
     }
@@ -332,6 +354,6 @@ public static partial class CarKit
     {
         double hub = r * 0.24;
         for (int i = 0; i < n; i++)
-            w.Spoke(Math.PI * 2 * i / n + Math.PI / 2, hub, r * 0.9, rootWidth * r * 2.4 / n, tipWidth * r * 2.4 / n, depth, rgb, gloss, twist, steps);
+            w.Spoke(Math.PI * 2 * i / n + Math.PI / 2, hub, r * 0.9, rootWidth * 12 / n, tipWidth * 12 / n, depth, rgb, gloss, twist, steps);
     }
 }

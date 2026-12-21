@@ -17,11 +17,13 @@ public static partial class CarKit
     {
         var w = f.WheelAt(axle)!.Value;
         double k = Scale(f), cx = w.X, cz = w.Z;
-        double r0 = w.R + Math.Max(0.35, Math.Min(w.Gap, 3.5) - 0.25);
+        double crown = w.R + Math.Max(stance.Drop + .35, Math.Min(w.Gap, 3.5) - .25);
         double bodyW = Math.Min(f.Hw - 0.2, Math.Max(w.Face + 0.4, f.SideAt(cx).W + 0.3));
         // The body drops after assembly. Leave room above the tyre
         // crown and cover the same width and offset used by the rim.
-        r0 = Math.Max(r0, w.R + stance.Drop + .35);
+        // Lowering needs radial clearance above the hub. Applying that
+        // same increase horizontally leaves a step where the skirt ends.
+        double toe = w.R + .55;
         double tyreOut = w.Face + stance.Push + stance.Width;
         // Radial band, outward reach from the body, extra cover past the tyre, superellipse power (1 round, lower squarer).
         var (band, reach, cover, p) = style switch
@@ -33,16 +35,19 @@ public static partial class CarKit
         };
         double root = bodyW - 1.3;
         double yTop = Math.Min(f.Hw + 7.0, Math.Max(bodyW + reach, tyreOut + cover));
-        double r1Max = r0 + band;
+        double r1Max = crown + band;
 
         // Ends stop on the lower body edge on each side of the wheel and inside the car's length.
         bool front = axle == 1;
-        double bottomAhead = front ? f.NoseZ : f.SideAt(cx + r1Max).Z;
-        double bottomBehind = front ? f.SideAt(cx - r1Max).Z : f.TailZ;
+        // The outboard edge of a bumper sweeps up from the measured
+        // centreline. End the lip in its shoulder, above the lower splitter.
+        double rise = Clamp(w.R * .18, 1.1, 2.5);
+        double bottomAhead = front ? f.NoseZ + rise : SkirtSide(f, cx + r1Max).Low;
+        double bottomBehind = front ? SkirtSide(f, cx - r1Max).Low : f.TailZ + rise;
         // Invert the same superellipse used in Dir. A circular angle makes
         // squared flares hang below the rocker at both ends.
         double AngleInput(double v) => Math.CopySign(Math.Pow(Math.Min(1, Math.Abs(v)), 1 / p), v);
-        double EndAngle(double bottom) => Math.Asin(AngleInput(Clamp((bottom + .6 - cz) / r0, -.3, .5)));
+        double EndAngle(double bottom) => Math.Asin(AngleInput(Clamp((bottom + .45 - cz) / toe, -.55, .5)));
         double ta = EndAngle(bottomAhead), tb = Math.PI - EndAngle(bottomBehind);
         double aheadRoom = (f.X1 - 2.0 - cx) / r1Max, behindRoom = (f.X0 + 2.0 - cx) / r1Max;
         if (aheadRoom < 1) ta = Math.Max(ta, Math.Acos(AngleInput(Math.Max(-.2, aheadRoom))));
@@ -55,7 +60,7 @@ public static partial class CarKit
             return (Math.Sign(c) * Math.Pow(Math.Abs(c), p), Math.Sign(sn) * Math.Pow(Math.Abs(sn), p));
         }
 
-        int n = 19;
+        int n = 29;
         var rings = new List<V3[]>();
         var bolts = new List<(double Rho, double Y, double Dx, double Dz)>();
         for (int i = 0; i < n; i++)
@@ -63,37 +68,59 @@ public static partial class CarKit
             double t = ta + (tb - ta) * i / (n - 1);
             double e = Smooth(Math.Min(t - ta, tb - t) / 0.5);
             var (dx, dz) = Dir(t);
-            double yIn = root;
-            if (b.Source != null)
-            {
-                double surface = MeshSide(b.Source, f, cx + r1Max * dx, cz + r1Max * dz, s);
-                yIn = Math.Min(root, Math.Max(bodyW - 5, surface - .95));
-            }
+            // The shifted tyre centre is at cz + Drop before the body moves.
+            // The linear envelope also contains every point of the shifted circle.
+            double r0 = toe + (crown - toe) * Math.Max(0, dz);
+            double surface = b.Source == null ? bodyW :
+                MeshSide(b.Source, f, cx + (r0 + band) * dx, cz + (r0 + band) * dz, s, bodyW);
+            double yIn = Math.Min(root, Math.Max(bodyW - 5, surface - .95));
             double yOut = style == 1 ? yIn + 0.8 + (yTop - yIn - 0.8) * (0.6 + 0.4 * e) : yIn + 0.9 + (yTop - yIn - 0.9) * (0.3 + 0.7 * e);
             // Carry the lip into the rocker as the arch turns down. Sample
             // the outside of the return, beyond the cutout in the wheel well.
             bool sill = front ? dx < 0 : dx > 0;
             double r1 = r0 + band * (sill ? 1 : 0.6 + 0.4 * e);
-            if (dz < .25) yIn = Math.Min(yIn, bodyW - 3.5);
-            if (sill && dz < .25)
+            double foot = 1 - Smooth((dz + .08) / .49);
+            yIn = Math.Min(yIn, root - 2.2 * foot);
+            if (sill)
             {
-                yOut = Math.Max(yOut, f.SideAt(cx + r1 * dx).W + .85);
+                double join = SkirtSide(f, cx + r1 * dx).Surf + .84;
+                yOut += (join - yOut) * foot;
             }
+            else if (foot > 0)
+            {
+                // Broaden the buried return towards the bumper while
+                // drawing the end of the visible lip back into its skin.
+                double room = dx > 0 ? f.X1 - cx : cx - f.X0;
+                r1 += Math.Min(foot * band, Math.Max(0, room - r1));
+                double corner = b.Source == null ? bodyW :
+                    MeshSide(b.Source, f, cx + r1 * dx, cz + r1 * dz, s, surface);
+                double target = Clamp(corner - .2, bodyW - 5, yTop);
+                yOut += (target - yOut) * foot;
+                yIn = Math.Min(yIn, target - .95);
+            }
+            yOut = Math.Max(yOut, yIn + .65);
             // Never rise above the body's own top at the flare's inner edge: the flare follows the fender instead of floating.
             if (dz > 0.15)
             {
                 double zTop = TopSurf(f, cx + r1 * dx, f.Yc + s * yIn) - 0.35;
                 r1 = Math.Max(r0 + 0.8, Math.Min(r1, (zTop - cz) / dz));
             }
+            // Feather the outer edge into the measured panel. Retain a deep
+            // inboard return for contact behind the visible rounded shoulder.
+            double seat = Clamp(surface - .12, yIn, yOut - .50);
             double m = yOut - yIn, bd = r1 - r0;
             (double R, double Y)[] sec = style switch
             {
                 1 => [(r0, yIn), (r0, yOut - 0.35), (r0 + 0.35, yOut), (r1, yOut - 0.3), (r1, yIn)],
-                2 => [(r0, yIn), (r0, yOut - 0.45), (r0 + 0.45, yOut), (r0 + 0.55 * bd, yOut - 0.12 * m), (r1 - 0.3, yIn + 0.4 * m), (r1, yIn)],
-                3 => [(r0, yIn), (r0, yOut), (r1 - 0.45, yOut), (r1, yOut - 0.45), (r1, yIn)],
-                _ => [(r0, yIn), (r0, yOut - 0.6), (r0 + 0.6, yOut), (r0 + 0.45 * bd, yOut - 0.12 * m), (r0 + 0.82 * bd, yIn + 0.42 * m), (r1, yIn + 0.1 * m), (r1, yIn)],
+                2 => [(r0, yIn), (r0, yOut - 0.45), (r0 + 0.45, yOut), (r0 + 0.55 * bd, yOut - 0.12 * m), (r1 - 0.3, yIn + 0.4 * m), (r1, seat), (r1, yIn)],
+                3 => [(r0, yIn), (r0, yOut), (r0 + .54 * bd, yOut), (r0 + .79 * bd, yOut - .32), (r1, seat), (r1, yIn)],
+                _ => [(r0, yIn), (r0, yOut - 0.6), (r0 + 0.6, yOut), (r0 + 0.45 * bd, yOut - 0.12 * m), (r0 + 0.82 * bd, yIn + 0.42 * m), (r1, seat), (r1, yIn)],
             };
-            rings.Add([.. sec.Select(q => new V3(cx + q.R * dx, f.Yc + s * q.Y, cz + q.R * dz))]);
+            // Roll the last section level with the sill. A radial cut
+            // leaves the outside corner hanging below the blade.
+            double level = dz < 0 ? foot : 0;
+            rings.Add([.. sec.Select(q => new V3(cx + q.R * dx, f.Yc + s * q.Y,
+                cz + (q.R + (r0 - q.R) * level) * dz))]);
             if (i == n / 3 || i == 2 * n / 3)
                 rings[^1][^1] = Seat(b, rings[^1][^1]);
             if ((style == 5 || style == 2) && i % 3 == 0 && i > 0 && i < n - 1)

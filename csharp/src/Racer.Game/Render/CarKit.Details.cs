@@ -4,7 +4,7 @@ namespace Racer.Game.Render;
 
 public static partial class CarKit
 {
-    private const int LensSmoke = 0x22262c, PlateWhite = 0xc9c7ba, PlateBlue = 0x1b3a74;
+    private const int LensSmoke = 0x22262c, PlateWhite = 0xe8e6db, PlateBlue = 0x1b3a74;
     private const int PlateGold = 0xba983d, PlateInk = 0x15181d, AlloyBright = 0xa4adb8, AnodisedRed = 0xbe2b2b;
 
     /// <summary>Exterior trim: grilles, mirrors, plates, bonnet pins, lamp covers, wipers, tow hooks and aerials.</summary>
@@ -154,39 +154,52 @@ public static partial class CarKit
         const double p0 = 1.04, p1 = 1.10, p2 = 1.16;
         void Bar(double yc, double w, double zc, double h, int rgb, int gloss = 60) =>
             plate.Layer(yc - w, yc + w, zc - h, zc + h, p2, 0.26, rgb, gloss);
-        void Glyphs3(double zc, double h, int rgb) { foreach (double off in new[] { -0.40, 0.0, 0.40 }) Bar(c + off * pw, pw * 0.13, zc, h, rgb); }
+        // A small 2/5 registration. Draw each stroke on the common plate
+        // plane, leaving clear space for the edge band and fasteners.
+        void Registration(int ink, double centre, double z, double h)
+        {
+            double w = Math.Min(pw * .20, h * .85);
+            foreach (int side in new[] { -1, 1 })
+            {
+                double y = centre + side * w * 1.7;
+                for (int row = -1; row <= 1; row++)
+                    Bar(y, w, z + row * h * .82, h * .18, ink);
+                Bar(y - side * w * .78, w * .22, z + h * .41, h * .42, ink);
+                Bar(y + side * w * .78, w * .22, z - h * .41, h * .42, ink);
+                Bar(c + side * pw * .86, .16, mid, .16, 0x6d737a);
+            }
+            Bar(centre, w * .24, z, h * .13, ink);
+        }
         switch (style)
         {
-            case 1: // Classic: dark rim, pale face, three dark registration blocks, small red tag.
+            case 1: // Classic: dark rim, pale face, registration, small red tag.
                 plate.Layer(c - pw - 0.26, c + pw + 0.26, zLo - 0.22, zHi + 0.20, p0, 0.38, PlateInk, 35);
                 plate.Layer(c - pw, c + pw, zLo, zHi, p1, 0.36, PlateWhite, 60);
-                Glyphs3(mid, hh * 0.34, PlateInk);
+                Registration(PlateInk, c, mid, hh * .73);
                 Bar(c + pw * 0.80, pw * 0.07, zLo + 0.45, 0.20, 0xb23a30);
                 break;
-            case 2: // Euro: pale face, blue side band with a tiny pale mark, dark registration blocks.
+            case 2: // Euro: pale face, blue side band with a tiny pale mark, registration.
                 plate.Layer(c - pw * 1.06, c + pw * 1.06, zLo - 0.22, zHi + 0.20, p0, 0.38, PlateInk, 38);
                 plate.Layer(c - pw * 0.98, c + pw * 0.98, zLo, zHi, p1, 0.36, PlateWhite, 65);
                 plate.Layer(c - pw * 0.98, c - pw * 0.70, zLo, zHi, p1 + 0.04, 0.30, PlateBlue, 55);
-                foreach (double off in new[] { -0.28, 0.12, 0.50 }) Bar(c + off * pw, pw * 0.14, mid, hh * 0.34, PlateInk);
+                Registration(PlateInk, c + .11 * pw, mid, hh * .74);
                 break;
-            case 3: // Slim: compact strip with two blocks.
-                double sm = mid - hh * 0.08, sl = hh * 0.70;
+            case 3: // Slim: compact strip with registration.
+                double sm = mid, sl = hh * .77;
                 plate.Layer(c - pw * 1.06, c + pw * 1.06, sm - sl - 0.20, sm + sl + 0.18, p0, 0.38, Carbon, 60);
                 plate.Layer(c - pw, c + pw, sm - sl, sm + sl, p1, 0.34, PlateWhite, 62);
-                Bar(c - pw * 0.30, pw * 0.16, sm, sl * 0.38, PlateInk);
-                Bar(c + pw * 0.30, pw * 0.16, sm, sl * 0.38, PlateInk);
+                Registration(PlateInk, c, sm, sl * .77);
                 break;
-            case 4: // Vanity: gold border, dark field, two gold blocks.
+            case 4: // Vanity: gold border, dark field, registration.
                 plate.Layer(c - pw * 1.02, c + pw * 1.02, zLo - 0.22, zHi + 0.20, p0, 0.38, PlateGold, 85);
                 plate.Layer(c - pw * 0.88, c + pw * 0.88, zLo + 0.26, zHi - 0.26, p1, 0.34, PlateInk, 45);
-                Bar(c - pw * 0.28, pw * 0.15, mid, hh * 0.36, PlateGold, 80);
-                Bar(c + pw * 0.28, pw * 0.15, mid, hh * 0.36, PlateGold, 80);
+                Registration(PlateGold, c, mid, hh * .66);
                 break;
-            default: // Carbon: steel rim, carbon field, slim lighter top band, pale registration blocks.
+            default: // Carbon: steel rim, carbon field, slim lighter top band, registration.
                 plate.Layer(c - pw * 1.08, c + pw * 1.08, zLo - 0.22, zHi + 0.20, p0, 0.38, 0x6c7581, 65);
                 plate.Layer(c - pw, c + pw, zLo, zHi, p1, 0.40, Carbon, 75);
                 plate.Layer(c - pw * 0.94, c + pw * 0.94, zHi - 0.40, zHi - 0.14, p1 + 0.04, 0.30, CarbonHi, 65);
-                Glyphs3(mid - hh * 0.10, hh * 0.30, PlateWhite);
+                Registration(PlateWhite, c, mid - hh * .06, hh * .68);
                 break;
         }
     }

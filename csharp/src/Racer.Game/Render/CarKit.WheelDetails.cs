@@ -30,7 +30,7 @@ public static partial class CarKit
     /// <summary>Rotor ring and face pattern, drawn behind the spokes at a depth the gaps expose.</summary>
     private static void Rotor(Corner w, double r, int style)
     {
-        int baseRgb = style == 4 ? 0x262a31 : 0x2d323a;
+        int baseRgb = style == 4 ? 0x383e46 : 0x434851;
         int baseGloss = style == 4 ? 55 : 25;
         // Compact darker rotor leaves a dark backdrop behind the spokes so every rim design reads clearly.
         w.Ring(r * .34, r * .68, .12, baseRgb, baseGloss);
@@ -43,7 +43,7 @@ public static partial class CarKit
                 for (int i = 0; i < 8; i++)
                 {
                     double a = Math.PI * 2 * i / 8;
-                    w.Spoke(a, r * .38, r * .65, r * .024, r * .016, d, dark, 10, .18, 2);
+                    w.Spoke(a, r * .38, r * .65, r * .024, r * .016, d, dark, 10, .18, 2, bevel: false);
                 }
                 break;
             case 2: // drilled: rings of small holes
@@ -62,7 +62,7 @@ public static partial class CarKit
                         w.Hole(Math.PI * 2 * i / 9 + ring * .18, rr, r * .040, d, dark, 8);
                 }
                 for (int i = 0; i < 6; i++)
-                    w.Spoke(Math.PI * 2 * i / 6 + .26, r * .40, r * .65, r * .018, r * .012, d + .005, 0x30343b, 20, .12, 2);
+                    w.Spoke(Math.PI * 2 * i / 6 + .26, r * .40, r * .65, r * .018, r * .012, d + .005, 0x30343b, 20, .12, 2, bevel: false);
                 break;
             case 4: // carbon-ceramic: dark disc with a bright swept wear band
                 w.Ring(r * .42, r * .67, d, 0x69717c, 70);
@@ -101,6 +101,9 @@ public static partial class CarKit
         if (t.Cap == 0)
         {
             w.Disc(hub, d, shade, gloss);
+            w.Ring(hub * .8, hub, d + .012, Shade(rimRgb, 1.18), 115);
+            w.Disc(hub * .39, d + .02, dark, 90);
+            w.Disc(hub * .25, d + .03, rimRgb, gloss);
             for (int i = 0; i < 5; i++) w.Hole(Math.PI * 2 * i / 5 + .3, hub * .62, hub * .12, spokeDepth + .1, dark);
             return;
         }
@@ -115,7 +118,7 @@ public static partial class CarKit
             case 2: // star crest
                 w.Disc(cap, d, dark, 40);
                 for (int i = 0; i < 5; i++)
-                    w.Spoke(Math.PI * 2 * i / 5 + Math.PI / 2, cap * .12, cap * .86, cap * .16, cap * .04, d + .015, metal, 130);
+                    w.Spoke(Math.PI * 2 * i / 5 + Math.PI / 2, cap * .12, cap * .86, cap * .16, cap * .04, d + .015, metal, 130, bevel: false);
                 w.Disc(cap * .17, d + .03, 0xf2f3f5, 150);
                 break;
             case 3: // hex nut
@@ -138,7 +141,7 @@ public static partial class CarKit
                 w.Disc(cap, d, 0xd4a53a, 145);
                 w.Ring(cap * .54, cap * .74, d + .015, 0x3a2a10, 75);
                 for (int i = 0; i < 4; i++)
-                    w.Spoke(Math.PI * 2 * i / 4 + Math.PI / 4, cap * .16, cap * .60, cap * .10, cap * .03, d + .025, 0x3a2a10, 75);
+                    w.Spoke(Math.PI * 2 * i / 4 + Math.PI / 4, cap * .16, cap * .60, cap * .10, cap * .03, d + .025, 0x3a2a10, 75, bevel: false);
                 w.Disc(cap * .22, d + .035, 0xffd978, 155);
                 break;
             case 7: // chrome dome
@@ -161,13 +164,13 @@ public static partial class CarKit
             case 1: // three-point star spinner
                 w.Disc(cap, d, dark, 40);
                 for (int i = 0; i < 3; i++)
-                    w.Spoke(Math.PI * 2 * i / 3 + .4, cap * .12, cap * .95, cap * .18, cap * .05, d + .02, metal, 135);
+                    w.Spoke(Math.PI * 2 * i / 3 + .4, cap * .12, cap * .95, cap * .18, cap * .05, d + .02, metal, 135, bevel: false);
                 w.Disc(cap * .24, d + .04, 0xf2f3f5, 155);
                 break;
             case 2: // turbine spinner
                 w.Disc(cap * .88, d, dark, 40);
                 for (int i = 0; i < 8; i++)
-                    w.Spoke(Math.PI * 2 * i / 8, cap * .30, cap * .90, cap * .11, cap * .03, d + .02, metal, 125, .55, 2);
+                    w.Spoke(Math.PI * 2 * i / 8, cap * .30, cap * .90, cap * .11, cap * .03, d + .02, metal, 125, .55, 2, bevel: false);
                 w.Disc(cap * .28, d + .04, metal, 145);
                 break;
             case 3: // knock-off with three ears
