@@ -74,6 +74,6 @@ CI runs the same script on every pull request and keeps the pictures for two wee
 tools/package_macos.sh            # version from csharp/Directory.Build.props
 ```
 
-This publishes a self-contained `osx-arm64` build, builds the icon, assembles `dist/2-5 Racer.app` with the car data in `Contents/Resources/data`, ad-hoc signs it, runs a headless smoke test and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. CI builds the same zip on a pull request that changes the packaging script, a game project file or the workflow, and whenever you run the `package` workflow by hand. Pushing a tag such as `v1.0.0` builds it and attaches it to a GitHub release.
+This publishes a self-contained `osx-arm64` build, builds the icon, assembles `dist/2-5 Racer.app` with the car data in `Contents/Resources/data`, ad-hoc signs it, runs a headless smoke test and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. CI builds the same zip on a pull request that changes the packaging script or its workflow, and whenever you run the `package` workflow by hand. Pushing a tag such as `v1.0.0` builds it and attaches it to a GitHub release.
 
 The app is ad-hoc signed, not notarised. See the README for how to open it.

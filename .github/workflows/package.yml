@@ -1,7 +1,7 @@
 name: package
 
-# Builds the macOS app for a release tag, and on a pull request that changes how it is built, so that a tag is never the
-# first time. Nothing else waits for it: Mac runners can take many minutes to start.
+# Builds the macOS app for a release tag, by hand, and on a pull request that changes the packaging itself. Nothing else
+# waits for a Mac: they can take many minutes to start, and after 15 GitHub gives up and cancels the job.
 on:
   workflow_call:
   workflow_dispatch:
@@ -9,9 +9,6 @@ on:
     paths:
       - .github/workflows/package.yml
       - tools/package_macos.sh
-      - global.json
-      - csharp/Directory.Build.props
-      - csharp/src/**/*.csproj
 
 concurrency:
   group: package-${{ github.event.pull_request.number || github.run_id }}
