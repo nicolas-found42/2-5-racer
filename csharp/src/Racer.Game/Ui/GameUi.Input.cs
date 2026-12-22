@@ -30,6 +30,8 @@ public sealed partial class GameUi
         bool hb = k.Hb;
         if (k.PadOn)
         {
+            // driving with it counts as using it, like pressing a button; a worn trigger resting just off zero does not
+            if (k.PadSteer != 0 || k.PadThr > .1 || k.PadBrk > .1 || k.PadHb) _p.PadPrompts = true;
             if (Math.Abs(k.PadSteer) > Math.Abs(steer)) steer = Clamp(k.PadSteer, -1, 1);
             thr = Math.Max(thr, k.PadThr); brk = Math.Max(brk, k.PadBrk); hb = hb || k.PadHb;
         }
@@ -264,7 +266,6 @@ public sealed partial class GameUi
     {
         if (dir == _padDir) return;
         _padDir = dir; _padAgain = double.PositiveInfinity;
-        if (dir >= 0) _p.PadPrompts = true;
         if (dir < 0 || _app.State == GameState.Race || _screen == "") return;
         _padAgain = _clock + .4;
         PadEdge(dir);

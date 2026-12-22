@@ -315,14 +315,19 @@ public class MenuFlowTests
         using var g = new Scripted();
         var ui = g.App.Ui;
         g.StartRoam();
+        var k = g.App.Keys;
+        k.PadOn = true; k.PadThr = .05; g.Frames(5);
         ui.PadLost(); g.Frames(2);
         Assert.Equal("", g.Screen); // it was idle: the keyboard is driving
-        ui.PadDirection(14); g.Frames(2);
-        ui.PadLost(); g.Frames(2);
-        Assert.Equal("pause", g.Screen);
-        g.Key("Escape");
-        ui.PadDirection(-1); ui.PointerMove(300, 300); ui.PadLost(); g.Frames(2);
-        Assert.Equal("", g.Screen);
+        foreach (var (steer, thr, brk) in new[] { (.2, 0.0, 0.0), (0.0, .3, 0.0), (0.0, 0.0, .3) })
+        {
+            (k.PadSteer, k.PadThr, k.PadBrk) = (steer, thr, brk); g.Frames(5);
+            ui.PointerMove(300, 300); g.Frames(5); // a nudged mouse does not hand over the wheel
+            (k.PadSteer, k.PadThr, k.PadBrk) = (0, 0, 0); g.Frames(5);
+            ui.PadLost(); g.Frames(2);
+            Assert.Equal("pause", g.Screen);
+            g.Key("Escape");
+        }
     }
 
     [Fact]
