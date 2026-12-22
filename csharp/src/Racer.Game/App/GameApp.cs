@@ -154,8 +154,8 @@ public sealed partial class GameApp : IEffects
         Audio.Update(new CarAudio(car0.Rpm, car0.ShiftT, car0.Thr, car0.Slip, car0.Speed, car0.Spec.Drive), GameMode.Race, near, dt);
     }
 
-    /// <summary>One display frame. `now` is in seconds.</summary>
-    public void Frame(double now)
+    /// <summary>One display frame: advance the game and draw the world, unless nobody would see it. `now` is in seconds.</summary>
+    public void Frame(double now, bool draw = true)
     {
         double dt = Math.Min(0.1, now - Last > 0 ? now - Last : 0.016); Last = now;
         Fps += (1 / Math.Max(dt, 0.001) - Fps) * 0.05;
@@ -169,7 +169,7 @@ public sealed partial class GameApp : IEffects
             R.Cam.X = Run.Car.X;
             R.Cam.Y = Run.Car.Y;
         }
-        R.RenderFrame(World, Run, State == GameState.Attract, dt);
+        if (draw && !Ui.CoversWorld) R.RenderFrame(World, Run, State == GameState.Attract, dt);
     }
 
     public bool IsLoading => State == GameState.Loading;

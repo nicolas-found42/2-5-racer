@@ -1,7 +1,7 @@
 using Racer.Game.Platform;
 
 // racer --icon out.png                           the app icon
-// racer --shots <dir> [--size WxH] [--dpr N]   headless, silent screenshots of the real screens
+// racer --shots <dir> [--size WxH] [--dpr N] [--scene menus|garage|bench|dealer|race] [--pad]   headless, silent screenshots of the real screens
 // racer --parts out.png --cars a,b,c [--mod ID] [--option N] [--look id=n,..] [--angle A]   headless contact sheet of customization
 // racer                                         the game
 var a = args.ToList();
@@ -37,7 +37,7 @@ if (a.Contains("--parts"))
 if (a.Contains("--shots"))
 {
     var size = (Opt("--size") ?? "1440x900").Split('x');
-    return Shots.Run(Opt("--shots")!, float.Parse(size[0]), float.Parse(size[1]), float.Parse(Opt("--dpr") ?? "2"));
+    return Shots.Run(Opt("--shots")!, float.Parse(size[0]), float.Parse(size[1]), float.Parse(Opt("--dpr") ?? "2"), Opt("--scene"), a.Contains("--pad"));
 }
 // RACER_MUTE=1 or --mute never opens an audio device; --frames N and --capture file.png let a run with SDL's dummy drivers prove the loop
 bool muted = a.Contains("--mute") || Environment.GetEnvironmentVariable("RACER_MUTE") == "1";

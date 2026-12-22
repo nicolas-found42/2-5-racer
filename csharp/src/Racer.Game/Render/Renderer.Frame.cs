@@ -153,7 +153,7 @@ public sealed partial class Renderer
         }
         // --- light ---
         DrawLights(world, run, nObj, csx, csy);
-        if (!attract) NavDraw.Signs(ctx, run, ScrX, ScrY);
+        if (!attract) NavDraw.Signs(ctx, run, ScrX, ScrY, Plates.ConvertAll(r => new SKRect(r.Left * V.PixelW, r.Top * V.PixelH, r.Right * V.PixelW, r.Bottom * V.PixelH)));
     }
 
     private (string Name, int Radius, int Lift)? ModelGlow(SceneryModel m)

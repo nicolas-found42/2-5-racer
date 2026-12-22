@@ -14,19 +14,21 @@ public sealed partial class GameUi
     private WorkOrder? _quote;
     private int[] _draft = [];
     private static readonly string[] Tools = ["Fill", "Brush", "Ring", "Chevron", "Diamond", "Checks"];
-    private static readonly string[] Studio = ["Panel", "Tool", "Colour", "Across", "Height", "Size", "Rotate", "Flip"];
+    private static readonly string[] PaintRows = ["Panel", "Shape", "Color", "Across", "Up", "Size", "Rotation", "Mirrored"];
+    private static readonly (string, string)[] Pages = [("0", "Parts"), ("1", "Shop"), ("2", "Storage"), ("3", "Tuning"), ("4", "Decals")];
+    private static readonly string[] TuneNotes = ["Stiffer springs roll less and slide sooner.", "Higher settles faster after a bump.", "Lower looks better and leaves less travel.", "Higher pulls harder but lowers top speed.", "More boost, more power.", "Grip is best at 32 psi."];
     private int[] _brush = [0, 3, 0, 50, 50, 28, 0, 0];
-    private static readonly int[] Colors = Mods.Get("paint").Options.Where(o => o.Rgb >= 0).Select(o => o.Rgb).ToArray();
+    private static readonly (string Name, int Rgb)[] Colors = Mods.Get("paint").Options.Where(o => o.Rgb >= 0).Select(o => (o.Name, o.Rgb)).ToArray();
     private static readonly int[][] Options = Shop.Sockets.Select(s => Enumerable.Range(0, Shop.Catalog.Length)
         .Where(i => Shop.Catalog[i].Slot == s.Id).ToArray()).ToArray();
     private PanelPoint?[]? _pick;
     private SKRect _preview;
-    private string Panel => Shop.Panels[_brush[0]];
-    private SurfaceMark Brush => new(Colors[_brush[2]], _brush[1], _brush[3], _brush[4], _brush[5], _brush[6], _brush[7] != 0);
+    private string PanelId => Shop.Panels[_brush[0]];
+    private SurfaceMark Brush => new(Colors[_brush[2]].Rgb, _brush[1], _brush[3], _brush[4], _brush[5], _brush[6], _brush[7] != 0);
 
     private void OpenBench()
     {
-        if (_selected == null || !Shop.Supported(_selected.Id) || _confirmPart) return;
+        if (_selected == null || !Shop.Supported(_selected.Id)) return;
         _bench = true; _quote = null; _row = _variant = 0; _fitOnly = false;
         _page = BenchPage.Mounted;
         _draft = D.Shop.Read(_selected.Id).Tune.ToArray();
@@ -38,7 +40,7 @@ public sealed partial class GameUi
     {
         BenchPage.Bin => Tray(b, fit).Length,
         BenchPage.Tune => Shop.Dials.Length,
-        BenchPage.Studio => Studio.Length,
+        BenchPage.Studio => PaintRows.Length,
         _ => Shop.Sockets.Length
     };
     private static int Wrap(int n, int count) => count == 0 ? 0 : (n % count + count) % count;
@@ -59,21 +61,6 @@ public sealed partial class GameUi
         else if (_page == BenchPage.Catalog) _variant = Wrap(_variant + delta, Options[_row].Length);
         else _ang += delta * .35;
     }
-    private void BenchKey(string key)
-    {
-        switch (key)
-        {
-            case "Escape": case "Backspace": BenchAction("bback", null); break;
-            case "Enter": case "NumpadEnter": case "Space": BenchAction("bgo", null); break;
-            case "ArrowUp": BenchAction("bup", null); break;
-            case "ArrowDown": BenchAction("bdown", null); break;
-            case "ArrowLeft": BenchAction("bminus", null); break;
-            case "ArrowRight": BenchAction("bplus", null); break;
-            case "KeyQ": case "KeyE": case "Tab": BenchAction("bpage", Wrap((int)_page + (key == "KeyQ" ? -1 : 1), 5).ToString()); break;
-            case "KeyV": BenchAction("balt", null); break;
-            case "KeyF": BenchAction("bextra", null); break;
-        }
-    }
     private void BenchAction(string a, string? value)
     {
         if (!_bench || _selected is not { } car) return;
@@ -81,35 +68,22 @@ public sealed partial class GameUi
         var b = D.Shop.Read(id);
         var fit = CarFit.For(id)!;
         int n = RowCount(b, fit);
-        if (a == "bback")
-        {
-            if (_quote != null) _quote = null;
-            else { _bench = false; _pick = null; _ang = .55; }
-            return;
-        }
-        if (_quote != null)
-        {
-            if (a != "bgo") return;
-            string? error = D.Shop.Confirm(D, id, _quote, _clock);
-            _quote = null;
-            if (error != null) { Toast(error); return; }
-            _app.Save.Store(); _app.Audio.Buy();
-            _row = Math.Min(_row, Math.Max(0, RowCount(D.Shop.Read(id), fit) - 1));
-            Toast(_app.Save.Ok ? "Work complete" : "Save failed");
-            return;
-        }
+        if (a == "bback") { _bench = false; _pick = null; _quote = null; _ang = .55; return; }
         switch (a)
         {
             case "bpage":
-                var next = (BenchPage)int.Parse(value!);
+            case "bstep":
+                var next = (BenchPage)(a == "bpage" ? int.Parse(value!) : Wrap((int)_page + int.Parse(value!), 5));
                 if (!(next <= BenchPage.Catalog && _page <= BenchPage.Catalog)) _row = 0;
                 _page = next; _variant = 0; return;
+            case "brow" when int.Parse(value!) == _row && _page is BenchPage.Mounted or BenchPage.Bin: a = "bgo"; break; // a second click acts, like Enter
+            case "brow" when int.Parse(value!) == _row: return; // it is already chosen: keep its settings
             case "bup":
             case "bdown":
             case "brow":
                 _row = Wrap(a == "brow" ? int.Parse(value!) : _row + (a == "bup" ? -1 : 1), n);
                 _variant = 0; return;
-            case "bminus": case "bplus": Adjust(a == "bplus" ? 1 : -1); return;
+            case "bminus": case "bplus": case "badj": Adjust(a == "badj" ? int.Parse(value!) : a == "bplus" ? 1 : -1); return;
             case "bextra" when _page == BenchPage.Bin: _fitOnly = !_fitOnly; _row = 0; return;
             case "bextra" when _page == BenchPage.Catalog:
                 for (int step = 1; step <= Options[_row].Length; step++)
@@ -121,7 +95,7 @@ public sealed partial class GameUi
                         _variant = i; return;
                     }
                 }
-                Toast("No matching parts"); return;
+                Toast("Nothing here fits this car"); return;
             case "balt" when _page == BenchPage.Tune: _draft = Shop.Dials.Select(d => d.Stock).ToArray(); return;
             case "balt" when _page == BenchPage.Mounted: _page = BenchPage.Catalog; _variant = 0; return;
             case "bgo": case "balt": case "bextra": break;
@@ -137,9 +111,58 @@ public sealed partial class GameUi
             _ => a == "bextra" ? Job.Sheet : a == "balt" ? Job.Undo : Job.Paint
         };
         int index = _page == BenchPage.Bin ? Tray(b, fit)[_row] : _page == BenchPage.Catalog ? Options[_row][_variant] : 0;
-        string target = _page == BenchPage.Studio ? Panel : _page <= BenchPage.Catalog ? Shop.Sockets[_row].Id : "";
+        string target = _page == BenchPage.Studio ? PanelId : _page <= BenchPage.Catalog ? Shop.Sockets[_row].Id : "";
         var why = D.Shop.Quote(D, id, job, target, index, _clock, out _quote, _draft, Brush);
-        if (why != null) Toast(why);
+        if (why != null) { Toast(why); return; }
+        AskWork(id, fit, job, target, index);
+    }
+
+    /// <summary>Every job is priced and confirmed before anything is spent or moved.</summary>
+    private void AskWork(string id, CarFit fit, Job job, string target, int index)
+    {
+        var q = _quote!;
+        string part = job switch
+        {
+            Job.Buy or Job.Swap => $"{Shop.Mount(Shop.Catalog[index].Slot).Name}: {Shop.Catalog[index].Name}",
+            Job.Fit or Job.Sell => $"{Shop.Mount(D.Shop.Bin[index].Root.Slot).Name}: {D.Shop.Bin[index].Root.Name}",
+            Job.Remove => Shop.Mount(target).Name + ", with everything attached to it. It goes to storage.",
+            Job.Tune => "The new settings replace the current ones.",
+            Job.Sheet => "Five more shapes to paint with.",
+            Job.Undo => "The last mark on the " + Shop.Mount(target).Name.ToLowerInvariant() + " will be removed.",
+            _ => $"{Tools[Brush.Shape]} in {Colors[_brush[2]].Name.ToLowerInvariant()}, on the {Shop.Mount(target).Name.ToLowerInvariant()}.",
+        };
+        var (title, yes) = job switch
+        {
+            Job.Remove => ("Remove this part?", "Remove"),
+            Job.Fit => ("Fit this part?", "Fit"),
+            Job.Buy => ("Buy for storage?", "Buy"),
+            Job.Swap => ("Buy and fit?", "Buy and fit"),
+            Job.Sell => ("Sell this part?", "Sell"),
+            Job.Tune => ("Apply this setup?", "Apply"),
+            Job.Paint => ("Paint this?", "Paint"),
+            Job.Undo => ("Undo the last mark?", "Undo"),
+            _ => ("Buy a decal sheet?", "Buy"),
+        };
+        Confirm(new Ask(title, part, () => q.Price == 0 ? [("Price", "Free")] : [(q.Price < 0 ? "You get" : "Price", Cash(Math.Abs(q.Price))), ("Cash after", Cash(D.Credits - q.Price))], yes, () =>
+        {
+            // the dialog holds everything still, so take the price again and act on it at once
+            var why = D.Shop.Quote(D, id, job, target, index, _clock, out var order, [.. q.Tune], q.Mark) ?? D.Shop.Confirm(D, id, order!, _clock);
+            _quote = null;
+            if (why != null) { Toast(why); return; }
+            _app.Save.Store(); if (q.Price > 0) _app.Audio.Buy();
+            _row = Math.Min(_row, Math.Max(0, RowCount(D.Shop.Read(id), fit) - 1));
+            Toast(!_app.Save.Ok ? "Progress cannot be saved" : job switch
+            {
+                Job.Remove => "Moved to storage",
+                Job.Buy => "Added to storage",
+                Job.Fit or Job.Swap => "Fitted",
+                Job.Sell => "Sold for " + Cash(-q.Price),
+                Job.Tune => "Setup applied",
+                Job.Paint => "Painted",
+                Job.Undo => "Mark removed",
+                _ => "5 decals added",
+            });
+        }));
     }
 
     private void PickPaint(float x, float y)
@@ -148,7 +171,7 @@ public sealed partial class GameUi
         int w = (int)Math.Sqrt(_pick.Length);
         int i = (int)((x - _preview.Left) / _preview.Width * w), j = (int)((y - _preview.Top) / _preview.Height * w);
         if ((uint)i >= w || (uint)j >= w) return;
-        if (_pick[i + w * j] is not { } hit) { Toast("Choose painted bodywork"); return; }
+        if (_pick[i + w * j] is not { } hit) { Toast("Click a door, the hood, the roof or the rear deck"); return; }
         _brush[0] = Array.IndexOf(Shop.Panels, hit.Panel);
         _brush[3] = Math.Clamp((int)Math.Round(hit.U * 100), 0, 100);
         _brush[4] = Math.Clamp((int)Math.Round(hit.V * 100), 0, 100);
@@ -157,7 +180,6 @@ public sealed partial class GameUi
     private void DrawBench(CarSpec car)
     {
         var p = _p;
-        float w = p.W, h = p.H, left = Math.Clamp(w * .32f, 262, 416), mid = (w + left) / 2;
         var b = D.Shop.Read(car.Id);
         var fit = CarFit.For(car.Id)!;
         bool painting = _page == BenchPage.Studio;
@@ -171,110 +193,98 @@ public sealed partial class GameUi
         if (item != null) fault = Shop.Fit(b, fit, item, selected != null, out display);
         if (fault != null) display = b;
         if (_page == BenchPage.Tune) display.Tune = _draft;
-        if (painting && display.At(Panel) != null && _quote?.Job is not (Job.Sheet or Job.Undo)) display.Stamp(Panel, Brush);
-        if (painting && _quote?.Job == Job.Undo && display.At(Panel) is { } panel)
-            display.Parts[Panel] = panel with { Marks = [.. panel.Marks.SkipLast(1)] };
-        Workshop(p, h * .54f);
-        void Label(string text, float x, float y, float width, float height, SKColor col, float size = 16, Align align = Align.Left)
+        if (painting && display.At(PanelId) != null && _quote?.Job is not (Job.Sheet or Job.Undo)) display.Stamp(PanelId, Brush);
+        if (painting && _quote?.Job == Job.Undo && display.At(PanelId) is { } panel)
+            display.Parts[PanelId] = panel with { Marks = [.. panel.Marks.SkipLast(1)] };
+        Studio();
+        var area = new SKRect(Stage.Left, 100, Stage.Right, Bottom - 110);
+        string slot = socket?.Id ?? item?.Root.Slot ?? "";
+        if (_page == BenchPage.Tune) DrawDyno(car, b, display, area);
+        else if (slot is "driver" or "passenger" or "dash" or "steer" or "charm" or "box1" or "box2" or "gauge") Cabin(display, new SKRect(area.Left + 24, area.Top, area.Right - 24, area.Bottom));
+        else BenchCar(car, display, area, painting);
+
+        float y = Panel("Workbench", car.Name, dimWorld: false) - 10;
+        Money();
+        Tabs(y, Pages, ((int)_page).ToString(), "bpage", "bstep");
+        y += 52;
+        var list = new SKRect(Unit.Edge - Unit.Pad, y, Unit.Panel - Unit.Edge + Unit.Pad, Bottom - 12);
+        if (n == 0)
+            foreach (string line in Text.Wrap(_fitOnly ? "Nothing in storage fits an open mount on this car." : "Storage is empty. Parts you remove, and parts you buy for later, are kept here.", Face.Body500, Unit.Lead, list.Width - 28))
+            { p.Label(line, Unit.Edge, y + 26, Face.Body500, Unit.Lead, Col.Dim); y += 26; }
+        List(list, "bench" + _page + _fitOnly, n, _row, 40, (i, r) =>
         {
-            p.LabelMid(Text.Fit(text, Face.Body700, size, width - 8), align == Align.Center ? x + width / 2 : align == Align.Right ? x + width - 4 : x + 4,
-                y, height, Face.Body700, size, col, 0, align);
-        }
-        void Button(string label, float x, float y, float width, float height, string action, string? val = null, bool on = false)
-        {
-            PitButton(SKRect.Create(x, y, width, height), label, action, val, on, w < 960 ? 17 : 21);
-        }
-        ShopBar("Workbench", null, car.Name);
-        p.Box(new SKRect(0, 57, w, 107), Tar);
-        for (int i = 0; i < 5; i++)
-            Button(((BenchPage)i).ToString().ToUpperInvariant(), 12 + i * (w - 20) / 5, 61, (w - 20) / 5 - 5, 40, "bpage", i.ToString(), (int)_page == i);
-        p.Box(new SKRect(0, 106, left, h - 62), Glass);
-        float rowH = Math.Clamp((h - 218) / 8, 32, 47);
-        int rows = Math.Max(1, (int)((h - 218) / rowH)), first = Math.Clamp(_row - rows / 2, 0, Math.Max(0, n - rows));
-        string[] values = [Shop.Mount(Panel).Name, Tools[_brush[1]], $"#{Brush.Color:X6}", $"{Brush.U}%", $"{Brush.V}%", $"{Brush.Radius}%", $"{Brush.Angle}°", Brush.Flip ? "Yes" : "No"];
-        for (int i = first; i < Math.Min(n, first + rows); i++)
-        {
-            string name, detail;
-            if (_page == BenchPage.Tune)
+            r.Bottom -= 2;
+            bool on = i == _row, steps = on && _page is BenchPage.Catalog or BenchPage.Tune or BenchPage.Studio;
+            var (ink, soft) = p.RowFill(r, on, p.Hovered("brow", i.ToString()));
+            string name, value; SKColor? swatch = null; float x = r.Left + Unit.Pad;
+            if (_page == BenchPage.Tune) { var dial = Shop.Dials[i]; name = dial.Name; value = $"{_draft[i] / 1000.0:0.##} {dial.Unit}".TrimEnd(); }
+            else if (painting)
             {
-                var d = Shop.Dials[i]; name = d.Name; detail = $"{_draft[i] / 1000.0:0.##} {d.Unit}";
+                name = PaintRows[i];
+                value = i switch { 0 => Shop.Mount(PanelId).Name, 1 => Tools[_brush[1]], 2 => Colors[_brush[2]].Name, 6 => _brush[6] + "°", 7 => _brush[7] != 0 ? "Yes" : "No", _ => _brush[i] + "%" };
+                if (i == 2) swatch = Pixels.Color(Brush.Color);
             }
-            else if (painting) { name = Studio[i]; detail = values[i]; }
             else
             {
                 var part = _page == BenchPage.Bin ? D.Shop.Bin[tray[i]].Root : b.At(Shop.Sockets[i].Id);
                 var mount = _page == BenchPage.Bin ? Shop.Mount(part!.Slot) : Shop.Sockets[i];
-                name = (mount.Parent == null ? "" : "› ") + mount.Name;
-                detail = part?.Name ?? (mount.Required ? "Missing" : "Open");
+                name = mount.Name;
+                if (mount.Parent != null && _page != BenchPage.Bin) x += Shop.Mount(mount.Parent).Parent == null ? 16 : 32;
+                value = steps ? Shop.Catalog[Options[i][_variant]].Name : part?.Name ?? (mount.Required ? "Missing" : "Empty");
+                if (!on && part == null) soft = mount.Required ? Col.Bad : Col.Faint;
             }
-            var r = SKRect.Create(9, 110 + (i - first) * rowH, left - 18, rowH - 3);
-            if (i == _row) { Slab(r, Fuel, 8); Slab(SKRect.Create(0, r.Top, 14, r.Height), Flare, 8); }
-            else if (p.HoverKey == "brow|" + i) Slab(r, Pit, 8);
-            else p.Box(SKRect.Create(r.Left + 9, r.Bottom, r.Width - 16, 1), Violet.A(.15));
-            Label(name, 18, r.Top, left * .52f, r.Height, i == _row ? Tar : Paper, 16);
-            Label(detail, left * .54f, r.Top, left * .46f - 22, r.Height, i == _row ? Tar : Alloy, 15, Align.Right);
-            if (painting && i == 2) p.Box(SKRect.Create(left * .55f, r.MidY - 6, 12, 12), new SKColor(0xff000000u | (uint)Brush.Color), 3);
             p.AddHit(r, "brow", i.ToString());
-        }
-        if (n == 0) Label(_fitOnly ? "No open mounts match" : "Bin is empty", 12, 104, left - 24, 40, Alloy);
-        Button("↑", 10, h - 104, 46, 35, "bup");
-        Button("↓", left - 56, h - 104, 46, 35, "bdown");
-        Label($"{(n == 0 ? 0 : _row + 1)} / {n}", 58, h - 104, left - 116, 35, Alloy, 15, Align.Center);
-        var area = new SKRect(left + 8, 150, w - 8, h - 146);
-        string slot = socket?.Id ?? item?.Root.Slot ?? "";
-        if (_page == BenchPage.Tune) DrawDyno(car, b, display, area);
-        else if (slot is "driver" or "passenger" or "dash" or "steer" or "charm" or "box1" or "box2" or "gauge")
-            Cabin(display, area);
-        else BenchCar(car, display, area, painting);
-        var perf = display.Profile();
-        string title = painting ? $"Click a panel   /   {D.Shop.Stamps} decals left" : _page == BenchPage.Tune ?
-            $"Drive force {perf.Power:P0}    •    Grip {perf.Grip:P0}    •    Top speed {perf.Limit:P0}" :
-            item != null ? $"{Shop.Mount(slot).Name}   /   {item.Root.Name}   {Cash(item.Root.Cost)}" :
-            socket != null && b.At(slot) != null ? $"{socket.Name}    /    {Shop.Group(b, slot).Children.Count} attached" : "Parts inventory";
-        p.Box(new SKRect(left, 106, w, 150), Glass.A(.9));
-        Label(title, left + 4, 106, w - left - 8, 44, Ice, 18, Align.Center);
-        string? measurement = null;
+            if (steps) Stepper(r, value, true, "badj", swatch);
+            else
+            {
+                value = Text.Fit(value, Face.Body600, Unit.Body, r.Width * .48f);
+                p.Mid(value, r.Right - Unit.Pad, r.MidY, Face.Body600, Unit.Body, soft, Align.Right);
+                if (swatch is { } col) p.Box(SKRect.Create(r.Right - Unit.Pad - Text.Measure(value, Face.Body600, Unit.Body) - 28, r.MidY - 9, 18, 18), col);
+            }
+            p.Mid(name, x, r.MidY, Face.Body600, Unit.Body, ink, Align.Left, r.Right - x - 60 - Text.Measure(value, Face.Body600, Unit.Body) - (steps ? 30 : 0));
+        });
+
+        // what is wrong with this choice, or what it measures
+        string? size = null;
         if (slot is "fw" or "ft" or "rw" or "rt")
         {
             var axle = fit.WheelAt(slot[0] == 'r' ? 0 : 1)!.Value;
             var wheel = display.At(slot[0] + "w");
-            int bead = wheel is { Diameter: > 0 } ? wheel.Diameter : Shop.StockDiameter(axle);
-            int width = wheel is { Width: > 0 } ? wheel.Width : Shop.StockWidth(axle);
-            measurement = $"R{bead}   •   {width / 10.0:g} in   •   ET {wheel?.Offset ?? 0} mm   /   arch gap {axle.Gap * 28:0} mm";
+            int bead = wheel is { Diameter: > 0 } ? wheel.Diameter : Shop.StockDiameter(axle), width = wheel is { Width: > 0 } ? wheel.Width : Shop.StockWidth(axle);
+            size = $"{bead} in rim, {width / 10.0:g} in wide, offset {wheel?.Offset ?? 0} mm";
         }
-        string status = fault ?? measurement ?? (display.Blocker() is string missing ? "Missing " + missing :
-            $"Ready    /    {display.MassDelta() / 1000.0:+0.0;-0.0;0} kg    /    {D.Shop.Labor}s labour");
-        p.Box(new SKRect(left, h - 146, w, h - 62), Glass.A(.94));
-        Label(status, left + 5, h - 146, w - left - 10, 34, fault != null || display.Blocker() != null ? Col.Sun : Col.Good, 16, Align.Center);
-        string adjust = _page switch
+        string? missing = display.Blocker();
+        string status = fault ?? size ?? (missing != null ? "Cannot be driven without: " + missing.ToLowerInvariant() : painting ? (p.PadPrompts ? "" : "Click the car to place it. ") + $"{D.Shop.Stamps} decals left" : _page == BenchPage.Tune ? TuneNotes[_row]
+            : selected != null ? "Fits this car" : _page == BenchPage.Bin && item != null ? "Fits this car" : $"Weight {display.MassDelta() / 1000.0:+0.0;-0.0;0} kg from factory");
+        string title = painting ? $"{Tools[Brush.Shape]}, {Colors[_brush[2]].Name.ToLowerInvariant()}" : _page == BenchPage.Tune ? Shop.Dials[_row].Name
+            : item != null ? $"{Shop.Mount(slot).Name}: {item.Root.Name}" : socket == null ? "Storage" : b.At(slot) is { } now ? $"{socket.Name}: {now.Name}" : socket.Name + ": empty";
+        int extras = _page == BenchPage.Mounted && b.At(slot) != null ? Shop.Group(b, slot).Children.Count : 0;
+        if (extras > 0 && fault == null && missing == null) status = extras == 1 ? "1 part is attached to it" : extras + " parts are attached to it";
+
+        var (go, can) = _page switch
         {
-            BenchPage.Tune => Shop.Dials[_row].Name,
-            BenchPage.Studio => values[_row],
-            BenchPage.Catalog => $"Option {_variant + 1} / {Options[_row].Length}",
-            _ => "Orbit"
+            BenchPage.Mounted => (b.At(slot) != null ? "Remove" : "Nothing fitted", b.At(slot) != null),
+            BenchPage.Catalog => (fault != null ? "Does not fit" : D.Credits < selected!.Cost ? $"Need {Cash(selected.Cost - D.Credits)} more" : "Buy and fit " + Cash(selected.Cost), fault == null && D.Credits >= selected!.Cost),
+            BenchPage.Bin => (fault != null ? "Does not fit" : "Fit", n > 0 && fault == null),
+            BenchPage.Tune => ("Apply", !_draft.SequenceEqual(b.Tune)),
+            _ => (Brush.Shape == 0 ? "Paint $35" : Brush.Shape == 1 ? "Paint $5" : "Paint", true),
         };
-        Button("←", left + 14, h - 108, 53, 38, "bminus"); Button("→", w - 67, h - 108, 53, 38, "bplus");
-        Label(adjust, left + 72, h - 108, w - left - 144, 38, SKColors.White, 17, Align.Center);
-        p.Box(new SKRect(0, h - 62, w, h), Tar);
-        string[] go = ["Remove", "Buy + fit", "Fit", "Apply tune", "Paint"], alt = ["Browse", "Buy to bin", "Sell", "Reset", "Undo"];
-        Button("Esc   Back", 10, h - 53, w * .16f, 43, "bback");
-        Button("Tab   Next", 16 + w * .16f, h - 53, w * .16f, 43, "bpage", Wrap((int)_page + 1, 5).ToString());
-        if (painting || _page is BenchPage.Bin or BenchPage.Catalog)
-            Button(painting ? "F   Sheet $20" : _page == BenchPage.Bin ? (_fitOnly ? "F   Fit only ✓" : "F   Fit only") : "F   Next fit", 22 + w * .32f, h - 53, w * .2f, 43, "bextra");
-        Button("V   " + alt[(int)_page], w * .54f + 16, h - 53, w * .2f, 43, "balt");
-        Button("Enter   " + go[(int)_page], w * .75f + 12, h - 53, w * .25f - 22, 43, "bgo", on: true);
-        if (_quote is { } q)
+        float taken = n > 0 ? Primary(go, "bgo", can) : 0;
+        if (n > 0) Caption(title, status, fault != null || missing != null ? Col.Bad : null, taken);
+
+        var hints = new List<(Cue, string, string, string?, bool)> { Hint(Cue.Back, "Back", "bback") };
+        if (_page is BenchPage.Mounted or BenchPage.Bin) hints.Add(Hint(Cue.Turn, "Turn car", "")); else hints.Add(Hint(Cue.Turn, "Change", ""));
+        hints.Add(_page switch
         {
-            p.Hits.Clear();
-            p.Box(new SKRect(0, 0, w, h), SKColors.Black.A(.71));
-            float cw = Math.Min(440, w - 28), x = (w - cw) / 2, y = h / 2 - 105;
-            p.Box(SKRect.Create(x, y, cw, 210), Tar);
-            p.Box(SKRect.Create(x, y, cw, 4), Fuel);
-            Label(q.Job + "   /   " + (item?.Root.Name ?? socket?.Name ?? (painting ? Shop.Mount(Panel).Name : "Setup")), x + 18, y + 8, cw - 36, 47, Ice, 22);
-            Label($"{(q.Price < 0 ? "Receive" : "Cost")} {Cash(Math.Abs(q.Price))}    •    {q.Seconds}s labour", x + 18, y + 58, cw - 36, 32, SKColors.White, 18);
-            Label($"Balance {Cash(D.Credits - q.Price)}    /    {Math.Max(0, Math.Ceiling(q.Until - _clock))}s left", x + 18, y + 92, cw - 36, 32, Alloy);
-            Button("Esc   Cancel", x + 17, y + 145, cw / 2 - 24, 44, "bback");
-            Button("Enter   Confirm", x + cw / 2 + 7, y + 145, cw / 2 - 24, 44, "bgo", on: true);
-        }
+            BenchPage.Mounted => Hint(Cue.Alt, "Shop for this", "balt"),
+            BenchPage.Catalog => Hint(Cue.Alt, "Buy for storage", "balt", null, D.Credits >= selected!.Cost),
+            BenchPage.Bin => Hint(Cue.Alt, "Sell", "balt", null, n > 0),
+            BenchPage.Tune => Hint(Cue.Alt, "Factory settings", "balt"),
+            _ => Hint(Cue.Alt, "Undo last", "balt", null, b.At(PanelId)?.Marks.Count > 0),
+        });
+        if (_page == BenchPage.Catalog) hints.Add(Hint(Cue.Extra, "Next that fits", "bextra"));
+        else if (_page == BenchPage.Bin) hints.Add(Hint(Cue.Extra, _fitOnly ? "Show all" : "Only what fits", "bextra"));
+        else if (painting) hints.Add(Hint(Cue.Extra, "Buy 5 decals, $20", "bextra", null, D.Credits >= 20));
+        Foot([.. hints]);
     }
 }

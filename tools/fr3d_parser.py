@@ -18,8 +18,8 @@ Material kinds:
   11 = textured livery, 12 = textured headlamp reflector
 """
 
-import struct
 import math
+import struct
 from pathlib import Path
 
 CAR_MAGIC_V1 = b"FR3DCAR1"
@@ -116,7 +116,7 @@ def read_fr3d_car(path):
 
     # Parse textures (raw RGBA, no PNG decoding needed)
     textures = []
-    for i in range(t_count):
+    for _ in range(t_count):
         width = struct.unpack_from("<I", data, off)[0]
         off += 4
         height = struct.unpack_from("<I", data, off)[0]

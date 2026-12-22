@@ -9,10 +9,7 @@ public sealed partial class GameUi
     private enum ShopLevel { Department, Category, Option }
     private ShopLevel _level;
     private int _department, _category, _option;
-    private double _railKick;
-    private bool _confirmPart, _inspect;
-    private static readonly SKColor Ice = new(105, 230, 255), Alloy = new(204, 198, 226);
-    private static readonly SKColor Glass = new(21, 16, 39, 242);
+    private bool _inspect;
 
     private static List<ModGroup> CustomGroups(CarSpec car) =>
         [.. Enum.GetValues<ModGroup>().Where(g => Mods.In(g).Any(c => Mods.Fits(car.Id, c)))];
@@ -50,7 +47,7 @@ public sealed partial class GameUi
         _bench = false; _quote = null;
         _level = ShopLevel.Department;
         _department = _category = _option = 0;
-        _confirmPart = _inspect = false;
+        _inspect = false;
         Show("custom");
     }
 
@@ -66,9 +63,7 @@ public sealed partial class GameUi
 
     private void UpdateCustom(double dt)
     {
-        _railKick *= Math.Exp(-dt * 22);
-        if (_bench && _quote != null && _clock > _quote.Until) { _quote = null; Toast("Quote expired"); }
-        if (_bench || _selected == null || _confirmPart || _inspect) return;
+        if (_bench || _selected == null || _ask != null || _inspect) return;
         double target = CustomCat(_selected) is { } c ? FocusAngle(c.Focus) : double.NaN;
         if (double.IsNaN(target)) { _ang += dt * .24; return; }
         double diff = Math.IEEERemainder(target - _ang, Math.Tau);
@@ -83,126 +78,94 @@ public sealed partial class GameUi
         var p = _p;
         var groups = CustomGroups(car);
         var cats = CategoriesFor(car);
-        var group = groups[_department];
         var cat = CustomCat(car);
         var installed = Mods.Look(D, car.Id) ?? CarLook.Stock;
         bool options = _level == ShopLevel.Option;
-        string dept = Mods.GroupNames[(int)group];
-        string path = _level == ShopLevel.Department ? "Customize" : options ? dept + "   /   " + cat!.Name : dept;
-        int n = options ? cat!.Options.Length : cat == null ? groups.Count : cats.Count;
-        int index = options ? _option : cat == null ? _department : _category;
-        string Name(int i) => options ? cat!.Options[i].Name : cat == null ? Mods.GroupNames[(int)groups[i]] : cats[i].Name;
+        string group = Mods.GroupNames[(int)groups[_department]];
+        Studio();
+        DrawShopCar(car, _inspect ? null : cat, Stage);
+        float y = Panel(options ? cat!.Name : cat != null ? group : "Customize", options ? group : car.Name, dimWorld: false);
+        Money();
         string? need = cat == null ? null : Prerequisite(cat, installed);
-        bool fitted = options && installed[cat!] == _option;
-        bool owned = options && (Mods.Owns(D, car.Id, cat!, _option) || Mods.Price(car, cat!, _option) == 0);
-        int price = options ? Mods.Price(car, cat!, _option) : 0;
-        string status = need ?? (options ? fitted ? "Installed" : owned ? "Fit free" : Cash(price)
-            : cat == null ? cats.Count + " categories" : "Installed  /  " + cat.Options[installed[cat]].Name);
-        float w = p.W, h = p.H, mid = w / 2;
-        float foot = h - Math.Clamp(h * .099f, 58, 85), rail = foot - Math.Clamp(h * .146f, 76, 128);
-        Workshop(p, rail * .61f);
-        ShopBar("Customize", null, car.Name);
-        float edge = Math.Max(26, w * .037f), size = Math.Clamp(h * .081f, 36, 72);
-        string selected = Name(index).ToUpperInvariant();
-        size = Math.Min(size, size * (w * .6f) / Math.Max(1, Text.Measure(selected, Face.Disp900, size, .25f)));
-        DrawShopCar(car, _inspect ? null : cat, 99 + size, rail);
-        float title = 71;
-        string section = cat == null ? "Department" : path.ToUpperInvariant();
-        float length = Math.Min(w * .69f, Text.Measure(section, Face.Body700, 16, .65f) + 54);
-        Slab(SKRect.Create(edge - 6, title, length, 26), Flare, 7);
-        p.LabelMid(Text.Fit(section.ToUpperInvariant(), Face.Body700, 16, length - 36), edge + 10, title, 26, Face.Body700, 16, Paper, .65f);
-        SpeedText(selected, edge + 3, title + 31, size, size, Tar);
-        SpeedText(selected, edge, title + 27, size, size, Paper);
-        float sw = Math.Clamp(Text.Measure(status.ToUpperInvariant(), Face.Body700, 19) + 51, 120, w * .35f);
-        Slab(SKRect.Create(w - sw - edge, 76, sw, 40), Tar.A(.93));
-        SpeedText(Text.Fit(status.ToUpperInvariant(), Face.Disp900, 24, sw - 24), w - edge - sw / 2, 76, 40, 24, need != null ? Paper : fitted ? Ice : Fuel, Align.Center);
-
-        p.Box(new SKRect(0, rail, w, h), Tar);
-        p.Box(new SKRect(0, rail, w, rail + 2), Violet.A(.5));
-        float lane = (w - 108) / 5, rh = foot - rail - 17;
-        for (int d = -Math.Min(2, (n - 1) / 2); d <= Math.Min(2, n / 2); d++)
+        int count = options ? cat!.Options.Length : cat == null ? groups.Count : cats.Count, at = options ? _option : cat == null ? _department : _category;
+        float foot = need != null ? 56 : 12;
+        List(new SKRect(Unit.Edge - Unit.Pad, y, Unit.Panel - Unit.Edge + Unit.Pad, Bottom - foot), "custom" + _level + _department + "/" + (options ? _category : 0), count, at, 44, (i, r) =>
         {
-            int i = (index + n + d) % n;
-            float x = mid + lane * d + (float)(_railKick * lane * .2);
-            bool on = d == 0;
-            var hit = SKRect.Create(x - lane / 2 + 2, rail + (on ? 0 : 10), lane - 4, rh + (on ? 10 : 0));
-            string command = options ? "copt" : "crow";
-            var active = p.HoverKey == command + "|" + i;
-            Slab(hit, on ? Fuel : active ? new SKColor(73, 54, 105) : Pit, Math.Min(19, lane * .11f));
-            int rgb = options ? cat!.Options[i].Rgb : -1;
-            if (rgb == -2) rgb = CarKit.BodyRgb(CarModel.Get(car.Id, D.Paint.GetValueOrDefault(car.Id)), installed);
-            float radius = Math.Clamp((hit.Height - 29) / 2.4f, 11, 26);
-            float badgeY = hit.Top + (hit.Height - 23) * .5f;
-            if (cat == null || rgb >= 0) ShopBadge(p.C, x, badgeY, radius, cat == null ? groups[i] : group, rgb, on);
-            else if (options && cat.Id is "rims" or "rearrims" or "spoiler")
-                PartIcon(p.C, x, badgeY, radius, cat.Id, i, on);
+            r.Bottom -= 2;
+            bool on = i == at;
+            var (ink, soft) = p.RowFill(r, on, p.Hovered("crow", i.ToString()));
+            string name, value; float x = r.Left + Unit.Pad, right = r.Right - Unit.Pad;
+            if (options)
+            {
+                name = cat!.Options[i].Name;
+                bool owned = Mods.Owns(D, car.Id, cat, i), fitted = installed[cat] == i;
+                int price = Mods.Price(car, cat, i);
+                value = fitted ? "Fitted" : owned ? "Owned" : price == 0 ? "Free" : Cash(price);
+                if (!on) soft = fitted ? Col.Paint : owned ? Col.Good : price > D.Credits ? Col.Faint : Col.Dim;
+                if (fitted) { p.Icon(Glyph.Check, right - 7, r.MidY, 16, ink); right -= 24; }
+                int rgb = cat.Options[i].Rgb;
+                if (rgb == -2) rgb = CarKit.BodyRgb(CarModel.Get(car.Id, D.Paint.GetValueOrDefault(car.Id)), installed);
+                if (rgb >= 0)
+                {
+                    p.Box(SKRect.Create(x, r.MidY - 11, 22, 22), on ? Col.OnLane : Col.Faint);
+                    p.Box(SKRect.Create(x + 1.5f, r.MidY - 9.5f, 19, 19), Pixels.Color(rgb));
+                    x += 34;
+                }
+            }
+            else if (cat == null) { name = Mods.GroupNames[(int)groups[i]]; int own = Mods.In(groups[i]).Count(c => Mods.Fits(car.Id, c) && installed[c] > 0); value = own > 0 ? own + " fitted" : ""; }
             else
             {
-                SpeedText((i + 1).ToString("00"), x, badgeY - radius, radius * 2, radius * 1.95f, on ? Tar : Violet, Align.Center);
-                if (options && Mods.Owns(D, car.Id, cat, i))
-                    Slab(SKRect.Create(hit.Right - 27, hit.Top + 6, 13, 5), on ? Flare : Ice, 3);
+                name = cats[i].Name; value = cats[i].Options[installed[cats[i]]].Name;
+                if (Prerequisite(cats[i], installed) != null) { p.Icon(Glyph.Lock, right - 7, r.MidY, 16, soft); right -= 26; value = ""; if (!on) ink = Col.Dim; }
             }
-            var face = Face.Body700;
-            float fs = w < 960 ? 14 : 17;
-            p.LabelMid(Text.Fit(Name(i).ToUpperInvariant(), face, fs, hit.Width - 26), x - 3, hit.Bottom - 27, 24, face, fs, on ? Tar : Paper, 0, Align.Center);
-            p.AddHit(hit, command, i.ToString());
-        }
-        PitButton(SKRect.Create(4, rail + 11, 48, rh), "‹", "cprev", size: 31);
-        PitButton(SKRect.Create(w - 52, rail + 11, 48, rh), "›", "cnext", size: 31);
-        float by = foot + 7, bh = h - foot - 14;
-        if (Racer.Core.Workshop.Supported(car.Id)) PitButton(SKRect.Create(12, by, w * .192f, bh), "B   Workbench", "bench", size: 20);
-        p.LabelMid($"{index + 1:00}  /  {n:00}", w * .22f, by, bh, Face.Pix, 14, Alloy);
-        string action = need != null ? "Locked" : !options ? "Open" : fitted ? "Installed" : owned ? "Fit" : price > D.Credits ? "Low cash" : "Buy";
-        PitButton(SKRect.Create(w * .36f, by, w * .16f, bh), "Esc   Back", "cback", size: 20);
-        PitButton(SKRect.Create(w * .525f, by, w * .185f, bh), _inspect ? "Q / E   Orbit" : "V   View", "cview", size: 20);
-        PitButton(SKRect.Create(w * .715f, by, w * .285f - 14, bh), "Enter   " + action, "cbuy", null, true, 23,
-            need == null && (!options || (!fitted && (owned || price <= D.Credits))));
-        if (_confirmPart)
-        {
-            p.Hits.Clear();
-            p.Box(new SKRect(0, 0, w, h), Tar.A(.81));
-            DrawCustomConfirm(car, cat!);
-        }
+            value = Text.Fit(value, Face.Body600, Unit.Body, r.Width * .48f);
+            p.Mid(value, right, r.MidY, Face.Body600, Unit.Body, soft, Align.Right);
+            p.Mid(name, x, r.MidY, Face.Body600, Unit.Lead, ink, Align.Left, right - x - Text.Measure(value, Face.Body600, Unit.Body) - 14);
+            p.AddHit(r, "crow", i.ToString());
+        });
+        if (need != null) p.Mid(need, Unit.Edge, Bottom - 28, Face.Body700, Unit.Lead, Col.Paint);
+
+        var bench = Hint(Cue.Bench, "Workbench", "bench");
+        var hints = new List<(Cue, string, string, string?, bool)>();
+        if (!options) hints.Add(Hint(Cue.Select, "Open", "cbuy", null, need == null));
+        hints.Add(Hint(Cue.Back, "Back", "cback")); hints.Add(Hint(Cue.Turn, "Turn car", ""));
+        if (Workshop.Supported(car.Id)) hints.Add(bench);
+        Foot([.. hints]);
+        if (!options) return;
+        int cost = Mods.Price(car, cat!, _option);
+        bool have = Mods.Owns(D, car.Id, cat!, _option) || cost == 0;
+        if (need != null) Primary(need, "cbuy", false);
+        else if (installed[cat!] == _option) Primary("Fitted", "cbuy", false);
+        else if (have) Primary("Fit", "cbuy");
+        else if (cost > D.Credits) Primary($"Need {Cash(cost - D.Credits)} more", "cbuy", false);
+        else Primary("Buy " + Cash(cost), "cbuy");
     }
 
-    private void DrawCustomConfirm(CarSpec car, ModCategory cat)
+    /// <summary>Fit the browsed option, or ask to buy it first.</summary>
+    private void CustomCommit(CarSpec car, ModCategory cat, int option, bool confirmed)
     {
-        var p = _p;
-        int price = Mods.Price(car, cat, _option);
-        float w = Math.Min(478, p.W - 48), x = (p.W - w) / 2, y = (p.H - 242) / 2;
-        p.Box(SKRect.Create(x, y, w, 242), Tar);
-        p.Box(SKRect.Create(x, y, w, 4), Fuel);
-        Stripes(x + 23, y + 25, 30);
-        SpeedText("Buy part?", x + 70, y + 17, 46, 38, Paper);
-        p.LabelMid(Text.Fit(cat.Name + "   /   " + cat.Options[_option].Name, Face.Body700, 21, w - 52), x + 26, y + 71, 31, Face.Body700, 21, Ice);
-        p.LabelMid("Owned for this car. Refit free.", x + 26, y + 106, 26, Face.Body600, 17, Paper);
-        p.LabelMid("Balance after purchase   " + Cash(D.Credits - price), x + 26, y + 135, 25, Face.Body600, 17, Alloy);
-        PitButton(SKRect.Create(x + 20, y + 175, w * .4f - 16, 46), "Cancel", "cno");
-        PitButton(SKRect.Create(x + w * .4f + 10, y + 175, w * .6f - 30, 46), "Buy   " + Cash(price), "cyes", primary: true);
-    }
-
-    /// <summary>Fit the browsed option, or ask to buy it.</summary>
-    private void CustomCommit(bool confirmed)
-    {
-        var car = _selected; if (car == null || CustomCat(car) is not { } cat || _level != ShopLevel.Option) return;
         var fitted = Mods.Look(D, car.Id) ?? CarLook.Stock;
-        if (fitted[cat] == _option) return;
-        bool owned = Mods.Owns(D, car.Id, cat, _option) || Mods.Price(car, cat, _option) == 0;
-        if (!owned && D.Credits < Mods.Price(car, cat, _option)) { Toast("Not enough cash"); return; }
-        if (!owned && !confirmed) { _confirmPart = true; return; }
-        _confirmPart = false;
-        bool ok = Mods.Owns(D, car.Id, cat, _option) ? Street.InstallMod(D, car, cat, _option) : Street.BuyMod(D, car, cat, _option);
-        if (!ok) { Toast(D.Credits < Mods.Price(car, cat, _option) ? "Not enough cash" : "Can't fit that"); return; }
+        if (fitted[cat] == option) return;
+        int price = Mods.Price(car, cat, option);
+        bool owned = Mods.Owns(D, car.Id, cat, option) || price == 0;
+        if (!owned && D.Credits < price) { Toast($"You need {Cash(price - D.Credits)} more"); return; }
+        if (!owned && !confirmed)
+        {
+            Confirm(new Ask("Buy this part?", $"{cat.Options[option].Name}, {cat.Name.ToLowerInvariant()}. It stays yours for this car, and refitting it is free.",
+                () => [("Price", Cash(price)), ("Cash after", Cash(D.Credits - price))], "Buy", () => CustomCommit(car, cat, option, true)));
+            return;
+        }
+        bool ok = Mods.Owns(D, car.Id, cat, option) ? Street.InstallMod(D, car, cat, option) : Street.BuyMod(D, car, cat, option);
+        if (!ok) { Toast("This part does not fit"); return; }
         _app.Save.Store();
         if (!owned) _app.Audio.Buy();
-        if (!_app.Save.Ok) Toast("Saving unavailable");
+        Toast(_app.Save.Ok ? "Fitted" : "Progress cannot be saved");
     }
 
     private void CustomAction(string action, string? value)
     {
         if (_selected is not { } car) return;
         if (action == "custom") { OpenCustom(); return; }
-        if (_confirmPart && action is not ("cyes" or "cno" or "cback")) return;
         int count = _level switch
         {
             ShopLevel.Department => CustomGroups(car).Count,
@@ -210,25 +173,20 @@ public sealed partial class GameUi
             _ => CustomCat(car)!.Options.Length,
         };
         int current = _level == ShopLevel.Department ? _department : _level == ShopLevel.Category ? _category : _option;
-        _p.FocusKey = null;
+        void Pick(int i) { if (_level == ShopLevel.Department) _department = i; else if (_level == ShopLevel.Category) _category = i; else _option = i; }
         switch (action)
         {
             case "cback":
-                if (_confirmPart) _confirmPart = false;
-                else if (_level > ShopLevel.Department) { _level--; _inspect = false; }
+                if (_level > ShopLevel.Department) { _level--; _inspect = false; }
                 else Show("garage");
                 break;
-            case "cview": _inspect = !_inspect; break;
+            case "cturn": _inspect = true; _ang += int.Parse(value!) * .26; break;
+            case "cnext" or "cprev": Pick(Wrap(current + (action == "cprev" ? -1 : 1), count)); break;
             case "crow":
-            case "copt":
-            case "cnext":
-            case "cprev":
-                int i = value != null ? int.Parse(value) : (current + count + (action == "cprev" ? -1 : 1)) % count;
-                if (i == current) goto case "cbuy";
-                _railKick = (i - current + count) % count <= count / 2 ? 1 : -1;
-                if (_level == ShopLevel.Department) _department = i;
-                else if (_level == ShopLevel.Category) _category = i;
-                else _option = i;
+                // a list of places to go opens on the first click; an option is tried on first
+                int row = int.Parse(value!);
+                Pick(row);
+                if (_level != ShopLevel.Option || row == current) goto case "cbuy";
                 break;
             case "cbuy":
                 if (_level == ShopLevel.Department) { _level++; _category = 0; }
@@ -237,44 +195,9 @@ public sealed partial class GameUi
                     var installed = Mods.Look(D, car.Id) ?? CarLook.Stock;
                     if (Prerequisite(cat, installed) is { } msg) { Toast(msg); break; }
                     if (_level == ShopLevel.Category) { _level++; _option = installed[cat]; }
-                    else CustomCommit(false);
+                    else CustomCommit(car, cat, _option, false);
                 }
                 break;
-            case "cyes": if (_confirmPart) CustomCommit(true); break;
-            case "cno": _confirmPart = false; break;
         }
-        Touch();
-    }
-
-    private bool CustomKey(string code)
-    {
-        if (_selected == null) return false;
-        if (_bench) { BenchKey(code); return true; }
-        if (code == "KeyB") { OpenBench(); return true; }
-        if (_confirmPart)
-        {
-            if (code is "Escape" or "Backspace") CustomAction("cno", null);
-            else if (code is "Enter" or "NumpadEnter" or "Space")
-                CustomAction(_p.FocusKey == "cno|" ? "cno" : "cyes", null);
-            else if (code is "Tab" or "ArrowDown" or "ArrowRight" or "ArrowUp" or "ArrowLeft")
-            {
-                _p.FocusVisible = true;
-                _p.FocusKey = _p.FocusKey == "cno|" ? "cyes|" : "cno|";
-            }
-            return true;
-        }
-        switch (code)
-        {
-            case "ArrowLeft": case "ArrowUp": CustomAction("cprev", null); break;
-            case "ArrowRight": case "ArrowDown": CustomAction("cnext", null); break;
-            case "Enter": case "NumpadEnter": case "Space": CustomAction("cbuy", null); break;
-            case "Escape": case "Backspace": CustomAction("cback", null); break;
-            case "KeyV": CustomAction("cview", null); break;
-            case "KeyQ": case "KeyE": _inspect = true; _ang += code == "KeyQ" ? -.26 : .26; break;
-            case "Tab": CustomAction("cnext", null); break;
-            default: return false;
-        }
-        _app.Audio.Click();
-        return true;
     }
 }

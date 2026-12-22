@@ -14,9 +14,9 @@ To build from source, install the .NET 10 SDK and run `dotnet run --project csha
 
 ## Your first drive
 
-Choose **Free roam**, then **Drive**. The garage is on your left. Go straight to the gold circle and press **E** or click the race name. Driving past keeps you in free roam. The map stays north-up and the arrow in front of the car points along the route.
+Choose **Start**. The first time, a short screen shows the controls. Then you are on the street with the garage beside you and the first race marked. Follow the yellow arrow into its circle and press **E**. Driving past keeps you in free roam. The small map turns with the camera, and the city map keeps north at the top.
 
-Cross the gold circles in order. The HUD shows your position, the approaching gate, the direction to take there and the distance. Brake before the intersection, turn in and accelerate as you straighten out. A short handbrake tap swings the tail out. Holding it costs speed. At high speeds the same steering input turns the car less.
+Cross the yellow circles in order. Your position is at the top left, the next gate at the top center with the turn to take after it, and your time against your best at the top right. The bar above the speed shows engine revs. Rivals are red dots on the map. Brake before the intersection, turn in and accelerate as you straighten out. A short handbrake tap swings the tail out. Holding it costs speed. At high speeds the same steering input turns the car less.
 
 | Race | Gates | First | Second | Third |
 | --- | ---: | ---: | ---: | ---: |
@@ -28,22 +28,26 @@ Win to open the next race. Every finish pays, including replays. The city map ke
 
 ## Buying and keeping cars
 
-Open **Map** in free roam to set a destination. The dealer and garage are two blocks apart on the same street. Drive into the marked bay or use the entrance prompt from the street.
+Press **M** in free roam to open the map and set a destination. The dealer and garage are two blocks apart on the same street. Drive into the marked bay and press **E**.
 
-- **Dealer** has 1,262 models including the starter. Purchases go to the garage. Use **GPS to garage** to head back in your current car.
-- **Garage** shows only cars you own. Browse with the arrows, choose one of five paints and select **Switch & drive**. Paint changes save immediately. A confirmed sale pays 60% of the dealer price. Selling the active car selects another owned car. You always keep at least one.
-- **Customize** opens a turntable with bodywork, wheels and stance, paint and livery, lighting and accessories. Browse with the arrows and press Enter to preview a category or fit an option. Confirm a purchase to keep it for this car. V switches to inspection mode. Q and E orbit the car. Esc backs out.
-- **Workbench** opens with B in Customize on cars with measured axles. Use the tabs or Q and E to switch views. Up and down select a row. Left and right change the selection or orbit. Enter opens an eight-second quote. Confirm with Enter or cancel with Esc. On a controller use Y to open the bench, shoulders for pages, the D-pad to browse, A to confirm, B to cancel and X or Y for the alternate actions.
+- **Dealer** has 1,262 models including the starter. Search by name, filter by type or sort by price, speed or name. The bars mark where your current car stands. Purchases go to the garage, and **Route to garage** guides you back in your current car.
+- **Garage** shows only cars you own. Choose the factory paint and **Drive this car**. Paint changes save immediately. A sale pays 60% of the dealer price. Selling the active car selects another owned car. You always keep at least one.
+- **Customize** opens the body shop with bodywork, wheels and stance, paint and livery, lighting and accessories. Moving through a list previews each option on the car. Choose one to buy and fit it. Options you own can be refitted free.
+- **Workbench** is available from Customize on cars with measured axles.
 
-### In the workshop
+Every screen lists its keys along the bottom, and shows controller buttons instead when you use a controller. The race pauses if that controller disconnects. The arrow keys move the highlight, **Enter** chooses, **Esc** goes back and **Q** and **E** switch pages. Anything that costs money or removes a part asks first and shows the price and the cash you will have left.
 
-**Mounted** lists the assemblies. Removing a door moves its attached glass, mirror and paint to the shared bin. To move it to another car, open that car’s Workbench, remove its original door, then select the first door in **Bin** and fit it. F limits the list to parts with an available compatible mount. V sells a bin item with its children. Selling a car returns 60% of the value of the car, its purchased cosmetic options and fitted workshop parts. Loose parts stay in the bin.
+### In the workbench
 
-**Catalog** offers a direct swap or a purchase for the bin. A swap transfers the old part to the bin and leaves compatible children in place. F steps to the next fitting option. Check rim diameter, width, offset, brake clearance and tyre size before buying. Missing wheels, tyres, brakes, driver seat, steering or required engine parts prevent driving. The workshop names the first missing part.
+**Parts** lists what is fitted. Removing a door moves its attached glass, mirror and paint to storage. Storage is shared between your cars. To move the door to another car, open that car's workbench, remove its own door, then fit the first one from **Storage**. Selling a car returns 60% of the value of the car, its purchased cosmetic options and fitted workbench parts. Parts in storage stay yours.
 
-**Tune** compares the current setup with a preview. Adjust spring rate, rebound, ride height, final drive, boost and pressure. V previews the defaults. Only a confirmed tune changes the car. The graph shows simulated power against road speed, with speed expressed relative to the stock top speed.
+**Shop** sells parts to fit now or to keep in storage. The part you replace goes to storage and anything attached to it stays on the car. **Next that fits** skips to the next part that suits the car. Rim diameter, width, offset, brake clearance and tire size all have to match. A car without wheels, tires, brakes, a driver seat, steering or the main engine parts cannot be driven, and the workbench names the first one missing.
 
-**Studio** previews paint and decals. Click painted bodywork to position a mark or select a panel and adjust the coordinates, tool, colour, size, rotation and flip. V removes the last mark on the panel. Decal sheets cost $20 for five uses. Each panel holds up to 64 marks. The cabin uses a top-down diagram and the exterior uses regions measured on each imported body. Panel boundaries can differ from the model’s decorative seams.
+**Storage** fits or sells loose parts. **Only what fits** hides the rest.
+
+**Tuning** compares a new setup with the current one. Adjust the springs, rebound, ride height, final drive, boost and tire pressure. The graph shows simulated power against road speed. Nothing changes until you apply it.
+
+**Decals** paints shapes on the bodywork. Click the car to place one, or pick a panel and set the position, shape, color, size, rotation and mirroring. A sheet of five decals costs $20. Each panel holds up to 64 marks. The cabin uses a top-down diagram and the exterior uses regions measured on each imported body. Panel boundaries can differ from the model's decorative seams.
 
 ## Controls
 
@@ -53,14 +57,14 @@ Open **Map** in free roam to set a destination. The dealer and garage are two bl
 | Accelerate | W or ↑ | RT or A |
 | Brake, hold to reverse | S or ↓ | LT or X |
 | Handbrake | Space or Shift | B or RB |
-| Enter or race nearby | E or Enter | LB |
-| Map in free roam | M | View |
-| Pause | Esc or P | Start |
-| Recover | R | Y |
+| Start a race, enter a shop | E or Enter | LB |
+| City map in free roam | M | Back / View |
+| Menu | Esc or P | Start |
+| Put the car back on the road | R | Y |
 | Camera | C | Settings |
 
-Recover returns you to the garage street in free roam. During a race it places you at the last gate facing the next one and adds a second. Settings include three camera modes, auto acceleration, speed units, sound, vibration and shadows.
+Putting the car back on the road returns you to the garage street in free roam. During a race it places you at the last gate facing the next one and adds a second. Settings include three camera modes, auto acceleration, speed units, sound, vibration, shadows and full screen.
 
 ## Saves
 
-**Erase progress** in Settings resets the street career and retains your settings.
+**Erase progress** in Settings resets your cars, cash and results and retains your settings.

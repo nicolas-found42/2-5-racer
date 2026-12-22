@@ -104,15 +104,15 @@ public sealed partial class CarShade
             }
         }
         if (painted) return;
-        if (glass && _work!=null && Math.Abs(ny)>.5 && _work.At(y>Yc ? "lg":"rg")==null)
+        if (glass && _work != null && Math.Abs(ny) > .5 && _work.At(y > Yc ? "lg" : "rg") == null)
         {
-            (r, g, b) = (15, 20, 23); (px[o], px[o+1], px[o+2]) = ((byte)15, (byte)20, (byte)23);
+            (r, g, b) = (15, 20, 23); (px[o], px[o + 1], px[o + 2]) = ((byte)15, (byte)20, (byte)23);
             lum = .3 * r + .59 * g + .11 * b;
         }
-        else if (glass && _work!=null && Math.Abs(ny)>.5 && _work.At(y>Yc ? "lg":"rg") is { Color:>0 } pane)
+        else if (glass && _work != null && Math.Abs(ny) > .5 && _work.At(y > Yc ? "lg" : "rg") is { Color: > 0 } pane)
         {
-            r = pane.Color>>17; g = (pane.Color>>9)&127; b = (pane.Color&255)/2;
-            (px[o], px[o+1], px[o+2]) = ((byte)r, (byte)g, (byte)b);
+            r = pane.Color >> 17; g = (pane.Color >> 9) & 127; b = (pane.Color & 255) / 2;
+            (px[o], px[o + 1], px[o + 2]) = ((byte)r, (byte)g, (byte)b);
             lum = .3 * r + .59 * g + .11 * b;
         }
         if (Tint > 0 && (glass || (!part && IsWindowPixel(x, y, z, nx, ny, nz, lum))) && !(glass && z < Belt && (nose || rear)))

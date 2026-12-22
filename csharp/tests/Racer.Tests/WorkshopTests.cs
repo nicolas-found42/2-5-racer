@@ -41,7 +41,7 @@ public class WorkshopTests
         Assert.Empty(Build.At("right")!.Marks);
         Do(Job.Remove, "lm");
         Do(Job.Remove, "left");
-        Assert.Equal("Missing Left door", Shop.Quote(_data, _data.Car, Job.Fit, "", 1, 1, out _));
+        Assert.Equal("Needs: left door", Shop.Quote(_data, _data.Car, Job.Fit, "", 1, 1, out _));
         Do(Job.Fit, index: 2);
         Do(Job.Fit, index: 1);
         Assert.Equal(100000, _data.Credits);
@@ -57,8 +57,8 @@ public class WorkshopTests
         Do(Job.Remove, "ft");
         Do(Job.Buy, index: Find("ft", 19));
         var credits = _data.Credits;
-        Assert.Equal("Front tyres", Build.Blocker());
-        Assert.Equal("Needs R18 tyres", Shop.Quote(_data, _data.Car, Job.Fit, "", 2, 1, out _));
+        Assert.Equal("Front tires", Build.Blocker());
+        Assert.Equal("Needs R18 tires", Shop.Quote(_data, _data.Car, Job.Fit, "", 2, 1, out _));
         Assert.Equal(credits, _data.Credits);
         Assert.Equal(3, Shop.Bin.Count);
         var dir = Directory.CreateTempSubdirectory();
@@ -69,7 +69,7 @@ public class WorkshopTests
             var again = new Save(save.Path); again.Load();
             Assert.True(again.Ok);
             Assert.Equal(3, again.D.Shop.Bin.Count);
-            Assert.Equal("Front tyres", again.D.Shop.Read(_data.Car).Blocker());
+            Assert.Equal("Front tires", again.D.Shop.Read(_data.Car).Blocker());
             Do(Job.Fit, index: 1);
             Assert.Null(Build.Blocker());
             save.Store();
@@ -77,7 +77,7 @@ public class WorkshopTests
             var recovery = new Save(save.Path); recovery.Load();
             Assert.False(recovery.Ok);
             Assert.Equal(5, recovery.D.Shop.Stamps);
-            Assert.Equal("Front tyres", recovery.D.Shop.Read(_data.Car).Blocker());
+            Assert.Equal("Front tires", recovery.D.Shop.Read(_data.Car).Blocker());
         }
         finally { dir.Delete(true); }
     }
@@ -134,9 +134,9 @@ public class WorkshopTests
         var b = Workshop.Factory();
         b.Parts["fw"] = Workshop.Catalog[Find("fw", 15, 65)];
         b.Parts["fb"] = Workshop.Catalog.First(p => p.Slot == "fb" && p.Name == "Big brake");
-        Assert.Equal("Brakes need 18 in", Workshop.Check(b, CarFit.For("ford_gt")!));
+        Assert.Equal("Big brakes need 18 in rims or larger", Workshop.Check(b, CarFit.For("ford_gt")!));
         b.Parts["fw"] = Workshop.Catalog[Find("fw", 21, 150, -100)];
-        Assert.Equal("Outside wheel arch", Workshop.Check(b, CarFit.For("ford_gt")!));
+        Assert.Equal("Too large for the wheel arch", Workshop.Check(b, CarFit.For("ford_gt")!));
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class WorkshopTests
         Assert.True(Street.BuyMod(_data, car, Mods.Get("rims"), 2));
         Do(Job.Swap, index: Find(slot, 18));
         double cash = _data.Credits;
-        Assert.Equal("Size set in Workbench", Mods.HardwareConflict(Build, locked));
+        Assert.Equal("Set in the workbench", Mods.HardwareConflict(Build, locked));
         Assert.False(Street.BuyMod(_data, car, Mods.Get(locked), 1));
         Assert.Equal(cash, _data.Credits);
         Assert.False(Mods.Owns(_data, car.Id, Mods.Get(locked), 1));

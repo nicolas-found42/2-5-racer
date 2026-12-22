@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Racer.Core;
 using Racer.Game.Render;
 using Racer.Game.Ui;
@@ -18,6 +19,15 @@ public class CustomizeTests
         return look;
     }
 
+    /// <summary>Runs a check for every item on all cores. The first failure is reported as itself.</summary>
+    internal static void Each<T>(IEnumerable<T> items, Action<T> check)
+    {
+        _ = Mods.ById; // build the shared catalogs once, before the threads
+        _ = CarFit.For(Catalog.Cars[0].Id);
+        try { Parallel.ForEach(Partitioner.Create(items, EnumerablePartitionerOptions.NoBuffering), check); }
+        catch (AggregateException e) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerExceptions[0]).Throw(); }
+    }
+
     private static void InBounds(CarSpec car, CarKit.Builder b, string what)
     {
         Assert.True(b.Vertices.TrueForAll(float.IsFinite), what);
@@ -31,7 +41,7 @@ public class CustomizeTests
     [Fact]
     public void EveryGeometryOptionStaysInsideThePaddedBoundsOnEveryCar()
     {
-        foreach (var car in Catalog.Cars)
+        Each(Catalog.Cars, car =>
         {
             var fit = CarFit.For(car.Id)!;
             Assert.True(car.Sx + 2 * CarKit.Pad < 256 && car.Sy + 2 * CarKit.Pad < 256, car.Id);
@@ -44,7 +54,7 @@ public class CustomizeTests
                 InBounds(car, CarKit.BuildWheels(fit, look, 0xc02020, stance), $"{car.Id} wheels {pick}");
             }
             if (fit.IsBike) Assert.Empty(CarKit.Build(fit, Full(fit, -1), 0xc02020).Vertices);
-        }
+        });
     }
 
     [Fact]
@@ -52,7 +62,7 @@ public class CustomizeTests
     {
         int checkedOptions = 0;
         var shapes = Mods.All.Where(c => c.Kind == ModKind.Geometry && (c.Group is ModGroup.Body or ModGroup.Extras) && !c.IsColor).ToList();
-        foreach (var car in Catalog.Cars)
+        Each(Catalog.Cars, car =>
         {
             var fit = CarFit.For(car.Id)!;
             foreach (var c in shapes.Where(c => c.Fits(fit)))
@@ -64,7 +74,7 @@ public class CustomizeTests
                     Assert.True(b.Indices.Count > 0, $"{car.Id} {c.Id} {option} is empty");
                     InBounds(car, b, $"{car.Id} {c.Id} {option}");
                     Assert.True(Distinct(seen, b), $"{car.Id} {c.Id} option {option} is not distinct");
-                    checkedOptions++;
+                    Interlocked.Increment(ref checkedOptions);
                 }
             }
             if (!fit.IsBike)
@@ -76,7 +86,7 @@ public class CustomizeTests
                     Assert.True(Distinct(wheels, b), $"{car.Id} rim {rim} is not distinct");
                 }
             }
-        }
+        });
         Assert.True(checkedOptions >= 1200 * 30, $"checked {checkedOptions}");
     }
 
@@ -121,46 +131,54 @@ public class CustomizeTests
     public async Task EveryOptionVisiblyChangesRepresentativeCars()
     {
         var meshes = new MeshStore(Racer.Game.Platform.Paths.DataDir());
-        var misses = new List<string>();
-        foreach (string id in Representative)
+        foreach (string id in Representative) await meshes.Ensure(id);
+        var misses = new ConcurrentBag<string>();
+        var work = Representative.SelectMany(id => Mods.All.Where(c => c.Kind != ModKind.World && Mods.Fits(id, c)).Select(c => (id, c))).ToList();
+        Assert.True(work.Count > Representative.Length * 20, $"only {work.Count} categories checked");
+        Each(work, item =>
         {
-            await meshes.Ensure(id);
+            var (id, c) = item;
             var source = meshes.Get(id)!;
             var stock = CarModel.Get(id);
-            foreach (var c in Mods.All.Where(c => c.Kind != ModKind.World && Mods.Fits(id, c)))
+            double angle = GameUi.FocusAngle(c.Focus);
+            if (double.IsNaN(angle)) angle = .38;
+            double elevation = c.Focus == ModFocus.Top ? .66 : .18;
+            double scale = (c.Focus == ModFocus.Wheel ? 480.0 : 204.0) / stock.Sx;
+            SKBitmap Render(CarLook look, int samples)
             {
-                double angle = GameUi.FocusAngle(c.Focus);
-                if (double.IsNaN(angle)) angle = .38;
-                double elevation = c.Focus == ModFocus.Top ? .66 : .18;
-                double scale = (c.Focus == ModFocus.Wheel ? 480.0 : 204.0) / stock.Sx;
-                SKBitmap Render(CarLook look)
-                {
-                    var (mesh, model) = CarKit.Resolve(source, stock, look);
-                    return CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale }, elevation, 2);
-                }
-                var baseLook = BaseFor(c);
-                var a = Render(baseLook);
-                int width = a.Width;
-                var pixels = a.Pixels;
-                for (int o = 1; o < c.Options.Length; o++)
-                {
-                    var b = Render(baseLook.With(c, o));
-                    var after = b.Pixels;
-                    int pad = (b.Width - width) / 2;
-                    int changed = 0;
-                    for (int y = 0; y < width; y++)
-                        for (int x = 0; x < width; x++)
-                        {
-                            var p = pixels[y * width + x];
-                            var q = after[(y + pad) * b.Width + x + pad];
-                            if (p.Alpha != q.Alpha || Math.Abs(p.Red - q.Red) + Math.Abs(p.Green - q.Green) + Math.Abs(p.Blue - q.Blue) > 12)
-                                changed++;
-                        }
-                    if (changed < 4) misses.Add($"{id} {c.Id}:{o}={changed}");
-                }
+                var (mesh, model) = CarKit.Resolve(source, stock, look);
+                return CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale }, elevation, samples);
             }
+            var baseLook = BaseFor(c);
+            // A coarse picture settles nearly every option. The rest get the finer one the garage draws.
+            var open = Enumerable.Range(1, c.Options.Length - 1).ToList();
+            for (int samples = 1; samples <= 2 && open.Count > 0; samples++)
+            {
+                var a = Render(baseLook, samples);
+                int width = a.Width;
+                byte[] before = a.GetPixelSpan().ToArray(); // the next render reuses the bitmap
+                open.RemoveAll(o => Differs(before, width, Render(baseLook.With(c, o), samples)));
+            }
+            foreach (int o in open) misses.Add($"{id} {c.Id}:{o}");
+        });
+        Assert.True(misses.IsEmpty, string.Join(", ", misses.Order()));
+    }
+
+    /// <summary>Whether at least four pixels changed enough to see. The new picture may be larger, around the same centre.</summary>
+    private static bool Differs(byte[] before, int width, SKBitmap picture)
+    {
+        var after = picture.GetPixelSpan();
+        int pad = (picture.Width - width) / 2, changed = 0;
+        for (int y = 0; y < width; y++)
+        {
+            var row = before.AsSpan(y * width * 4, width * 4);
+            var other = after.Slice(((y + pad) * picture.Width + pad) * 4, width * 4);
+            if (row.SequenceEqual(other)) continue;
+            for (int x = 0; x < row.Length; x += 4)
+                if ((row[x + 3] != other[x + 3] || Math.Abs(row[x] - other[x]) + Math.Abs(row[x + 1] - other[x + 1]) + Math.Abs(row[x + 2] - other[x + 2]) > 12) && ++changed == 4)
+                    return true;
         }
-        Assert.True(misses.Count == 0, string.Join(", ", misses));
+        return false;
     }
 
     [Theory]
@@ -228,49 +246,49 @@ public class CustomizeTests
         var mesh = CarMeshData.Load(Racer.Game.Platform.Paths.DataDir(), id, spec.Version);
         var fit = CarFit.For(id)!;
         foreach (int skirt in Enumerable.Range(1, 5))
-        foreach (int flare in Enumerable.Range(2, 3))
-        {
-            var look = CarLook.Stock.With(Mods.Get("skirts"), skirt).With(Mods.Get("fenders"), flare)
-                .With(Mods.Get("height"), 3).With(Mods.Get("offset"), 2);
-            var kit = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh);
-            string label = $"{id} skirt {skirt}, flare {flare}";
-            var v = kit.Vertices;
-            var edges = new Dictionary<(V3, V3), int>();
-            var adjacent = new Dictionary<V3, HashSet<V3>>();
-            V3 Point(int i)
+            foreach (int flare in Enumerable.Range(2, 3))
             {
-                int p = kit.Indices[i] * 13;
-                return new V3(v[p], v[p + 1], v[p + 2]);
-            }
-            // Weld by position because sharp creases duplicate vertices.
-            // An open seam has one incident face, an internal cap has three.
-            for (int i = 0; i < kit.Indices.Count; i += 3)
-            {
-                if (((int)v[kit.Indices[i] * 13 + 9] & 128) == 0) continue;
-                for (int j = 0; j < 3; j++)
+                var look = CarLook.Stock.With(Mods.Get("skirts"), skirt).With(Mods.Get("fenders"), flare)
+                    .With(Mods.Get("height"), 3).With(Mods.Get("offset"), 2);
+                var kit = CarKit.Build(fit, look, spec.Factory, spec.Factory, mesh);
+                string label = $"{id} skirt {skirt}, flare {flare}";
+                var v = kit.Vertices;
+                var edges = new Dictionary<(V3, V3), int>();
+                var adjacent = new Dictionary<V3, HashSet<V3>>();
+                V3 Point(int i)
                 {
-                    var a = Point(i + j);
-                    var b = Point(i + (j + 1) % 3);
-                    if (!adjacent.TryGetValue(a, out var neighbors)) adjacent[a] = neighbors = [];
-                    neighbors.Add(b);
-                    var edge = edges.ContainsKey((b, a)) ? (b, a) : (a, b);
-                    edges[edge] = edges.GetValueOrDefault(edge) + 1;
+                    int p = kit.Indices[i] * 13;
+                    return new V3(v[p], v[p + 1], v[p + 2]);
                 }
+                // Weld by position because sharp creases duplicate vertices.
+                // An open seam has one incident face, an internal cap has three.
+                for (int i = 0; i < kit.Indices.Count; i += 3)
+                {
+                    if (((int)v[kit.Indices[i] * 13 + 9] & 128) == 0) continue;
+                    for (int j = 0; j < 3; j++)
+                    {
+                        var a = Point(i + j);
+                        var b = Point(i + (j + 1) % 3);
+                        if (!adjacent.TryGetValue(a, out var neighbors)) adjacent[a] = neighbors = [];
+                        neighbors.Add(b);
+                        var edge = edges.ContainsKey((b, a)) ? (b, a) : (a, b);
+                        edges[edge] = edges.GetValueOrDefault(edge) + 1;
+                    }
+                }
+                Assert.NotEmpty(edges);
+                Assert.True(edges.Values.All(n => n == 2), label + " seam is open or has an internal face");
+                foreach (int sign in new[] { -1, 1 })
+                {
+                    var remaining = adjacent.Keys.Where(p => sign * (p.Y - fit.Yc) > 0).ToHashSet();
+                    var queue = new Queue<V3>();
+                    queue.Enqueue(remaining.First());
+                    while (queue.TryDequeue(out var point))
+                        if (remaining.Remove(point))
+                            foreach (var neighbor in adjacent[point]) queue.Enqueue(neighbor);
+                    Assert.True(remaining.Count == 0, label + " disconnected");
+                }
+                Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(kit, mesh));
             }
-            Assert.NotEmpty(edges);
-            Assert.True(edges.Values.All(n => n == 2), label + " seam is open or has an internal face");
-            foreach (int sign in new[] { -1, 1 })
-            {
-                var remaining = adjacent.Keys.Where(p => sign * (p.Y - fit.Yc) > 0).ToHashSet();
-                var queue = new Queue<V3>();
-                queue.Enqueue(remaining.First());
-                while (queue.TryDequeue(out var point))
-                    if (remaining.Remove(point))
-                        foreach (var neighbor in adjacent[point]) queue.Enqueue(neighbor);
-                Assert.True(remaining.Count == 0, label + " disconnected");
-            }
-            Assert.Equal(0, Racer.Game.Platform.AttachmentAudit.Detached(kit, mesh));
-        }
     }
 
     [Theory]
@@ -304,12 +322,12 @@ public class CustomizeTests
         // Compare against the same row of silver paint further up the door.
         int exposed = 0;
         for (int y = 365; y < 393; y++)
-        for (int x = 594; x < 608; x++)
-        {
-            var seam = view.GetPixel(x, y);
-            var door = view.GetPixel(x - 24, y);
-            if (seam.Alpha < 240 || seam.Green < .4 * door.Green) exposed++;
-        }
+            for (int x = 594; x < 608; x++)
+            {
+                var seam = view.GetPixel(x, y);
+                var door = view.GetPixel(x - 24, y);
+                if (seam.Alpha < 240 || seam.Green < .4 * door.Green) exposed++;
+            }
         Assert.True(exposed <= 2, $"{exposed} dark pixels at the front sill return");
     }
 

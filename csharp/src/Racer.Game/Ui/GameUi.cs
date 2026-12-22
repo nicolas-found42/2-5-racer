@@ -13,10 +13,8 @@ public sealed partial class GameUi
 {
     private readonly GameApp _app;
     private readonly Pane _p = new();
-    private string _screen = "", _settingsFrom = "title";
-    private bool _confirmReset;
+    private string _screen = "", _openedFrom = "title";
     private CarSpec? _selected;
-    private bool _selling;
     private double _ang = .5;
     private string _dealerCat = "", _dealerQuery = "";
     private bool _searchFocus;
@@ -25,22 +23,34 @@ public sealed partial class GameUi
     private bool _loading;
     private float _scroll, _scrollMax;
 
-    /// <summary>Set by the platform: toggle full screen.</summary>
+    /// <summary>Set by the platform: switch full screen on or off, and whether it is on now.</summary>
     public Action? ToggleFullscreen;
+    public Func<bool>? IsFullscreen;
+    /// <summary>Set by the platform: close the game.</summary>
+    public Action? Exit;
     /// <summary>Set by the platform: shake the game controller.</summary>
     public Action<int>? Rumble;
     /// <summary>Set by the platform: whether a text field currently wants typed characters.</summary>
     public Action<bool>? TextInputWanted;
 
-    /// <summary>0 none, 1 plain dim, 2 the title's gradient; set while drawing.</summary>
-    public int VeilMode { get; private set; }
     private bool _dirty = true;
     private void Touch() => _dirty = true;
+    /// <summary>Something outside the menus changed, such as full screen.</summary>
+    public void Refresh() => Touch();
     /// <summary>True once per change: the menus only need drawing again after input, a state change or an animation tick.</summary>
     public bool ConsumeDirty() { bool d = _dirty; _dirty = false; return d; }
     public string Screen => _screen;
+    /// <summary>The garage, the dealer and the shops fill the window, so the city behind them need not be drawn.</summary>
+    public bool CoversWorld => _screen is "garage" or "dealer" or "custom";
+    /// <summary>The mount chosen in the workbench, for scripted runs.</summary>
+    public string BenchSlot => _bench && _page <= BenchPage.Catalog ? Racer.Core.Workshop.Sockets[_row].Id : "";
+    /// <summary>The part offered for that mount in the workbench shop, for scripted runs.</summary>
+    public string BenchPart => _bench && _page == BenchPage.Catalog ? Racer.Core.Workshop.Catalog[Options[_row][_variant]].ToString() : "";
+    /// <summary>Show gamepad buttons in the prompts, as after a button press.</summary>
+    public void UsePad() { Touch(); _p.PadPrompts = true; }
     public string? SelectedId => _selected?.Id;
-    public bool Loading_ => _loading;
+    /// <summary>What is wrong with the layout on screen, or null, for scripted runs.</summary>
+    public string? LayoutFault() => _p.Fault();
 
     private static readonly (string Cat, string Label)[] Categories =
         [("", "All"), ("tuner", "Tuner"), ("muscle", "Muscle"), ("sport", "Sport"), ("exotic", "Exotic"), ("truck", "Truck"), ("bike", "Bike")];
@@ -58,13 +68,6 @@ public sealed partial class GameUi
     private int Wins() => Street.Races.Count(r => Street.Won(D, r));
     private bool AutoAccel => Set.Auto != 0;
 
-    private List<CarSpec> DealerCars()
-    {
-        string q = _dealerQuery.Trim().ToLowerInvariant();
-        return Cars.Where(c => (_dealerCat == "" || c.Category == _dealerCat)
-            && (q == "" || c.Name.ToLowerInvariant().Contains(q) || c.Category.Contains(q))).ToList();
-    }
-
     // ----- lifecycle -----
     public void Boot() { ApplySettings(); Touch(); }
 
@@ -79,14 +82,16 @@ public sealed partial class GameUi
             _bay?.Dispose(); _bay = null;
             _pick = null;
         }
+        // coming back from a screen puts you on the row that opened it
+        string? row = name is "title" or "pause" && _screen is "settings" or "help" ? _screen + "|" : null;
         _screen = name;
-        _scroll = 0; _searchFocus = false; TextInputWanted?.Invoke(false);
-        if (name == "settings" && arg != null) _settingsFrom = arg;
-        if (!_app.Save.Ok) Toast("Saving unavailable");
+        _scroll = 0; _ask = null; _stuck = 0;
+        EndSearch();
+        if (name is "settings" or "help" && arg != null) _openedFrom = arg;
+        if (!_app.Save.Ok) Toast("Progress cannot be saved");
         _app.Audio.Music(name is "title" or "settings");
         if (name != "") { _app.Audio.Silence(); _app.Keys.ReleaseAll(); }
-        _p.FocusKey = null;
-        if (name == "map" && Run != null) BuildAtlas();
+        _p.FocusKey = row;
     }
 
     public void Toast(string t) { Touch(); _toast = t; _toastT = 1.8; }
@@ -104,16 +109,25 @@ public sealed partial class GameUi
     {
         _clock += dt;
         // the HUD, the turntable, the fading toast and the blinking caret change every frame; other screens only on input
-        if (_screen == "" || _screen is "garage" or "dealer" or "custom" || _toastA > 0 || _toastT > 0 || _searchFocus || _loading) Touch();
+        if (_screen is "" or "garage" or "dealer" or "custom" || _toastA > 0 || _toastT > 0 || _searchFocus || _loading) Touch();
         if (_toastT > 0) _toastT -= dt;
         _toastA = Math.Clamp(_toastA + (_toastT > 0 ? 1 : -1) * dt * 4, 0, 1);
         if (_screen is "garage" or "dealer" && _selected != null) _ang += dt * .28;
         if (_screen == "custom") UpdateCustom(dt);
+        UpdateHud(dt);
+        RepeatPad();
     }
 
     // ----- game flow -----
     /// <summary>The window lost focus: let go of the keys and stop the clock.</summary>
     public void FocusLost() { _app.Keys.ReleaseAll(); Pause(); }
+
+    /// <summary>The controller was unplugged or its battery died. Stop the clock if it was the one in use.</summary>
+    public void PadLost()
+    {
+        if (!_p.PadPrompts) return;
+        _p.PadPrompts = false; Touch(); Pause();
+    }
 
     private void Pause()
     {
@@ -134,13 +148,13 @@ public sealed partial class GameUi
         _app.State = GameState.Paused;
         _ang = .48;
         _dealerCat = ""; _dealerQuery = "";
-        _selected = place == Street.Shops[0] ? Catalog.ById[D.Car] : Cars.FirstOrDefault(c => D.Owned.GetValueOrDefault(c.Id) == 0) ?? Cars[0];
-        _selling = false;
+        _selected = place == Street.Shops[0] ? Catalog.ById[D.Car] : FirstForSale();
         Show(place.Id);
     }
 
     public void Finish(Run run)
     {
+        _oldBest = D.Street.TryGetValue(run.Event!.Id, out var best) ? best.Time : double.PositiveInfinity;
         Street.BankStreet(D, run);
         _app.Save.Store();
         _app.State = GameState.Results;
@@ -151,7 +165,8 @@ public sealed partial class GameUi
     {
         var run = Run; if (run == null || run.State == RunState.Count) return;
         Street.ResetStreet(run);
-        Toast(run.Event != null ? "Recovered · +1 s" : "Back at garage");
+        _stuck = 0;
+        Toast(run.Event != null ? "Back on the road, 1 second added" : "Back at the garage");
     }
 
     private void Interact()
@@ -182,8 +197,10 @@ public sealed partial class GameUi
         switch (a)
         {
             case "title": _app.Drive(null, null, true); break;
-            case "drive": if (!d.Intro) Show("help"); else _app.Drive(null, null); break;
-            case "help": Show("help"); break;
+            case "title-menu": Show("title"); break;
+            case "exit": Exit?.Invoke(); break;
+            case "drive": if (!d.Intro) Show("help", _screen); else _app.Drive(null, null); break;
+            case "help": Show("help", _screen); break;
             case "go": d.Intro = true; _app.Save.Store(); _app.Drive(null, null); break;
             case "resume": Resume(); break;
             case "pause": Show("pause"); break;
@@ -191,64 +208,33 @@ public sealed partial class GameUi
             case "nav": Run!.Target = Street.Places[int.Parse(v!)]; Resume(); break;
             case "restart": _app.Drive(Run!.Event, null); break;
             case "quit": _app.Drive(null, At(Run!.Car)); break;
-            case "prev":
-            case "next":
-                {
-                    var list = _screen == "garage" ? Owned() : DealerCars();
-                    if (list.Count == 0) break;
-                    int i = _selected == null ? 0 : list.IndexOf(_selected);
-                    _selected = list[(i + list.Count + (a == "prev" ? -1 : 1)) % list.Count];
-                    _selling = false;
-                    Show(_screen);
-                    break;
-                }
-            case "dcat":
-                {
-                    _dealerCat = v ?? "";
-                    var list = DealerCars();
-                    if (list.Count > 0 && (_selected == null || !list.Contains(_selected))) _selected = list[0];
-                    Show("dealer");
-                    break;
-                }
-            case "dclear":
-                _dealerCat = ""; _dealerQuery = "";
-                _selected = Cars.FirstOrDefault(c => d.Owned.GetValueOrDefault(c.Id) == 0) ?? Cars[0];
-                Show("dealer");
-                break;
-            case "paint": Street.InstallMod(d, _selected!, Mods.Get("paint"), 0); d.Paint[_selected!.Id] = int.Parse(v!); _app.Save.Store(); KeepScrollShow(_screen); break;
-            case "buy":
-                if (Street.Buy(d, _selected!))
-                {
-                    _app.Save.Store(); _app.Audio.Buy(); KeepScrollShow(_screen); Toast("Delivered to garage");
-                }
-                break;
-            case "bench": OpenBench(); break;
-            case "bgo" or "balt" or "bextra" or "bback" or "bpage" or "bup" or "bdown" or "bminus" or "bplus" or "brow": BenchAction(a, v); break;
-            case "custom" or "cview" or "cback" or "crow" or "copt" or "cprev" or "cnext" or "cbuy" or "cyes" or "cno": CustomAction(a, v); break;
-            case "askSell": _selling = true; KeepScrollShow(_screen); break;
-            case "cancel": _selling = false; KeepScrollShow(_screen); break;
-            case "sell":
-                if (_selling && Street.Sell(d, _selected!)) { _app.Save.Store(); Enter(Street.Shops[0]); Toast("Car sold"); }
-                break;
+            case "yes" or "no": Answer(a == "yes"); break;
+            case "prev" or "next": NextCar(a == "prev" ? -1 : 1); break;
+            case "paint": StepPaint(int.Parse(v!)); break;
+            case "askSell": AskSell(); break;
             case "switch": d.Car = _selected!.Id; _app.Save.Store(); _app.Drive(null, null); break;
+            case "dcat" or "dtab" or "dsort" or "dclear" or "drow" or "dskip": DealerAction(a, v); break;
+            case "buy": AskBuy(); break;
             case "leave": _app.Drive(null, Street.Shops.FirstOrDefault(p => p.Id == _screen)); break;
             case "home": _app.Drive(null, Street.Shops[1], false, run => run.Target = Street.Shops[0]); break;
-            case "settings": _confirmReset = false; Show("settings", _screen); break;
+            case "bench": OpenBench(); break;
+            case "bgo" or "balt" or "bextra" or "bback" or "bpage" or "bup" or "bdown" or "bminus" or "bplus" or "brow" or "badj" or "bstep": BenchAction(a, v); break;
+            case "custom" or "cback" or "crow" or "cprev" or "cnext" or "cbuy" or "cturn": CustomAction(a, v); break;
+            case "settings": Show("settings", _screen); break;
+            case "opt": if (v != "vol") StepSetting(v!, 1, true); break;
             case "set":
-                {
-                    var kv = v!.Split('=');
-                    SetSetting(kv[0], kv[1]);
-                    _app.Save.Store(); ApplySettings();
-                    break;
-                }
-            case "askerase": _confirmReset = true; break;
-            case "noerase": _confirmReset = false; break;
-            case "erase": _app.Save.Reset(); _confirmReset = false; ApplySettings(); _app.Drive(null, null, true); Toast("Progress erased"); break;
-            case "full": ToggleFullscreen?.Invoke(); break;
+            {
+                var kv = v!.Split('=');
+                SetSetting(kv[0], kv[1]);
+                _app.Save.Store(); ApplySettings();
+                break;
+            }
+            case "askerase":
+                Confirm(new Ask("Erase progress?", "Your cars, cash, parts and race results will be gone. This cannot be undone.", () => [("Cars", Owned().Count.ToString()), ("Cash", Cash(d.Credits)), ("Races won", $"{Wins()} of {Street.Races.Length}")],
+                    "Erase", () => { _app.Save.Reset(); ApplySettings(); _app.Drive(null, null, true); Toast("Progress erased"); }, true));
+                break;
         }
     }
-
-    private void KeepScrollShow(string name) { float s = _scroll; Show(name); _scroll = s; }
 
     private void SetSetting(string key, string val)
     {
@@ -261,6 +247,7 @@ public sealed partial class GameUi
             case "mph": s.Mph = int.Parse(val); break;
             case "vib": s.Vib = int.Parse(val); break;
             case "gfx": s.Gfx = int.Parse(val); break;
+            case "full": if (val != SettingValue("full")) ToggleFullscreen?.Invoke(); break;
         }
     }
 }

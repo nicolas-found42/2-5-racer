@@ -26,7 +26,8 @@ public sealed class Scripted : IDisposable
     public Save Save => App.Save;
     public string Screen => App.Ui.Screen;
 
-    public void Frames(int n) { for (int i = 0; i < n; i++) { _t += 1.0 / 60; Host.Step(_t); } }
+    /// <summary>Every frame runs and draws the menus; the city behind them is drawn on the last.</summary>
+    public void Frames(int n) { while (n-- > 0) { _t += 1.0 / 60; Host.Step(_t, n == 0); } }
 
     public void Until(Func<bool> done)
     {

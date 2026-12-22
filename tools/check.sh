@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Every check this repository has, side by side, with no window and no sound. CI runs this same file.
+#   tools/check.sh            everything (under a minute on an Apple Silicon Mac)
+#   tools/check.sh lint       formatting, workflows, scripts, Python and data files: a few seconds, no build
+#   tools/check.sh test       build, then every test
+#   tools/check.sh screens    build, then draw every screen at four window shapes and check each one
+# Logs land in artifacts/checks and pictures in artifacts/screens.
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit
+export PATH="$HOME/Library/Application Support/dotnetup/dotnet:$PATH"
+export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RACER_MUTE=1 DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 PYTHONDONTWRITEBYTECODE=1
+
+logs=artifacts/checks screens=artifacts/screens
+mode="${1:-all}"
+case "$mode" in all|lint|test|screens) ;; *) sed -n '2,8p' "$0"; exit 2 ;; esac
+rm -rf "$logs"; mkdir -p "$logs"
+names=(); failed=()
+[ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '| check | result | time |\n| --- | --- | ---: |\n' >>"$GITHUB_STEP_SUMMARY"
+
+# start NAME COMMAND...: run a check in the background
+start() {
+  local name=$1; shift; names+=("$name")
+  ( s=$SECONDS; "$@" >"$logs/$name.log" 2>&1; echo "$? $((SECONDS - s))" >"$logs/$name.status" ) &
+}
+
+# finish: wait for the checks started since the last call and report each one, on the GitHub run page too
+finish() {
+  wait
+  local name code took
+  for name in ${names[@]+"${names[@]}"}; do
+    read -r code took <"$logs/$name.status" || { code=1; took=0; }
+    [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "| $name | $([ "$code" = 0 ] && echo ok || echo **failed**) | ${took} s |" >>"$GITHUB_STEP_SUMMARY"
+    if [ "$code" = 0 ]; then printf '  ok    %-16s %3ss\n' "$name" "$took"; continue; fi
+    failed+=("$name"); printf '  FAIL  %-16s %3ss  %s\n' "$name" "$took" "$logs/$name.log"
+    [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=$name::$(grep -m1 -E '\[FAIL\]|error|Error|Exception|SC[0-9]{4}|over' "$logs/$name.log" || echo "This check failed.")"
+    tail -n 40 "$logs/$name.log" | sed 's/^/        /'
+  done
+  names=()
+}
+
+suite() { # suite NAME PROJECT [FILTER]
+  start "$1" dotnet test "csharp/tests/$2" -c Release --no-build ${3:+--filter "$3"} \
+    --blame-hang-timeout 3min --results-directory "$logs/$1" --logger "trx;LogFileName=$1.trx"
+}
+
+draw() {
+  local shape scene
+  for shape in "laptop --size 1440x900" "small-pad --size 800x520 --pad" "wide-pad --size 1920x800 --pad" "tall --size 900x1200"; do
+    for scene in race menus garage bench dealer; do echo "$screens/$shape --dpr 1 --scene $scene"; done
+  done | xargs -P "$(getconf _NPROCESSORS_ONLN)" -L 1 dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll --shots
+}
+
+py() { uv run --quiet --no-project --with-requirements tools/requirements.txt "$@"; }
+workflows() { py actionlint && py zizmor --quiet .github; }
+
+if [ "$mode" = all ] || [ "$mode" = lint ]; then
+  command -v uv >/dev/null || { echo "Install uv first: https://docs.astral.sh/uv"; exit 1; }
+  py true || exit # fetch the tools once, before the checks share them
+  start format dotnet format whitespace csharp --folder --verify-no-changes
+  start line-limit python3 tests/line_limit_check.py
+  start python-tests py python -m unittest discover -s tests
+  start python-lint py ruff check tools tests
+  start shell-lint py shellcheck tools/check.sh tools/package_macos.sh .githooks/pre-commit
+  start workflow-lint workflows
+  start car-names python3 tools/sanitize_car_names.py --check
+  start car-fit py tools/car_fit.py --check
+fi
+
+if [ "$mode" != lint ]; then
+  start build dotnet build csharp/Racer.sln -c Release -warnaserror \
+    -warnnotaserror:NU1900,NU1901,NU1902,NU1903,NU1904 # a new security notice should not stop unrelated work
+  finish
+  [ ${#failed[@]} = 0 ] || { echo "Stopped: ${failed[*]}"; exit 1; }
+fi
+
+if [ "$mode" = all ] || [ "$mode" = test ]; then
+  # The menus share one renderer, so their tests run one at a time. The all-cars checks use every core by themselves.
+  suite core Racer.Tests; suite audio Racer.Audio.Tests
+  suite game-cars Racer.Game.Tests "FullyQualifiedName~CustomizeTests"
+  suite game-menus Racer.Game.Tests "FullyQualifiedName~MenuFlowTests|FullyQualifiedName~WorkbenchTests"
+  suite game-rest Racer.Game.Tests "FullyQualifiedName!~CustomizeTests&FullyQualifiedName!~MenuFlowTests&FullyQualifiedName!~WorkbenchTests"
+fi
+
+[ "$mode" != all ] || finish
+
+if [ "$mode" = all ] || [ "$mode" = screens ]; then
+  # Five scenes at four window shapes: twenty short runs, at most one per core.
+  rm -rf "$screens"
+  start screens draw
+fi
+finish
+[ ${#failed[@]} = 0 ] || { echo "Failed: ${failed[*]}"; exit 1; }
+echo "All checks passed in ${SECONDS}s"

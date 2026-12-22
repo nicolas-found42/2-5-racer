@@ -40,14 +40,14 @@ public sealed class Host : IDisposable
 
     public void Boot() => App.Boot(W, H, RenderDpr);
 
-    /// <summary>One display frame: advance and draw the world, then the menus on top.</summary>
-    public void Step(double now)
+    /// <summary>One display frame: advance and draw the world, then the menus on top. Scripted runs skip the drawing nobody looks at.</summary>
+    public void Step(double now, bool world = true, bool menus = true)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        App.Frame(now);
+        App.Frame(now, world);
         long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-        UiChanged = App.Ui.ConsumeDirty() || _resized;
-        _resized = false;
+        UiChanged = menus && (App.Ui.ConsumeDirty() || _resized);
+        if (menus) _resized = false;
         if (UiChanged)
         {
             _uiCanvas.Clear(SKColors.Transparent);
@@ -68,12 +68,6 @@ public sealed class Host : IDisposable
         using var cv = new SKCanvas(bmp);
         using (var world = SKImage.FromPixels(App.R.Frame.PeekPixels()))
             cv.DrawImage(world, new SKRect(0, 0, bmp.Width, bmp.Height), Pixels.Nearest);
-        if (App.Ui.VeilMode > 0)
-        {
-            using var strip = Ui.GameUi.VeilStrip(App.Ui.VeilMode);
-            using var vi = SKImage.FromPixels(strip.PeekPixels());
-            cv.DrawImage(vi, new SKRect(0, 0, bmp.Width, bmp.Height), Pixels.Linear);
-        }
         using (var ui = SKImage.FromPixels(UiBitmap.PeekPixels()))
             cv.DrawImage(ui, 0, 0);
         return bmp;

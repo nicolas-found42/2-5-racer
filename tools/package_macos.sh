@@ -55,17 +55,17 @@ PLIST
 
 echo "== sign (ad hoc) and verify"
 codesign --force --deep --sign - "$app"
-codesign --verify --deep --strict --verbose=2 "$app"
-file "$app/Contents/MacOS/Racer" | grep -q arm64 || { echo "executable is not arm64"; exit 1; }
+codesign --verify --deep --strict "$app"
+[[ "$(file "$app/Contents/MacOS/Racer")" == *arm64* ]] || { echo "executable is not arm64"; exit 1; }
 for lib in "$app"/Contents/MacOS/*.dylib; do
-  lipo -archs "$lib" | grep -q arm64 || { echo "$lib has no arm64 slice"; exit 1; }
+  [[ "$(lipo -archs "$lib")" == *arm64* ]] || { echo "$lib has no arm64 slice"; exit 1; }
 done
 
 echo "== smoke test (no window, no sound)"
 out="$(SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RACER_SAVE_DIR="$root/dist/smoke-save" \
   "$app/Contents/MacOS/Racer" --mute --frames 180 --capture dist/smoke.png)"
 echo "$out"
-echo "$out" | grep -q "180 frames" || { echo "smoke test failed"; exit 1; }
+[[ "$out" == *"180 frames"* ]] || { echo "smoke test failed"; exit 1; }
 rm -rf dist/smoke-save
 
 echo "== zip"

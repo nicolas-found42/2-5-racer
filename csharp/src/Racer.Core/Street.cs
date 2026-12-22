@@ -22,6 +22,8 @@ public sealed class Rival
     public double X, Y, A, Travel, Speed, Pace;
     public int Segment, Gate;
     public bool Finished;
+    /// <summary>The race clock when this rival crossed the line.</summary>
+    public double Time;
     public List<PathPoint> Path = [];
     public string CarId = "";
     public int Paint;
@@ -87,7 +89,7 @@ public static class Street
     public static Place NextRace(SaveData data) => Races.FirstOrDefault(r => !Won(data, r)) ?? Shops[0];
     public static int Price(CarSpec car) => car.Price;
     public static double Resale(CarSpec car) => Price(car) * 0.6;
-    public static double Resale(SaveData data, CarSpec car) => Resale(car) + (Mods.Spent(data, car) + (data.Shop.Cars.GetValueOrDefault(car.Id)?.Parts.Values.Sum(p=>p.Cost) ?? 0)) * 0.6;
+    public static double Resale(SaveData data, CarSpec car) => Resale(car) + (Mods.Spent(data, car) + (data.Shop.Cars.GetValueOrDefault(car.Id)?.Parts.Values.Sum(p => p.Cost) ?? 0)) * 0.6;
 
     public static bool Buy(SaveData data, CarSpec car)
     {
@@ -280,7 +282,11 @@ public static class Street
         double by = Clamp(car.Y, -62, Size + 62);
         if (by != car.Y) { car.Y = by; car.Vy *= -0.2; }
         if (ev == null) return;
-        foreach (var r in run.Rivals) DriveRival(r, ev.Gates!);
+        foreach (var r in run.Rivals)
+        {
+            DriveRival(r, ev.Gates!);
+            if (r.Finished && r.Time == 0) r.Time = run.T;
+        }
         if (!(Distance(car.X, car.Y, run.Target.X, run.Target.Y) < 80)) return;
         if (++run.Gate == ev.Gates!.Length)
         {

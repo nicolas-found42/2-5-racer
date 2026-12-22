@@ -73,7 +73,7 @@ public static partial class CarKit
         }
     }
 
-    /// <summary>The kit colour: the swatch, or the body colour for "Body colour".</summary>
+    /// <summary>The kit colour: the swatch, or the body colour for "Body color".</summary>
     public static int KitRgb(CarLook look, int body) => Swatch(Mods.Get("kitcolor"), look[Mods.Get("kitcolor")], body);
 
     /// <summary>
@@ -92,7 +92,7 @@ public static partial class CarKit
         {
             int style = look[Mods.BodySlots[slot]];
             if (style <= 0 || !fit.Has((PartSlot)slot)) continue;
-            if (look.Build!=null && slot is 0 or 2 or 3 && look.Build.At(Mods.BodySlots[slot])==null) continue;
+            if (look.Build != null && slot is 0 or 2 or 3 && look.Build.At(Mods.BodySlots[slot]) == null) continue;
             switch ((PartSlot)slot)
             {
                 case PartSlot.Front: Front(b, fit, style, color); break;
@@ -104,7 +104,7 @@ public static partial class CarKit
         }
         if (!fit.IsBike) Extras(b, fit, look, color);
         if (!fit.IsBike) Details(b, fit, look, color);
-        if (look.Build!=null) Hardware(b,fit,look.Build);
+        if (look.Build != null) Hardware(b, fit, look.Build);
         b.Constrain(fit);
         return b;
     }
@@ -211,7 +211,7 @@ public static partial class CarKit
         for (int i = 0; i < vertices.Length; i += 13) { vertices[i] += Pad; vertices[i + 1] += Pad; }
         var indices = new int[mesh.Indices.Length + parts.Indices.Count + wheels.Indices.Count];
         Array.Copy(mesh.Indices, indices, mesh.Indices.Length);
-        if (look.Build!=null) HideDetachedWheels(indices,mesh,fit,look.Build);
+        if (look.Build != null) HideDetachedWheels(indices, mesh, fit, look.Build);
         for (int i = 0; i < parts.Indices.Count; i++) indices[mesh.Indices.Length + i] = parts.Indices[i] + count;
         for (int i = 0; i < wheels.Indices.Count; i++) indices[mesh.Indices.Length + parts.Indices.Count + i] = wheels.Indices[i] + count + partCount;
 

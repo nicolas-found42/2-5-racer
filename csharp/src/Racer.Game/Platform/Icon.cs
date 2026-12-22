@@ -5,7 +5,7 @@ using SkiaSharp;
 
 namespace Racer.Game.Platform;
 
-/// <summary>Draws the app icon (1024 x 1024 PNG) from the game's own art: the starter car on a dark plate with the logo's orange dash.</summary>
+/// <summary>Draws the app icon (1024 x 1024 PNG) from the game's own art: the starter car on asphalt, under the name with its yellow lane dash.</summary>
 public static class Icon
 {
     public static int Write(string path)
@@ -19,25 +19,13 @@ public static class Icon
         var plate = new SKRect(100, 100, 924, 924);
         using (var shadow = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 110), ImageFilter = SKImageFilter.CreateBlur(14, 14) })
             c.DrawRoundRect(new SKRect(plate.Left, plate.Top + 14, plate.Right, plate.Bottom + 14), 185, 185, shadow);
-        using (var fill = new SKPaint { IsAntialias = true, Shader = SKShader.CreateLinearGradient(new SKPoint(0, plate.Top), new SKPoint(0, plate.Bottom), [new SKColor(0x2d, 0x31, 0x42), new SKColor(0x11, 0x13, 0x1a)], SKShaderTileMode.Clamp) })
+        using (var fill = new SKPaint { IsAntialias = true, Shader = SKShader.CreateLinearGradient(new SKPoint(0, plate.Top), new SKPoint(0, plate.Bottom), [new SKColor(0x3a, 0x3e, 0x44), new SKColor(0x17, 0x19, 0x1c)], SKShaderTileMode.Clamp) })
             c.DrawRoundRect(plate, 185, 185, fill);
         c.Save();
         c.ClipRoundRect(new SKRoundRect(plate, 185, 185), SKClipOperation.Intersect, true);
-        // the logo, tilted like the title screen's
-        c.Save();
-        c.Translate(190, 470);
-        c.Concat(SKMatrix.CreateSkew((float)Math.Tan(-9 * Math.PI / 180), 0));
-        Text.Draw(c, "2-5", 0, 6, Face.Disp900, 330, new SKColor(0, 0, 0, 90), -18, Align.Left, -.25f);
-        Text.Draw(c, "2-5", 0, 0, Face.Disp900, 330, new SKColor(0xf3, 0xf0, 0xe6), -18, Align.Left, -.25f);
-        using var hot = new SKPaint { Color = new SKColor(0xff, 0x5a, 0x1f), IsAntialias = true };
-        float x = 0;
-        foreach (var (w, a) in new[] { (300f, 1f), (44f, .75f), (22f, .5f), (11f, .3f) })
-        {
-            hot.Color = new SKColor(0xff, 0x5a, 0x1f, (byte)(255 * a));
-            c.DrawRect(x, 30, w, 22, hot);
-            x += w + 18;
-        }
-        c.Restore();
+        const float size = 430;
+        float w = GameUi.Wordmark(c, 0, -2000, size, "");
+        GameUi.Wordmark(c, 512 - w / 2, 480, size, "");
         using (var img = SKImage.FromPixels(car.PeekPixels()))
             c.DrawImage(img, new SKRect(150, 440, 950, 1040), Pixels.Linear);
         c.Restore();

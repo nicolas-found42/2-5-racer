@@ -12,17 +12,16 @@ hand modelling.
     python3 tools/car_fit.py            # rewrite fit.json
     python3 tools/car_fit.py --check    # fail when fit.json is stale or out of range
 """
+import gzip
 import json
 import math
 import struct
 import sys
 from concurrent.futures import ProcessPoolExecutor
-import gzip
 from pathlib import Path
 
-import numpy as np
-
 import car_mesh_fit
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / 'csharp/src/Racer.Core/Assets/catalog.json'

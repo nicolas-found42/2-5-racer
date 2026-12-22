@@ -2,7 +2,6 @@
 
 import math
 
-
 # =============================================================================
 # Akenine-Möller Triangle-Box Overlap Test (SAT, 13 axes)
 # Ported from tribox3.cpp (public domain)

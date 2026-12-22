@@ -59,20 +59,35 @@ public class RenderTests
         using var g = new Scripted();
         g.App.Ui.Toast("Car sold");
         g.Frames(30);
-        Assert.Contains(g.Host.UiBitmap.Pixels, p => p.Alpha > 200);
+        float k = GameUi.UiScale(1000, 700);
+        Assert.Equal(Col.Paint, g.Host.UiBitmap.GetPixel(500 - (int)(20 * k), (int)(134 * k)));
         g.Frames(200);
         g.Frames(2);
-        // faded away: the title still draws, but the toast box (paper colour near 44 % of the height) is gone
+        // faded away: the message box sits 128 layout units down, over open city
         var bmp = g.Host.UiBitmap;
-        Assert.NotEqual(new SKColor(0xf3, 0xf0, 0xe6), bmp.GetPixel(bmp.Width / 2, (int)(bmp.Height * .44) + 8));
+        Assert.NotEqual(Col.Paint, bmp.GetPixel(bmp.Width / 2 - (int)(20 * GameUi.UiScale(bmp.Width, bmp.Height)), (int)(134 * GameUi.UiScale(bmp.Width, bmp.Height))));
     }
 
     [Fact]
-    public void VeilStripFadesTheWayTheStylesheetDoes()
+    public void ChangingFiguresNeverShuffle()
     {
-        using var plain = GameUi.VeilStrip(1); using var title = GameUi.VeilStrip(2);
-        Assert.InRange(plain.GetPixel(0, 0).Alpha, 196, 202); Assert.InRange(plain.GetPixel(0, 255).Alpha, 227, 233);
-        Assert.InRange(title.GetPixel(0, 0).Alpha, 62, 66); Assert.InRange(title.GetPixel(0, 87).Alpha, 11, 15); Assert.InRange(title.GetPixel(0, 255).Alpha, 207, 211);
+        foreach (var face in new[] { Face.Disp800, Face.Disp900 })
+            Assert.Equal(Text.MeasureFigures("1:11.11", face, 40), Text.MeasureFigures("0:48.90", face, 40), 3);
+    }
+
+    [Fact]
+    public void ReadingTextHasEnoughContrast()
+    {
+        static double Lum(SKColor c)
+        {
+            static double L(byte v) { double s = v / 255.0; return s <= .04045 ? s / 12.92 : Math.Pow((s + .055) / 1.055, 2.4); }
+            return .2126 * L(c.Red) + .7152 * L(c.Green) + .0722 * L(c.Blue);
+        }
+        static double Ratio(SKColor a, SKColor b) { double x = Lum(a), y = Lum(b); return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05); }
+        foreach (var ground in new[] { Col.Night, Col.Rail, Col.Raised })
+            foreach (var ink in new[] { Col.Paint, Col.Dim, Col.Faint, Col.Lane, Col.Good, Col.Bad })
+                Assert.True(Ratio(ink, ground) >= 4.5, $"{ink} on {ground} is {Ratio(ink, ground):0.00}");
+        Assert.True(Ratio(Col.OnLane, Col.Lane) >= 4.5);
     }
 
     [Fact]
@@ -80,7 +95,7 @@ public class RenderTests
     {
         float plain = Text.Measure("RACER", Face.Disp900, 40), spaced = Text.Measure("RACER", Face.Disp900, 40, 4);
         Assert.Equal(plain + 5 * 4, spaced, 2);
-        Assert.True(Text.Measure("↑↓←→", Face.Pix, 12) > 20); // arrows come from a system face
+        Assert.True(Text.Measure("↑↓←→", Face.Body700, 12) > 20); // arrows come from a system face
         Assert.Equal(["one two", "three"], Text.Wrap("one two three", Face.Body500, 16, Text.Measure("one two", Face.Body500, 16) + 1));
     }
 }

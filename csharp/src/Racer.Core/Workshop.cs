@@ -72,8 +72,8 @@ public sealed class Workshop
         new("front","Front bumper"), new("rear","Rear bumper"), new("plate","Plate","rear"),
         new("nf","Front neon","front",Empty:true), new("nl","Left neon",Empty:true),
         new("nr","Right neon",Empty:true), new("ne","Engine neon","block",Empty:true),
-        new("fw","Front rims",null,true), new("ft","Front tyres","fw",true),
-        new("rw","Rear rims",null,true), new("rt","Rear tyres","rw",true),
+        new("fw","Front rims",null,true), new("ft","Front tires","fw",true),
+        new("rw","Rear rims",null,true), new("rt","Rear tires","rw",true),
         new("fb","Front brakes",null,true), new("rb","Rear brakes",null,true),
         new("block","Engine block",null,true), new("head","Cylinder head","block",true),
         new("intake","Intake","head",true), new("fuel","Fuel rail","intake",true),
@@ -152,7 +152,7 @@ public sealed class Workshop
     {
         foreach (var s in Sockets)
             if (b.Parts.ContainsKey(s.Id) && s.Parent is string parent && !b.Parts.ContainsKey(parent))
-                return "Missing " + Mount(parent).Name;
+                return "Needs: " + Mount(parent).Name.ToLowerInvariant();
         for (int i = 0; i < 2; i++)
         {
             string a = i == 0 ? "r" : "f";
@@ -163,11 +163,11 @@ public sealed class Workshop
             int width = Math.Max(rim.Width, tyre?.Width ?? 0);
             if ((rim.Diameter > 0 && diameter * .0254 * 18 > w.R * .91) || width * 2.54 > (w.Face - w.Inner + 3) * 28 ||
                 -rim.Offset + width * 1.27 > (fit.Hw + 3 - (w.Face + w.Inner) / 2) * 28)
-                return "Outside wheel arch";
-            if (tyre is { Diameter: > 0 } && tyre.Diameter != diameter) return $"Needs R{diameter} tyres";
+                return "Too large for the wheel arch";
+            if (tyre is { Diameter: > 0 } && tyre.Diameter != diameter) return $"Needs R{diameter} tires";
             if (tyre is { Width: > 0 } && Math.Abs(tyre.Width - (rim.Width == 0 ? StockWidth(w) : rim.Width)) > 10)
-                return "Tyre width mismatch";
-            if (diameter < 18 && b.At(a + "b")?.Name == "Big brake") return "Brakes need 18 in";
+                return "Tire width does not match the rim";
+            if (diameter < 18 && b.At(a + "b")?.Name == "Big brake") return "Big brakes need 18 in rims or larger";
         }
         return null;
     }
@@ -176,7 +176,7 @@ public sealed class Workshop
     public static string? Fit(BuildSheet b, CarFit fit, AssemblyItem item, bool replace, out BuildSheet next)
     {
         next = b.Copy();
-        if (!replace && b.At(item.Root.Slot) != null) return "Mount occupied";
+        if (!replace && b.At(item.Root.Slot) != null) return "Remove the fitted part first";
         foreach (var p in item.Parts()) next.Parts[p.Slot] = p;
         return Check(next, fit);
     }
@@ -186,19 +186,19 @@ public sealed class Workshop
         int[]? tune = null, SurfaceMark? mark = null)
     {
         order = null;
-        if (d.Shop != this || !Supported(car) || d.Owned.GetValueOrDefault(car) == 0) return "Car unavailable";
+        if (d.Shop != this || !Supported(car) || d.Owned.GetValueOrDefault(car) == 0) return "This car cannot use the workbench";
         var b = Read(car);
         var fit = CarFit.For(car)!;
         int price = 0, seconds = 0;
         switch (job)
         {
             case Job.Remove:
-                if (b.At(target) == null) return "Empty mount";
+                if (b.At(target) == null) return "Nothing is fitted here";
                 seconds = 30 + 15 * Group(b, target).Children.Count;
                 break;
             case Job.Fit:
             case Job.Sell:
-                if ((uint)index >= Bin.Count) return "Empty bin";
+                if ((uint)index >= Bin.Count) return "Storage is empty";
                 if (job == Job.Sell) price = -Bin[index].Parts().Sum(p => p.Cost) / 2;
                 else
                 {
@@ -223,25 +223,25 @@ public sealed class Workshop
                 break;
             case Job.Paint:
             case Job.Undo:
-                if (!Panels.Contains(target) || b.At(target) is not Component panel) return "Panel missing";
-                if (job == Job.Undo) { if (panel.Marks.Count == 0) return "No marks"; break; }
+                if (!Panels.Contains(target) || b.At(target) is not Component panel) return "Fit this panel first";
+                if (job == Job.Undo) { if (panel.Marks.Count == 0) return "Nothing to undo on this panel"; break; }
                 if (mark == null || !ValidMark(mark)) return "Invalid paint";
-                if (panel.Marks.Count >= 64) return "Panel full";
-                if (mark.Shape >= 2 && Stamps == 0) return "Buy a decal sheet";
+                if (panel.Marks.Count >= 64) return "This panel is full";
+                if (mark.Shape >= 2 && Stamps == 0) return "You are out of decals";
                 price = mark.Shape == 0 ? 35 : mark.Shape == 1 ? 5 : 0;
                 break;
             case Job.Sheet: price = 20; break;
             default: return "Unknown operation";
         }
-        if (price > d.Credits) return "Low cash";
+        if (price > d.Credits) return "Not enough cash";
         order = new(car, job, target, index, [.. tune ?? []], mark, price, seconds, now + 8, Signature(car));
         return null;
     }
     public string? Confirm(SaveData d, string car, WorkOrder o, double now)
     {
-        if (car != o.Car || now > o.Until || o.Snapshot != Signature(car)) return "Quote expired";
+        if (car != o.Car || now > o.Until || o.Snapshot != Signature(car)) return "Something changed, try again";
         var error = Quote(d, car, o.Job, o.Target, o.Index, now, out var fresh, o.Tune.ToArray(), o.Mark);
-        if (error != null || fresh!.Price != o.Price || fresh.Seconds != o.Seconds) return error ?? "Quote changed";
+        if (error != null || fresh!.Price != o.Price || fresh.Seconds != o.Seconds) return error ?? "The price changed, try again";
         var b = Read(car).Copy();
         switch (o.Job)
         {

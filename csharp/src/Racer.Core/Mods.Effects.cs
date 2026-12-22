@@ -11,7 +11,7 @@ public static partial class Mods
         yield return new ModCategory
         {
             Id = "neonmode", Name = "Underglow style", Group = ModGroup.Lights, Kind = ModKind.World, Focus = ModFocus.Three, Rate = .008,
-            Options = [O("Steady", 0), O("Pulse", 1), O("Strobe", 1.1), O("Colour cycle", 1.4)], Fits = Car,
+            Options = [O("Steady", 0), O("Pulse", 1), O("Strobe", 1.1), O("Color cycle", 1.4)], Fits = Car,
         };
         yield return new ModCategory
         {

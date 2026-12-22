@@ -24,12 +24,12 @@ public static partial class Mods
         {
             Id = "rimcolor", Name = "Rim finish", Group = ModGroup.Wheels, Kind = ModKind.Geometry, Focus = ModFocus.Wheel, Rate = .008,
             Options = [C("Silver", 0x6b737e, 0), C("Chrome", 0x8b949f, 1.5), C("Gunmetal", 0x4d535d), C("Gloss black", 0x1b1e23), C("Matte black", 0x2e3238),
-                C("White", 0xd3d5d9), C("Gold", 0x977f3a, 1.3), C("Bronze", 0x765c3c, 1.2), C("Red", 0x8f2427), C("Blue", 0x25467f), C("Body colour", -2)],
+                C("White", 0xd3d5d9), C("Gold", 0x977f3a, 1.3), C("Bronze", 0x765c3c, 1.2), C("Red", 0x8f2427), C("Blue", 0x25467f), C("Body color", -2)],
             Fits = Wheeled,
         };
         yield return new ModCategory
         {
-            Id = "tyres", Name = "Tyres", Group = ModGroup.Wheels, Kind = ModKind.Geometry, Focus = ModFocus.Wheel, Rate = .012,
+            Id = "tyres", Name = "Tires", Group = ModGroup.Wheels, Kind = ModKind.Geometry, Focus = ModFocus.Wheel, Rate = .012,
             Options = [O("Stock", 0), O("White letters"), O("Whitewall", 1.2), O("Red stripe"), O("Blue stripe"), O("Gold letters", 1.1)], Fits = Wheeled,
         };
         yield return new ModCategory
@@ -64,7 +64,7 @@ public static partial class Mods
         yield return new ModCategory
         {
             Id = "rimlip", Name = "Rim lip", Group = ModGroup.Wheels, Kind = ModKind.Geometry, Focus = ModFocus.Wheel, Rate = .008,
-            Options = [C("Match rim", 0xced3da, 0), C("Polished", 0xdde2e8, 1.1), C("Chrome", 0xc9d2dc, 1.4), C("Body colour", -2, 1),
+            Options = [C("Match rim", 0xced3da, 0), C("Polished", 0xdde2e8, 1.1), C("Chrome", 0xc9d2dc, 1.4), C("Body color", -2, 1),
                 C("Gloss black", 0x121418), C("Matte black", 0x26292e), C("Gold", 0xd4a53a, 1.2), C("Bronze", 0x9a6a3a, 1.1),
                 C("Red", 0xd01f25), C("White", 0xf2f3f5), C("Blue", 0x1f5bd6)],
             Fits = Wheeled,

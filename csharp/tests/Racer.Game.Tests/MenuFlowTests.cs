@@ -80,10 +80,12 @@ public class MenuFlowTests
         g.Until(() => g.App.Meshes.Get(chosen) != null);
         g.Frames(2);
         double before = g.Save.D.Credits, price = Catalog.ById[chosen].Price;
-        g.Click("buy");
+        g.Click("buy"); g.Click("no");
+        Assert.Equal(before, g.Save.D.Credits); // nothing is spent until the question is answered
+        g.Click("buy"); g.Click("yes");
         Assert.Equal(1, g.Save.D.Owned[chosen]);
         Assert.Equal(before - price, g.Save.D.Credits, 6);
-        Assert.False(g.App.Ui.ClickAction("buy")); // now "In garage": disabled
+        Assert.False(g.App.Ui.ClickAction("buy")); // now it offers the way to the garage instead
     }
 
     [Fact]
@@ -98,9 +100,9 @@ public class MenuFlowTests
         Pad(5); Assert.Equal("ford_gt", g.App.Ui.SelectedId);
         Pad(4); Assert.Equal(Catalog.StarterCar, g.App.Ui.SelectedId);
         Pad(0); Assert.Equal("custom", g.Screen);
-        Pad(0); Pad(0); Pad(15); Pad(0);
-        Assert.False(g.App.Ui.ClickAction("cnext"));
-        Pad(13); Pad(0);
+        Pad(0); Pad(0); Pad(13); Pad(0); // department, category, next option, buy
+        Assert.False(g.App.Ui.ClickAction("crow", "0")); // the dialog holds the list still
+        Pad(14); Pad(0); // left to Cancel
         Assert.Equal(50000, g.Save.D.Credits);
         Pad(0); Pad(0);
         Assert.True(g.Save.D.Credits < 50000);
@@ -121,8 +123,9 @@ public class MenuFlowTests
         g.Click("next"); // to the other car
         g.Click("askSell");
         Assert.True(g.Save.D.Owned.ContainsKey(other.Id));
-        g.Click("cancel");
-        g.Click("askSell"); g.Click("sell");
+        g.Key("Enter"); // the safe answer has the focus
+        Assert.True(g.Save.D.Owned.ContainsKey(other.Id));
+        g.Click("askSell"); g.Click("yes");
         Assert.False(g.Save.D.Owned.ContainsKey(other.Id));
         Assert.Equal("garage", g.Screen);
     }
@@ -179,11 +182,170 @@ public class MenuFlowTests
         g.Save.D.Credits = 500; g.Save.D.Set.Mph = 1;
         g.Click("settings");
         g.Click("askerase");
-        g.Click("noerase"); // backing out changes nothing
+        g.Key("Escape"); // backing out changes nothing
         Assert.Equal(500, g.Save.D.Credits);
-        g.Click("askerase"); g.Click("erase");
+        g.Click("askerase"); g.Click("yes");
         g.Until(() => g.App.State == GameState.Attract);
         Assert.Equal(0, g.Save.D.Credits); Assert.Equal(1, g.Save.D.Set.Mph);
+    }
+
+    [Fact]
+    public void EveryPromptOnScreenDoesWhatItsKeySays()
+    {
+        using var g = new Scripted(800, 520);
+        g.StartRoam();
+        g.Save.D.Credits = 50000;
+        g.App.Ui.Enter(Street.Shops[0]); g.Frames(2);
+        g.Click("custom");
+        g.Key("KeyB"); Assert.True(g.App.Ui.ClickAction("bpage", "0")); g.Frames(2); // B: workbench
+        g.Key("KeyE"); g.Frames(2); Assert.NotEqual("", g.App.Ui.BenchSlot); // E: next tab, the shop
+        g.Key("KeyE"); Assert.Equal("", g.App.Ui.BenchSlot); // storage
+        g.Key("KeyQ"); g.Key("KeyQ"); g.Key("KeyV"); g.Key("Enter"); // V: shop for this part, Enter: buy and fit
+        Assert.True(g.App.Ui.ClickAction("yes"));
+        g.Frames(2);
+        Assert.Single(g.Save.D.Shop.Bin); // the part it replaced
+        g.Key("Escape"); g.Key("Escape");
+        Assert.Equal("garage", g.Screen);
+    }
+
+    [Fact]
+    public void ArrowsMoveOneFocusAndPassOverLockedRaces()
+    {
+        using var g = new Scripted();
+        g.StartRoam(); g.Key("KeyM");
+        // only the first race is open, so the next stop down is the garage
+        g.Key("ArrowDown"); g.Key("Enter");
+        Assert.Equal(Street.Shops[0], g.App.Run!.Target);
+        g.Key("Escape"); g.Key("ArrowUp"); g.Key("Enter"); // wraps from Resume to Main menu
+        g.Until(() => g.App.State == GameState.Attract);
+        Assert.Equal("title", g.Screen);
+    }
+
+    [Fact]
+    public void AHeldArrowStopsAtTheLastOptionInsteadOfFlippingTheSwitch()
+    {
+        using var g = new Scripted();
+        int flips = 0; bool full = false;
+        g.App.Ui.IsFullscreen = () => full; g.App.Ui.ToggleFullscreen = () => { full = !full; flips++; };
+        g.Click("settings");
+        for (int i = 0; i < 4; i++) g.Key("ArrowDown"); // volume, music, camera, auto, speed
+        for (int i = 0; i < 6; i++) { g.App.Ui.KeyDown("ArrowRight", i > 0); g.Frames(1); Assert.Equal(1, g.Save.D.Set.Mph); }
+        g.Key("ArrowLeft"); Assert.Equal(0, g.Save.D.Set.Mph);
+        g.Key("Enter"); g.Key("Enter"); Assert.Equal(0, g.Save.D.Set.Mph); // Enter goes round
+        for (int i = 0; i < 3; i++) g.Key("ArrowDown"); // vibration, shadows, full screen
+        for (int i = 0; i < 20; i++) { g.App.Ui.KeyDown("ArrowLeft", i > 0); g.Frames(1); }
+        Assert.True(full); Assert.Equal(1, flips);
+    }
+
+    [Fact]
+    public void ComingBackFromSettingsKeepsYourPlace()
+    {
+        using var g = new Scripted();
+        g.Click("settings"); g.Key("Escape"); g.Key("Enter");
+        Assert.Equal("settings", g.Screen);
+        g.Key("Escape"); g.StartRoam();
+        g.Key("Escape"); g.Click("settings"); g.Key("Escape");
+        Assert.Equal("pause", g.Screen);
+        g.Key("Enter");
+        Assert.Equal("settings", g.Screen);
+    }
+
+    [Fact]
+    public void ControlsCanBeReadFromAPausedRace()
+    {
+        using var g = new Scripted();
+        g.StartRoam();
+        g.Key("Escape"); g.Click("help");
+        Assert.Equal("help", g.Screen);
+        g.Key("Escape");
+        Assert.Equal("pause", g.Screen);
+        g.Key("Enter");
+        Assert.Equal("help", g.Screen);
+    }
+
+    [Fact]
+    public void AMarkerOnTheCityMapSetsTheDestination()
+    {
+        using var g = new Scripted(1280, 800); // one layout unit is one point
+        g.StartRoam(); g.Key("KeyM");
+        var dealer = Street.Shops[1];
+        Assert.NotEqual(dealer, g.App.Run!.Target);
+        // the city fills the space right of the list, with a margin of 170 on every side
+        float k = 744f / (Street.Size + 340), x = 860 + (float)(dealer.X - Street.Size / 2.0) * k, y = 372 + (float)(dealer.Y - Street.Size / 2.0) * k;
+        g.App.Ui.PointerMove(x, y); g.Frames(1);
+        g.App.Ui.PointerDown(x, y); g.App.Ui.PointerUp(x, y); g.Frames(2);
+        Assert.Equal(dealer, g.App.Run!.Target);
+        Assert.Equal("", g.Screen);
+    }
+
+    [Fact]
+    public void ClickingTheChosenShopRowKeepsTheChosenPart()
+    {
+        using var g = new Scripted();
+        g.StartRoam(); g.Save.D.Credits = 50000;
+        g.App.Ui.Enter(Street.Shops[0]); g.Frames(2);
+        g.Click("custom"); g.Key("KeyB"); g.Key("KeyE");
+        while (g.App.Ui.BenchSlot != "fw") g.Key("ArrowDown");
+        g.Key("KeyF"); g.Key("ArrowRight");
+        string part = g.App.Ui.BenchPart; Assert.NotEqual("", part);
+        g.App.Ui.ClickAction("brow", Array.FindIndex(Workshop.Sockets, s => s.Id == "fw").ToString()); g.Frames(2);
+        Assert.Equal(part, g.App.Ui.BenchPart);
+    }
+
+    [Fact]
+    public void HeldPadDirectionRepeatsInMenusOnly()
+    {
+        using var g = new Scripted();
+        g.StartRoam();
+        g.App.Ui.PadDirection(13); g.Frames(60);
+        Assert.Equal("", g.Screen);
+        g.App.Ui.Enter(Street.Shops[1]); g.Frames(2);
+        var first = g.App.Ui.SelectedId;
+        g.Frames(60);
+        Assert.Equal(first, g.App.Ui.SelectedId); // held since before the menu opened
+        g.App.Ui.PadDirection(-1); g.App.Ui.PadDirection(13); g.Frames(2);
+        var second = g.App.Ui.SelectedId; Assert.NotEqual(first, second);
+        g.Frames(60);
+        Assert.NotEqual(second, g.App.Ui.SelectedId);
+    }
+
+    [Fact]
+    public void LosingTheControllerInUsePausesTheRace()
+    {
+        using var g = new Scripted();
+        var ui = g.App.Ui;
+        g.StartRoam();
+        var k = g.App.Keys;
+        k.PadOn = true; k.PadThr = .05; g.Frames(5);
+        ui.PadLost(); g.Frames(2);
+        Assert.Equal("", g.Screen); // it was idle: the keyboard is driving
+        foreach (var (steer, thr, brk) in new[] { (.2, 0.0, 0.0), (0.0, .3, 0.0), (0.0, 0.0, .3) })
+        {
+            (k.PadSteer, k.PadThr, k.PadBrk) = (steer, thr, brk); g.Frames(5);
+            ui.PointerMove(300, 300); g.Frames(5); // a nudged mouse does not hand over the wheel
+            (k.PadSteer, k.PadThr, k.PadBrk) = (0, 0, 0); g.Frames(5);
+            ui.PadLost(); g.Frames(2);
+            Assert.Equal("pause", g.Screen);
+            g.Key("Escape");
+        }
+    }
+
+    [Fact]
+    public void ResultsCompareWithTheOldBestAndTimeTheRivals()
+    {
+        using var g = new Scripted();
+        g.StartRoam();
+        g.App.Drive(Street.Races[0], null);
+        g.Until(() => g.App.State == GameState.Race);
+        var run = g.App.Run!;
+        while (run.Rivals.Any(r => !r.Finished) && run.T < 300) Street.StepStreet(run, new Input(), null);
+        Assert.All(run.Rivals, r => Assert.InRange(r.Time, 1, run.T));
+        Assert.True(run.Rivals[0].Time < run.Rivals[1].Time); // the first rival is the faster one
+        run.State = RunState.Done;
+        g.App.Ui.Finish(run); g.Frames(2);
+        g.Key("Escape"); // Esc continues, as the prompt says
+        g.Until(() => g.App.State == GameState.Race);
+        Assert.Null(g.App.Run!.Event);
     }
 
     [Fact]

@@ -36,10 +36,10 @@ public sealed class CarLook
     public BuildSheet? Build { get; }
     private readonly string _buildKey;
     public CarLook WithBuild(BuildSheet sheet) => new(_values, sheet);
-    public CarLook(int[] values, BuildSheet? build=null)
+    public CarLook(int[] values, BuildSheet? build = null)
     {
         Build = build;
-        _buildKey = build==null ? "" : "~" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        _buildKey = build == null ? "" : "~" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(build)));
         _values = new int[Mods.All.Length];
         for (int i = 0; i < Math.Min(values.Length, _values.Length); i++)
@@ -56,13 +56,13 @@ public sealed class CarLook
         return new CarLook(copy, Build);
     }
 
-    public bool IsStock => Build==null && _values.All(v => v == 0);
+    public bool IsStock => Build == null && _values.All(v => v == 0);
     private string Join(ModKind? kind) => string.Join(".", Mods.All.Where(c => kind == null || c.Kind == kind).Select(c => _values[c.Index]));
     /// <summary>Changes whenever anything visible changes.</summary>
     public string Key => Join(null) + _buildKey;
     /// <summary>Changes only when the triangles change: the composite mesh cache keys on this.</summary>
     public string GeometryKey => Join(ModKind.Geometry) + _buildKey;
-    public bool HasGeometry => Build!=null || Mods.All.Any(c => c.Kind == ModKind.Geometry && _values[c.Index] != 0);
+    public bool HasGeometry => Build != null || Mods.All.Any(c => c.Kind == ModKind.Geometry && _values[c.Index] != 0);
 }
 
 /// <summary>The customization registry and the save-data rules for buying and installing.</summary>
@@ -104,7 +104,7 @@ public static partial class Mods
         {
             string axle = category == "rimsize" ? "f" : "r";
             if (build.At(axle + "w") is { Diameter: > 0 } || build.At(axle + "t") is { Diameter: > 0 })
-                return "Size set in Workbench";
+                return "Set in the workbench";
         }
         string? mount = category switch
         {

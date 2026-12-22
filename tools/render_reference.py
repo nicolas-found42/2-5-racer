@@ -15,9 +15,9 @@ Usage:
     python3 tools/render_reference.py fr3d <path> <prefix>   # single file
 """
 
-import sys
 import math
 import struct
+import sys
 import zlib
 from pathlib import Path
 
@@ -375,7 +375,7 @@ def render_view(triangles, azimuth_deg, elev_deg, ortho, width, height, bounds=N
 
 
 def load_fr3d_triangles(path):
-    from fr3d_parser import read_fr3d_car, fr3d_to_triangles, transform_fr3d_coordinates
+    from fr3d_parser import fr3d_to_triangles, read_fr3d_car, transform_fr3d_coordinates
     car = read_fr3d_car(path)
     triangles = fr3d_to_triangles(car)
     triangles = transform_fr3d_coordinates(triangles)
@@ -428,7 +428,7 @@ def main():
         if fmt == 'fr3d':
             triangles = load_fr3d_triangles(path)
         else:
-            from glb_geometry import read_glb, extract_geometry, transform_coordinates
+            from glb_geometry import extract_geometry, read_glb, transform_coordinates
             data = Path(path).read_bytes()
             doc, binary = read_glb(data)
             triangles = extract_geometry(doc, binary)

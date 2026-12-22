@@ -121,7 +121,7 @@ PRESERVE_TOKENS = {
     '300zx': '300ZX', '350z': '350Z', '4wd': '4WD', '4x4': '4x4', '999r': '999R',
     'ae86': 'AE86', 'cl55': 'CL55', 'cl65': 'CL65', 'clk': 'CLK', 'clk55': 'CLK55',
     'clk63': 'CLK63', 'c63': 'C63', 'a3': 'A3', 'a4': 'A4', 'a6': 'A6',
-    'cts-v': 'CTS-V', 'ctsv': 'CTS-V', 'gto': 'GTO', 'nsx-r': 'NSX-R',
+    'cts-v': 'CTS-V', 'ctsv': 'CTS-V', 'nsx-r': 'NSX-R',
     'mclaren': 'McLaren', 'alfaromeo': 'Alfa Romeo', 'amuse': 'Amuse',
     'mugen': 'Mugen', 'spoon': 'Spoon', 'mines': "Mine's", 'tommykaira': 'Tommykaira',
     'autobianchi': 'Autobianchi', 'citroen': 'Citroen', 'daihatsu': 'Daihatsu',
