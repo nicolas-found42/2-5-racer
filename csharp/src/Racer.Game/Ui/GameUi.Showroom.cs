@@ -187,8 +187,7 @@ public sealed partial class GameUi
         var car = cars.Count == 0 ? null : _selected;
         Studio();
         if (car != null) DrawShopCar(car, null, Stage, true);
-        float y = Panel("Dealer", null, dimWorld: false) - 10;
-        Money();
+        float y = Panel("Dealer", null, dimWorld: false) - 10, cash = Money();
 
         // search, categories, order
         const float left = Unit.Edge - Unit.Pad, right = Unit.Panel - Unit.Edge + Unit.Pad;
@@ -234,7 +233,7 @@ public sealed partial class GameUi
         double price = Street.Price(car);
         var stage = Stage;
         float x = stage.Left + Unit.Edge;
-        Heading(car.Name, x, 74, stage.Width - 2 * Unit.Edge - 130);
+        Heading(car.Name, x, 74, stage.Width - 2 * Unit.Edge - cash - 24);
         p.Label($"{CategoryLabel(car.Category)}, {Drive(car)}", x, 102, Face.Body600, Unit.Body, Col.Dim);
         float button = own ? Primary("Route to garage", "home") : D.Credits < price ? Primary($"Need {Cash(price - D.Credits)} more", "buy", false) : Primary("Buy " + Cash(price), "buy");
         var plate = new SKRect(stage.Left + 24, Bottom - 24 - (car == mine ? 138 : 164), stage.Left + 24 + Math.Min(390, stage.Width - button - Unit.Edge - 24 - 16), Bottom - 24);

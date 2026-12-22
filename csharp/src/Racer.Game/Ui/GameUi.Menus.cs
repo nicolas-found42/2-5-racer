@@ -78,10 +78,13 @@ public sealed partial class GameUi
         _p.Label(Text.Fit(title, Face.Disp800, size, room), x, baseline, Face.Disp800, size, Col.Paint);
     }
 
-    private void Money()
+    /// <summary>Your cash, top right. Returns the width it takes.</summary>
+    private float Money()
     {
+        string cash = Cash(D.Credits);
         _p.Label("Your cash", _p.W - Unit.Edge, 42, Face.Body600, Unit.Body, Col.Dim, Align.Right);
-        _p.Figures(Cash(D.Credits), _p.W - Unit.Edge, 78, Face.Disp800, Unit.Head + 4, Col.Paint, Align.Right);
+        _p.Figures(cash, _p.W - Unit.Edge, 78, Face.Disp800, Unit.Head + 4, Col.Paint, Align.Right);
+        return Math.Max(Text.Measure("Your cash", Face.Body600, Unit.Body), Text.MeasureFigures(cash, Face.Disp800, Unit.Head + 4));
     }
 
     /// <summary>The prompt bar along the bottom: every key that does something here, and what it does.</summary>

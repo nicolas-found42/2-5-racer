@@ -151,7 +151,7 @@ public static class Text
     {
         if (Measure(s, f, size) <= maxWidth) return s;
         while (s.Length > 1 && Measure(s + "…", f, size) > maxWidth) s = s[..^1];
-        return s.TrimEnd() + "…";
+        return s.TrimEnd(' ', '(', ',', '-') + "…";
     }
 
     /// <summary>Greedy word wrap.</summary>
