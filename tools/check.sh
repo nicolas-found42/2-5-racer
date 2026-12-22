@@ -67,7 +67,7 @@ if [ "$mode" = all ] || [ "$mode" = lint ]; then
   start line-limit python3 tests/line_limit_check.py
   start python-tests py python -m unittest discover -s tests
   start python-lint py ruff check tools tests
-  start shell-lint py shellcheck tools/check.sh tools/package_macos.sh .githooks/pre-commit
+  start shell-lint py shellcheck tools/check.sh tools/package_macos.sh tools/try_macos.sh .githooks/pre-commit
   start workflow-lint workflows
   start car-names python3 tools/sanitize_car_names.py --check
   start car-fit py tools/car_fit.py --check
