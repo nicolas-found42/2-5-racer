@@ -32,8 +32,15 @@ public sealed partial class GameUi
         _stuck = run.State != RunState.Count && trying && run.Car.Speed < 6 ? _stuck + dt : 0;
     }
 
+    private void Plate(SKRect r)
+    {
+        _p.Box(r, Col.Plate);
+        _app.R.Plates.Add(new SKRect(r.Left / _p.W, r.Top / _p.H, r.Right / _p.W, r.Bottom / _p.H));
+    }
+
     private void DrawHud()
     {
+        _app.R.Plates.Clear();
         var p = _p; var run = Run!; var ev = run.Event; var car = run.Car;
         if (ev != null) DrawPlace(run);
         DrawGuide(run);
@@ -44,7 +51,7 @@ public sealed partial class GameUi
             D.Street.TryGetValue(ev.Id, out var best);
             string time = FmtTime(run.T), under = best != null ? "Best " + FmtTime(best.Time) : "No best time yet";
             float w = Math.Max(Text.MeasureFigures(time, Face.Disp800, 42), Text.Measure(under, Face.Body600, Unit.Body)) + 32;
-            p.Box(new SKRect(p.W - Rim - w, Rim, p.W - Rim, Rim + 80), Col.Plate);
+            Plate(new SKRect(p.W - Rim - w, Rim, p.W - Rim, Rim + 80));
             p.Figures(time, p.W - Rim - 16, Rim + 43, Face.Disp800, 42, Col.Paint, Align.Right);
             p.Label(under, p.W - Rim - 16, Rim + 66, Face.Body600, Unit.Body, Col.Dim, Align.Right);
         }
@@ -52,7 +59,7 @@ public sealed partial class GameUi
         {
             string cash = Cash(D.Credits);
             float w = Text.MeasureFigures(cash, Face.Disp800, 34) + 32;
-            p.Box(new SKRect(p.W - Rim - w, Rim, p.W - Rim, Rim + 52), Col.Plate);
+            Plate(new SKRect(p.W - Rim - w, Rim, p.W - Rim, Rim + 52));
             p.Figures(cash, p.W - Rim - 16, Rim + 38, Face.Disp800, 34, Col.Paint, Align.Right);
         }
 
@@ -61,7 +68,7 @@ public sealed partial class GameUi
         // controller button names are longer than keys, so the strip may need more room than the map
         float strip = p.PromptWidth(Cue.Menu, "Menu") + (ev == null ? p.PromptWidth(Cue.Map, "Map") + 22 : 0) + 28;
         map.Right = map.Left + Math.Max(MapSide, strip);
-        p.Box(new SKRect(map.Left, map.Top, map.Right, map.Bottom + 40), Col.Plate);
+        Plate(new SKRect(map.Left, map.Top, map.Right, map.Bottom + 40));
         DrawMinimap(map, run);
         float x = map.Left + 14, cy = map.Bottom + 20;
         if (ev == null) x += p.Prompt(x, cy, Cue.Map, "Map", "hud-map") + 22;
@@ -78,7 +85,7 @@ public sealed partial class GameUi
         int place = Street.Position(run);
         string text = Ordinal(place), of = "of " + (run.Rivals.Count + 1);
         float w = Math.Max(Text.Measure("2nd", Face.Disp900, 78), Text.Measure(text, Face.Disp900, 78)), all = w + Text.Measure(of, Face.Body600, Unit.Lead) + 42;
-        p.Box(SKRect.Create(Rim, Rim, all, 80), Col.Plate);
+        Plate(SKRect.Create(Rim, Rim, all, 80));
         p.Label(text, Rim + 16, Rim + 66, Face.Disp900, 78, _placeT > 0 ? _gained ? Col.Good : Col.Bad : Col.Paint);
         p.Label(of, Rim + 26 + w, Rim + 66, Face.Body600, Unit.Lead, Col.Dim);
     }
@@ -104,7 +111,7 @@ public sealed partial class GameUi
         double off = Math.Abs(Math.IEEERemainder(Street.Angle(run.Car.X, run.Car.Y, aim.X, aim.Y) - run.Car.A, Math.Tau));
         if (run.Car.Vf > (ev != null ? -6 : 30) && off > 2.1 && Street.Distance(run.Car, target) > 80) { icon = Glyph.Around; under = "Turn around"; }
         float text = Math.Max(Text.MeasureFigures("0000 m", Face.Disp800, 42), Text.Measure(under, Face.Body600, Unit.Body)), w = 78 + text + 20, x = (p.W - w) / 2;
-        p.Box(SKRect.Create(x, Rim, w, 80), Col.Plate);
+        Plate(SKRect.Create(x, Rim, w, 80));
         p.Icon(icon, x + 42, Rim + 40, 46, Col.Lane);
         p.Figures(distance, x + 78, Rim + 43, Face.Disp800, 42, Col.Paint);
         p.Label(under, x + 78, Rim + 66, Face.Body600, Unit.Body, Col.Dim);
@@ -120,7 +127,7 @@ public sealed partial class GameUi
         var p = _p;
         const float w = 236, h = 124;
         var r = SKRect.Create(p.W - Rim - w, p.H - Rim - h, w, h);
-        p.Box(r, Col.Plate);
+        Plate(r);
         // engine speed: thin upright bars, the last of them red
         const int bars = 24;
         float pitch = (w - 32 + 2) / bars;
@@ -149,7 +156,7 @@ public sealed partial class GameUi
         else text = "Enter the " + near.Name.ToLowerInvariant();
         float main = open ? p.PromptWidth(cue, text) : 30 + Text.Measure(text, Face.Body600, Unit.Body), extra = more.Length > 0 ? Text.Measure(more, Face.Body600, Unit.Body) + 18 : 0;
         float w = main + extra + 40, x = (p.W - w) / 2, y = p.H - Rim - 52;
-        p.Box(SKRect.Create(x, y, w, 52), Col.Plate);
+        Plate(SKRect.Create(x, y, w, 52));
         if (open) p.Prompt(x + 20, y + 26, cue, text, action);
         else { p.Icon(Glyph.Lock, x + 30, y + 26, 20, Col.Dim); p.Mid(text, x + 50, y + 26, Face.Body600, Unit.Body, Col.Paint); }
         if (extra > 0) p.Mid(more, x + w - 20, y + 26, Face.Body600, Unit.Body, Col.Dim, Align.Right);

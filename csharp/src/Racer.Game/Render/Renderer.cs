@@ -25,6 +25,8 @@ public sealed partial class Renderer : IDisposable
     private WorldData? _bakedFor;
     private readonly SKPaint _plain = new() { IsAntialias = false };
 
+    /// <summary>The boxes of the driving display, as fractions of the window. Street signs keep clear of them.</summary>
+    public readonly List<SKRect> Plates = [];
     /// <summary>The cosmetic parts the player's car wears, by car id; null for a stock car.</summary>
     public Func<string, CarLook?>? PlayerLook;
     public Renderer(MeshStore meshes) { Meshes = meshes; }

@@ -55,8 +55,8 @@ public static class NavDraw
         ctx.Restore();
     }
 
-    /// <summary>Keep signs upright when the chase camera rotates past a storefront.</summary>
-    public static void Signs(SKCanvas ctx, Run run, Func<double, double, double> scrX, Func<double, double, double> scrY)
+    /// <summary>Signs stay upright when the chase camera rotates past a storefront. One that would touch a taken pixel area is left out.</summary>
+    public static void Signs(SKCanvas ctx, Run run, Func<double, double, double> scrX, Func<double, double, double> scrY, List<SKRect> taken)
     {
         if (run.Event != null) return;
         ctx.Save();
@@ -67,6 +67,8 @@ public static class NavDraw
             float u = (float)RoundHalfUp(scrX(p.X, y)), v = (float)RoundHalfUp(scrY(p.X, y)) - 18;
             const float size = 15;
             float half = Text.Measure(p.Name, Face.Body700, size) / 2 + 7;
+            var sign = ctx.TotalMatrix.MapRect(new SKRect(u - half, v - 14, u + half, v + 9));
+            if (taken.Exists(sign.IntersectsWith)) continue;
             using (var bg = Fill(Col.Night)) ctx.DrawRect(u - half, v - 14, half * 2, 20, bg);
             using (var tint = Fill(GameUi.PlaceColor(p, run.Target))) ctx.DrawRect(u - half, v + 6, half * 2, 3, tint);
             Text.Draw(ctx, p.Name, u, Text.CapBaseline(Face.Body700, size, v - 4), Face.Body700, size, Col.Paint, 0, Align.Center);
