@@ -85,11 +85,12 @@ if [ "$mode" != lint ]; then
   [ ${#failed[@]} = 0 ] || { echo "Stopped: ${failed[*]}"; exit 1; }
 fi
 
-# The game has one renderer per process, so tests within a suite take turns. `parts` and `looks` use every core themselves.
+# The game has one renderer per process, so tests within a suite take turns and long suites run side by side. `parts` and `looks` use every core themselves.
 case "$mode" in all|test|parts) suite parts Racer.Game.Tests "FullyQualifiedName~EveryShapeOption|FullyQualifiedName~EveryGeometryOption" ;; esac
 case "$mode" in all|test|looks) suite looks Racer.Game.Tests "FullyQualifiedName~EveryOptionVisibly" ;; esac
 case "$mode" in all|test|rest)
-  suite menus Racer.Game.Tests "FullyQualifiedName~MenuFlowTests|FullyQualifiedName~WorkbenchTests"
+  suite menus Racer.Game.Tests "FullyQualifiedName~MenuFlowTests"
+  suite bench Racer.Game.Tests "FullyQualifiedName~WorkbenchTests"
   suite game Racer.Game.Tests "FullyQualifiedName!~EveryShapeOption&FullyQualifiedName!~EveryGeometryOption&FullyQualifiedName!~EveryOptionVisibly&FullyQualifiedName!~MenuFlowTests&FullyQualifiedName!~WorkbenchTests"
   suite core Racer.Tests; suite audio Racer.Audio.Tests ;;
 esac

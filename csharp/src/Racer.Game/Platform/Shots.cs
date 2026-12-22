@@ -84,7 +84,11 @@ public sealed class Shots : IDisposable
         Frames(3);
     }
 
-    private void Key(string code, int times = 1) { for (int i = 0; i < times; i++) { _app.Ui.KeyDown(code, false); _app.Ui.KeyUp(code); Frames(2); } }
+    /// <summary>Press a key. Enter and Escape act on what is on screen, so only a run of arrow presses can skip drawing until the last.</summary>
+    private void Key(string code, int times = 1)
+    {
+        while (times-- > 0) { _app.Ui.KeyDown(code, false); _app.Ui.KeyUp(code); Frames(2, times == 0 || !code.StartsWith("Arrow", StringComparison.Ordinal)); }
+    }
 
     private void Drive(Place? race = null)
     {
