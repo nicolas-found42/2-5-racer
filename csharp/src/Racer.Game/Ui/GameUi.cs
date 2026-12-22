@@ -122,6 +122,13 @@ public sealed partial class GameUi
     /// <summary>The window lost focus: let go of the keys and stop the clock.</summary>
     public void FocusLost() { _app.Keys.ReleaseAll(); Pause(); }
 
+    /// <summary>The controller was unplugged or its battery died. Stop the clock if it was the one in use.</summary>
+    public void PadLost()
+    {
+        if (!_p.PadPrompts) return;
+        _p.PadPrompts = false; Touch(); Pause();
+    }
+
     private void Pause()
     {
         if (_app.State != GameState.Race) return;

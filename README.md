@@ -35,7 +35,7 @@ Press **M** in free roam to open the map and set a destination. The dealer and g
 - **Customize** opens the body shop with bodywork, wheels and stance, paint and livery, lighting and accessories. Moving through a list previews each option on the car. Choose one to buy and fit it. Options you own can be refitted free.
 - **Workbench** is available from Customize on cars with measured axles.
 
-Every screen lists its keys along the bottom, and shows controller buttons instead when you use a controller. The arrow keys move the highlight, **Enter** chooses, **Esc** goes back and **Q** and **E** switch pages. Anything that costs money or removes a part asks first and shows the price and the cash you will have left.
+Every screen lists its keys along the bottom, and shows controller buttons instead when you use a controller. The race pauses if that controller disconnects. The arrow keys move the highlight, **Enter** chooses, **Esc** goes back and **Q** and **E** switch pages. Anything that costs money or removes a part asks first and shows the price and the cash you will have left.
 
 ### In the workbench
 

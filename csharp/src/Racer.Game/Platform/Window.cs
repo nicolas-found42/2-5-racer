@@ -95,7 +95,9 @@ public static unsafe class Window
                     case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP: if (e.button.button == 1) app.Ui.PointerUp(e.button.x, e.button.y); break;
                     case SDL_EventType.SDL_EVENT_MOUSE_WHEEL: app.Ui.Wheel(e.wheel.y); break;
                     case SDL_EventType.SDL_EVENT_GAMEPAD_ADDED: if (_pad == null) OpenFirstPad(); break;
-                    case SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED: ClosePad(); OpenFirstPad(); app.Keys.PadOn = false; break;
+                    case SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED:
+                        if (_pad == null || SDL_GetGamepadID(_pad) != e.gdevice.which) break;
+                        ClosePad(); OpenFirstPad(); app.Ui.PadLost(); break;
                     case SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_DOWN:
                         if (PadIndex((SDL_GamepadButton)e.gbutton.button) is int idx and < 12) app.Ui.PadEdge(idx);
                         break;

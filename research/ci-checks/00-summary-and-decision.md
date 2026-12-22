@@ -20,6 +20,8 @@
 - The workflow runs on every pull request, with actions pinned by hash, a read-only token, time limits, and a final `ci` job that fails if any other job did.
 - The macOS package is built on every push to `main`, never on pull requests: Mac runners have had [long queues](../ci-runner-wait/00-summary-and-decision.md).
 
+Measured on the pull request: 3 minutes 6 seconds from start to finish (tests 2:45, screens 1:13, lint 0:31). Everything takes 23 seconds on an 18-core Mac. The car tests take the longest, 2:01. Moving them to a job of their own would save under a minute, and a list of suites in the workflow could quietly miss a new one.
+
 ## Tools added
 
 | Tool | Why |

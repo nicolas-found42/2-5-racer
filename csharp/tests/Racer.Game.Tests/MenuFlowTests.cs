@@ -310,6 +310,22 @@ public class MenuFlowTests
     }
 
     [Fact]
+    public void LosingTheControllerInUsePausesTheRace()
+    {
+        using var g = new Scripted();
+        var ui = g.App.Ui;
+        g.StartRoam();
+        ui.PadLost(); g.Frames(2);
+        Assert.Equal("", g.Screen); // it was idle: the keyboard is driving
+        ui.PadDirection(14); g.Frames(2);
+        ui.PadLost(); g.Frames(2);
+        Assert.Equal("pause", g.Screen);
+        g.Key("Escape");
+        ui.PadDirection(-1); ui.PointerMove(300, 300); ui.PadLost(); g.Frames(2);
+        Assert.Equal("", g.Screen);
+    }
+
+    [Fact]
     public void ResultsCompareWithTheOldBestAndTimeTheRivals()
     {
         using var g = new Scripted();

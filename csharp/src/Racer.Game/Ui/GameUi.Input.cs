@@ -264,6 +264,7 @@ public sealed partial class GameUi
     {
         if (dir == _padDir) return;
         _padDir = dir; _padAgain = double.PositiveInfinity;
+        if (dir >= 0) _p.PadPrompts = true;
         if (dir < 0 || _app.State == GameState.Race || _screen == "") return;
         _padAgain = _clock + .4;
         PadEdge(dir);
