@@ -109,6 +109,10 @@ public static partial class CarKit
         return b;
     }
 
+    // Skips most of the car before the exact test. The margin is wider than that test's own tolerance.
+    private static bool Beside(double a, double b, double c, double at) =>
+        (a > at + .01 && b > at + .01 && c > at + .01) || (a < at - .01 && b < at - .01 && c < at - .01);
+
     /// <summary>Topmost mesh z at (x, y) by vertical ray test over the car triangles (fallback to the fit grid).</summary>
     internal static double MeshTop(CarMeshData? mesh, CarFit fit, double x, double y)
     {
@@ -120,6 +124,7 @@ public static partial class CarKit
         {
             int a = ix[t] * 13, b = ix[t + 1] * 13, c = ix[t + 2] * 13;
             double ax = v[a], ay = v[a + 1], bx = v[b], by = v[b + 1], cx = v[c], cy = v[c + 1];
+            if (Beside(ax, bx, cx, x) || Beside(ay, by, cy, y)) continue;
             double det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
             if (Math.Abs(det) < 1e-9) continue;
             double u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / det;
@@ -142,6 +147,7 @@ public static partial class CarKit
         {
             int a = ix[t] * 13, b = ix[t + 1] * 13, d = ix[t + 2] * 13;
             double ax = v[a], az = v[a + 2], bx = v[b], bz = v[b + 2], dx = v[d], dz = v[d + 2];
+            if (Beside(ax, bx, dx, x) || Beside(az, bz, dz, z)) continue;
             double det = (bx - ax) * (dz - az) - (dx - ax) * (bz - az);
             if (Math.Abs(det) < 1e-9) continue;
             double u = ((x - ax) * (dz - az) - (dx - ax) * (z - az)) / det;
@@ -190,9 +196,9 @@ public static partial class CarKit
 
     private static (CarMeshData, CarModel) Compose(CarMeshData mesh, CarModel model, CarFit fit, CarLook look, int body)
     {
-        var parts = Build(fit, look, body, model.Spec.Factory, mesh);
+        using var parts = Build(fit, look, body, model.Spec.Factory, mesh);
         var stance = Stance.For(fit, look);
-        var wheels = BuildWheels(fit, look, body, stance);
+        using var wheels = BuildWheels(fit, look, body, stance);
         int count = mesh.Vertices.Length / 13, partCount = parts.Vertices.Count / 13;
         var vertices = new float[mesh.Vertices.Length + parts.Vertices.Count + wheels.Vertices.Count];
         Array.Copy(mesh.Vertices, vertices, mesh.Vertices.Length);
@@ -215,7 +221,7 @@ public static partial class CarKit
         for (int i = 0; i < parts.Indices.Count; i++) indices[mesh.Indices.Length + i] = parts.Indices[i] + count;
         for (int i = 0; i < wheels.Indices.Count; i++) indices[mesh.Indices.Length + parts.Indices.Count + i] = wheels.Indices[i] + count + partCount;
 
-        var seen = new HashSet<int>();
+        var seen = new HashSet<int>(mesh.Cells.Length / 3);
         var cells = new List<byte>(mesh.Cells.Length + 3 * (parts.Boxes.Count + wheels.Boxes.Count) * 8);
         int drop = (int)Math.Round(stance.Drop);
         for (int i = 0; i < mesh.Cells.Length; i += 3)

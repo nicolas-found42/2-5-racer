@@ -4,4 +4,8 @@
     <Company>found42</Company>
     <Product>2-5 Racer</Product>
   </PropertyGroup>
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <!-- SkiaSharp brings 400 MB of Windows binaries that nothing here can load. Any version up to this one is left out. -->
+    <PrunePackageReference Include="SkiaSharp.NativeAssets.Win32" Version="9999.0.0" />
+  </ItemGroup>
 </Project>

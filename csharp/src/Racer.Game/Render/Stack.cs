@@ -22,7 +22,11 @@ public static class Stack
 
     private static SKPaint Plain() => new() { IsAntialias = false };
 
-    public static Baked Bake(SceneryModel m)
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SceneryModel, Baked> Bakes = new();
+    /// <summary>A model drawn at every angle. The scenery never changes, so each model is baked once.</summary>
+    public static Baked Bake(SceneryModel m) => Bakes.GetValue(m, Draw);
+
+    private static Baked Draw(SceneryModel m)
     {
         var strip = m.Strip!;
         int N = m.Angles, sw = strip.SliceWidth, sh = strip.SliceHeight, n = strip.Slices;

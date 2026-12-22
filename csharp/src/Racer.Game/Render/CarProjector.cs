@@ -79,7 +79,8 @@ public static class CarProjector
             double eye = ny * up + nz * sq;
             double horizon = Math.Min(1, Math.Max(0, (2 * eye * nz - sq + .16) / .66));
             double sky = horizon * horizon * (3 - 2 * horizon);
-            double sun = Math.Pow(Math.Max(0, 2 * eye * (-.35 * nx - .38 * ny + .86 * nz) + .38 * up - .86 * sq), 32);
+            double sun = Math.Max(0, 2 * eye * (-.35 * nx - .38 * ny + .86 * nz) + .38 * up - .86 * sq);
+            sun *= sun; sun *= sun; sun *= sun; sun *= sun; sun *= sun; // to the 32nd power, once per vertex
             pr[i + 5] = (float)(sky * (1 - o.Dark * .85));
             pr[i + 6] = (float)eye;
             pr[i + 3] = (float)(.73 + .36 * light);
@@ -158,11 +159,18 @@ public static class CarProjector
             int flags = (int)v[a + 9], mode = flags & 127;
             bool part = (flags & 256) != 0;
             for (int y = Math.Max(0, y0); y <= y1 && y < size; y++)
+            {
+                bool entered = false;
                 for (int x = Math.Max(0, x0); x <= x1 && x < size; x++)
                 {
                     double px = x + .5 - ax, py = y + .5 - ay;
                     double wb = (px * dy - py * dx) / det, wd = (py * bx - px * by) / det, wa = 1 - wb - wd;
-                    if (Math.Min(wa, Math.Min(wb, wd)) < -1e-7) continue;
+                    if (Math.Min(wa, Math.Min(wb, wd)) < -1e-7)
+                    {
+                        if (entered) break; // the row has left the triangle
+                        continue;
+                    }
+                    entered = true;
                     int j = x + size * y;
                     double z = pr[a + 2] * wa + pr[b + 2] * wb + pr[d + 2] * wd;
                     // Stable order for coincident front and back faces despite float32 rounding.
@@ -250,6 +258,7 @@ public static class CarProjector
                         pixels[offset + 2] = Pixels.Clamp8(pixels[offset + 2] * fill + reflection);
                     }
                 }
+            }
         }
         Resolve(pixels, width, samples, t.Bitmap, Math.Max(1, (int)Math.Floor(left / samples) - 1), Math.Max(1, (int)Math.Floor(top / samples) - 1),
             Math.Min(width - 2, (int)Math.Ceiling(right / samples)), Math.Min(width - 2, (int)Math.Ceiling(bottom / samples)));

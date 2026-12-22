@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Racer.Core;
 
 namespace Racer.Game.Render;
@@ -24,10 +25,12 @@ public static partial class CarKit
     internal static int Shade(int rgb, double k) => ((int)Math.Clamp(((rgb >> 16) & 255) * k, 0, 255) << 16) | ((int)Math.Clamp(((rgb >> 8) & 255) * k, 0, 255) << 8) | (int)Math.Clamp((rgb & 255) * k, 0, 255);
 
     /// <summary>Collects boxes, lofted sections, plates and tubes as flat or smoothly shaded triangles in the car mesh layout.</summary>
-    public sealed class Builder
+    public sealed class Builder : IDisposable
     {
-        public readonly List<float> Vertices = [];
-        public readonly List<int> Indices = [];
+        // A set of wheels fills almost a megabyte. A disposed builder hands its lists to the thread's next one.
+        [ThreadStatic] private static Stack<(List<float>, List<int>)>? _spare;
+        public readonly List<float> Vertices;
+        public readonly List<int> Indices;
         public readonly List<(double X0, double X1, double Y0, double Y1, double Z0, double Z1)> Boxes = [];
         public int Rgb;
         public int Skin;
@@ -38,6 +41,15 @@ public static partial class CarKit
         public readonly List<V3> Outlets = [];
         public int Flags;
         public double MaxZ, MinX = double.MaxValue, MaxX = double.MinValue, MinY = double.MaxValue, MaxY = double.MinValue;
+
+        public Builder() => (Vertices, Indices) = _spare is { Count: > 0 } spare ? spare.Pop() : ([], []);
+
+        /// <summary>Gives the lists back. Copy anything still needed first, and dispose only once.</summary>
+        public void Dispose()
+        {
+            Vertices.Clear(); Indices.Clear();
+            (_spare ??= new()).Push((Vertices, Indices));
+        }
 
         /// <summary>Temporarily switch colour/gloss/material mode (mode 127 is the projector's reflective gloss/glass path).</summary>
         public void With(int rgb, Action draw, int gloss = -1, int flags = -1)
@@ -124,12 +136,20 @@ public static partial class CarKit
         private void Put(V3 p, V3 normal)
         {
             if (!double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)) return;
-            int r = Rgb >> 16 & 255, g = Rgb >> 8 & 255, bl = Rgb & 255;
-            float x = (float)p.X, y = (float)p.Y, z = (float)p.Z;
-            Vertices.AddRange([x, y, z, 0, 0, r, g, bl, Gloss, Flags | 256, (float)normal.X, (float)normal.Y, (float)normal.Z]);
-            MinX = Math.Min(MinX, p.X); MaxX = Math.Max(MaxX, p.X);
-            MinY = Math.Min(MinY, p.Y); MaxY = Math.Max(MaxY, p.Y);
-            MaxZ = Math.Max(MaxZ, p.Z);
+            // Written straight into the list: one set of rims takes some 15,000 of these.
+            int at = Vertices.Count;
+            CollectionsMarshal.SetCount(Vertices, at + 13);
+            var v = CollectionsMarshal.AsSpan(Vertices).Slice(at, 13);
+            v[12] = (float)normal.Z; v[11] = (float)normal.Y; v[10] = (float)normal.X;
+            v[9] = Flags | 256; v[8] = Gloss;
+            v[7] = Rgb & 255; v[6] = Rgb >> 8 & 255; v[5] = Rgb >> 16 & 255;
+            v[4] = 0; v[3] = 0;
+            v[2] = (float)p.Z; v[1] = (float)p.Y; v[0] = (float)p.X;
+            if (p.X < MinX) MinX = p.X;
+            if (p.X > MaxX) MaxX = p.X;
+            if (p.Y < MinY) MinY = p.Y;
+            if (p.Y > MaxY) MaxY = p.Y;
+            if (p.Z > MaxZ) MaxZ = p.Z;
         }
 
         /// <summary>Flat convex polygon fan, normal oriented along the hint direction.</summary>

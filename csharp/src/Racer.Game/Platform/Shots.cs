@@ -71,9 +71,10 @@ public sealed class Shots : IDisposable
         if (_app.Ui.LayoutFault() is { } fault) throw new InvalidOperationException($"{name}: {fault}");
         using var bmp = _host.Composite();
         if (bmp.Pixels.Where((_, i) => i % 97 == 0).Distinct().Take(4).Count() < 4) throw new InvalidOperationException($"{name}: the frame is blank");
-        using var img = SKImage.FromBitmap(bmp);
-        using var data = img.Encode(SKEncodedImageFormat.Png, 90);
-        File.WriteAllBytes(Path.Combine(_out, name + ".png"), data.ToArray());
+        using var pixels = bmp.PeekPixels();
+        // light compression: full effort took as long as everything else together
+        using var data = pixels.Encode(new SKPngEncoderOptions(SKPngEncoderFilterFlags.Sub, 1));
+        File.WriteAllBytes(Path.Combine(_out, name + ".png"), data!.ToArray());
         Console.WriteLine("shot " + name);
     }
 
