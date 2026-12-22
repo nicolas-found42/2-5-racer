@@ -3,8 +3,9 @@
 #   tools/check.sh            everything (about 15 seconds on an Apple Silicon Mac)
 #   tools/check.sh lint       formatting, workflows, scripts, Python and data files: a few seconds, no build
 #   tools/check.sh test       build, then every test
-#   tools/check.sh cars       only the tests that walk every car: half of the work, so CI gives them a machine
-#   tools/check.sh rest       only the other tests, whatever they are
+#   tools/check.sh parts      a third of the tests: every body part and wheel on every car
+#   tools/check.sh looks      a third: every option must visibly change the car
+#   tools/check.sh rest       a third: all other tests, whatever they are
 #   tools/check.sh screens    build, then draw every screen at four window shapes and check each one
 # Logs land in artifacts/checks and pictures in artifacts/screens.
 set -uo pipefail
@@ -15,7 +16,7 @@ export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RACER_MUTE=1 DOTNET_NOLOGO=
 
 logs=artifacts/checks screens=artifacts/screens
 mode="${1:-all}"
-case "$mode" in all|lint|test|cars|rest|screens) ;; *) sed -n '2,9p' "$0"; exit 2 ;; esac
+case "$mode" in all|lint|test|parts|looks|rest|screens) ;; *) sed -n '2,10p' "$0"; exit 2 ;; esac
 rm -rf "$logs"; mkdir -p "$logs"
 names=(); failed=()
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '| check | result | time |\n| --- | --- | ---: |\n' >>"$GITHUB_STEP_SUMMARY"
@@ -43,7 +44,8 @@ finish() {
 
 suite() { # suite NAME PROJECT [FILTER]
   start "$1" dotnet test "csharp/tests/$2/bin/Release/net10.0/$2.dll" ${3:+--filter "$3"} \
-    --blame-hang-timeout 3min --results-directory "$logs/$1" --logger "trx;LogFileName=$1.trx"
+    --blame-hang-timeout 3min --results-directory "$logs/$1" --logger "trx;LogFileName=$1.trx" \
+    -- RunConfiguration.TreatNoTestsAsError=true
 }
 
 draw() {
@@ -72,23 +74,23 @@ if [ "$mode" = all ] || [ "$mode" = lint ]; then
 fi
 
 if [ "$mode" != lint ]; then
-  case "$mode" in # no more than the mode needs
-    screens) target=csharp/src/Racer.Game ;;
-    cars) target=csharp/tests/Racer.Game.Tests ;;
-    *) target=csharp/Racer.sln ;;
+  case "$mode" in # no more than the mode needs, and the code analyzers only where everything is built
+    screens) target=(csharp/src/Racer.Game -p:RunAnalyzers=false) ;;
+    parts|looks) target=(csharp/tests/Racer.Game.Tests -p:RunAnalyzers=false) ;;
+    *) target=(csharp/Racer.sln) ;;
   esac
-  start build dotnet build "$target" -c Release -warnaserror \
+  start build dotnet build "${target[@]}" -c Release -warnaserror \
     -warnnotaserror:NU1900,NU1901,NU1902,NU1903,NU1904 # a new security notice should not stop unrelated work
   finish
   [ ${#failed[@]} = 0 ] || { echo "Stopped: ${failed[*]}"; exit 1; }
 fi
 
-case "$mode" in all|test|cars) # uses every core by itself
-  suite game-cars Racer.Game.Tests "FullyQualifiedName~CustomizeTests" ;;
-esac
-case "$mode" in all|test|rest) # the game has one renderer per process, so tests within a suite take turns
-  suite game-menus Racer.Game.Tests "FullyQualifiedName~MenuFlowTests|FullyQualifiedName~WorkbenchTests"
-  suite game-rest Racer.Game.Tests "FullyQualifiedName!~CustomizeTests&FullyQualifiedName!~MenuFlowTests&FullyQualifiedName!~WorkbenchTests"
+# The game has one renderer per process, so tests within a suite take turns. `parts` and `looks` use every core themselves.
+case "$mode" in all|test|parts) suite parts Racer.Game.Tests "FullyQualifiedName~EveryShapeOption|FullyQualifiedName~EveryGeometryOption" ;; esac
+case "$mode" in all|test|looks) suite looks Racer.Game.Tests "FullyQualifiedName~EveryOptionVisibly" ;; esac
+case "$mode" in all|test|rest)
+  suite menus Racer.Game.Tests "FullyQualifiedName~MenuFlowTests|FullyQualifiedName~WorkbenchTests"
+  suite game Racer.Game.Tests "FullyQualifiedName!~EveryShapeOption&FullyQualifiedName!~EveryGeometryOption&FullyQualifiedName!~EveryOptionVisibly&FullyQualifiedName!~MenuFlowTests&FullyQualifiedName!~WorkbenchTests"
   suite core Racer.Tests; suite audio Racer.Audio.Tests ;;
 esac
 
