@@ -22,11 +22,11 @@
 
 ## Making it faster
 
-A second pass the same day. The first version took between 2:26 and 3:06 on pull requests.
+A second pass the same day. The first version took between 2:04 and 3:06 on pull requests.
 
 | | Before | After |
 | --- | ---: | ---: |
-| CI, start to `ci` passing | 2:26 to 3:06 | 1:32 to 1:42 |
+| CI, start to `ci` passing | 2:04 to 3:06 | 1:32 to 1:42 |
 | Wait for a Mac after a merge | about 5 minutes | none |
 | Everything on an 18-core Mac | 27 s | 13 to 17 s |
 
