@@ -26,10 +26,11 @@ public static class CarProjector
         public required byte[] Samples;
         public required float[] Depth;
     }
-    private static readonly Dictionary<(int Width, int Samples), Target> Targets = [];
-    private static float[] _projected = [];
+    // Scratch buffers belong to one thread each, so cars can be drawn side by side.
+    [ThreadStatic] private static Dictionary<(int Width, int Samples), Target>? _targets;
+    [ThreadStatic] private static float[]? _projected;
 
-    /// <summary>Renders the car into a shared bitmap of width*width pixels. The result is only valid until the next projection, which may reuse or evict the target.</summary>
+    /// <summary>Renders the car into a shared bitmap of width*width pixels. The result is only valid until this thread's next projection, which may reuse or evict the target.</summary>
     public static SKBitmap Project(CarModel m, CarMeshData mesh, double ang, ProjectOptions o, double sq, int samples = 3)
     {
         var v = mesh.Vertices; var indices = mesh.Indices; var palette = mesh.Palette; var atlas = mesh.Atlas;
@@ -40,27 +41,24 @@ public static class CarProjector
         double originX = width * samples / 2.0 - ss * o.Crop.X;
         double originY = width * samples / 2.0 - ss * o.Crop.Y;
         int size = width * samples;
-        Target t;
-        lock (Targets)
+        var targets = _targets ??= [];
+        if (!targets.TryGetValue((width, samples), out var t))
         {
-            if (!Targets.TryGetValue((width, samples), out t!))
+            // A large turntable buffer can hold millions of samples. Keep only a few recent sizes.
+            while (targets.Count >= 5)
             {
-                // A large turntable buffer can hold millions of samples. Keep only a few recent sizes.
-                while (Targets.Count >= 5)
-                {
-                    var old = Targets.Keys.First();
-                    Targets[old].Bitmap.Dispose();
-                    Targets.Remove(old);
-                }
-                Targets[(width, samples)] = t = new Target { Bitmap = Pixels.Make(width, width), Samples = new byte[size * size * 4], Depth = new float[size * size] };
+                var old = targets.Keys.First();
+                targets[old].Bitmap.Dispose();
+                targets.Remove(old);
             }
+            targets[(width, samples)] = t = new Target { Bitmap = Pixels.Make(width, width), Samples = new byte[size * size * 4], Depth = new float[size * size] };
         }
-        if (o.Pick!=null && o.Pick.Length!=width*width) throw new ArgumentException("Pick buffer size");
-        if (o.Pick!=null) Array.Clear(o.Pick);
+        if (o.Pick != null && o.Pick.Length != width * width) throw new ArgumentException("Pick buffer size");
+        if (o.Pick != null) Array.Clear(o.Pick);
         var pixels = t.Samples; var depth = t.Depth;
         Array.Clear(pixels); Array.Fill(depth, float.NegativeInfinity);
         double up = Math.Sqrt(1 - sq * sq), c = Math.Cos(ang), s = Math.Sin(ang);
-        if (_projected.Length < v.Length) _projected = new float[v.Length];
+        if (_projected == null || _projected.Length < v.Length) _projected = new float[v.Length];
         var pr = _projected;
         double left = size, top = size, right = 0, bottom = 0;
         // Imported alloy rims keep their original design and textures.
@@ -212,7 +210,7 @@ public static class CarProjector
                     bool body = false;
                     // Some textured imports split saturated factory paint across flagged and
                     // unflagged materials. Only extend the mask for a close chromatic match.
-                    bool secondary = shade!=null && mode is >0 and <127 && Math.Min(tint[0],Math.Min(tint[1],tint[2]))<.65;
+                    bool secondary = shade != null && mode is > 0 and < 127 && Math.Min(tint[0], Math.Min(tint[1], tint[2])) < .65;
                     if (!glass && ((flags & 128) != 0 || secondary) && (m.Paint != 0 || shade != null))
                     {
                         double r = pixels[offset], g = pixels[offset + 1], bl = pixels[offset + 2];
@@ -236,8 +234,8 @@ public static class CarProjector
                     if (shade != null)
                     {
                         double Lerp(int k) => v[a + k] * wa + v[b + k] * wb + v[d + k] * wd;
-                        if (o.Pick!=null && x%samples==0 && y%samples==0)
-                            o.Pick[x/samples+width*(y/samples)] = body ? shade.Locate(Lerp(0),Lerp(1),Lerp(2),Lerp(11),Lerp(12)) : null;
+                        if (o.Pick != null && x % samples == 0 && y % samples == 0)
+                            o.Pick[x / samples + width * (y / samples)] = body ? shade.Locate(Lerp(0), Lerp(1), Lerp(2), Lerp(11), Lerp(12)) : null;
                         shade.Pixel(pixels, offset, body, glass, Lerp(0), Lerp(1), Lerp(2), Lerp(10), Lerp(11), Lerp(12),
                             pr[a + 6] * wa + pr[b + 6] * wb + pr[d + 6] * wd, part);
                     }
@@ -270,8 +268,8 @@ public static class CarProjector
                 double r = 0, g = 0, b = 0, weight = 0;
                 if (samples == 1)
                 {
-                    int index=(y*stride+x)*4;
-                    if (data[index+3]!=0) Pixels.Put(outPx,index,data[index],data[index+1],data[index+2],255);
+                    int index = (y * stride + x) * 4;
+                    if (data[index + 3] != 0) Pixels.Put(outPx, index, data[index], data[index + 1], data[index + 2], 255);
                     continue;
                 }
                 if (samples == 2)

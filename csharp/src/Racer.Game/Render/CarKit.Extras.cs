@@ -10,11 +10,11 @@ public static partial class CarKit
         int fenders = look["fenders"], roof = look["roof"], canards = look["canards"], exhaust = look["exhaust"];
         if (look.Build is { } sheet)
         {
-            if(sheet.At("roof")==null) roof=0;
-            if(sheet.At("front")==null) canards=0;
-            if(sheet.At("exhaust")==null) exhaust=0;
-            else if(exhaust==0 && sheet.At("muffler") is {Color:>0} muffler)
-                exhaust=muffler.Name=="Sport"?1:2;
+            if (sheet.At("roof") == null) roof = 0;
+            if (sheet.At("front") == null) canards = 0;
+            if (sheet.At("exhaust") == null) exhaust = 0;
+            else if (exhaust == 0 && sheet.At("muffler") is { Color: > 0 } muffler)
+                exhaust = muffler.Name == "Sport" ? 1 : 2;
         }
         if (fenders > 0 && fit.HasWheels) Fenders(b, fit, fenders, Stance.For(fit, look));
         if (roof > 0) RoofKit(b, fit, roof);

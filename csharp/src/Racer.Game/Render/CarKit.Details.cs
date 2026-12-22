@@ -16,9 +16,9 @@ public static partial class CarKit
         int wipers = look["wipers"], tow = look["towhook"], aerial = look["aerial"];
         if (look.Build is { } sheet)
         {
-            if (sheet.At("plate")==null) plate=frame=0;
-            if (sheet.At("hood")==null) pins=0;
-            if (sheet.At("front")==null) grille=tow=0;
+            if (sheet.At("plate") == null) plate = frame = 0;
+            if (sheet.At("hood") == null) pins = 0;
+            if (sheet.At("front") == null) grille = tow = 0;
         }
         if (grille > 0) DetailGrille(b, fit, grille);
         if (mirrors > 0) DetailMirrors(b, fit, mirrors, color);

@@ -232,21 +232,21 @@ public class LiveryTests
         var shade = CarShade.Apply(CarModel.Get(id), fit, look, BasePaint, CarKit.Pad).Shade!;
         int hits = 0;
         foreach (int side in new[] { -1, 1 })
-        for (double x = fit.SkirtX0 + CarKit.Pad; x <= fit.SkirtX1 + CarKit.Pad; x++)
-        for (double z = 1; z < shade.H; z++)
-        {
-            double y = shade.Yc + side * .85 * shade.Hw;
-            var rgb = shade.LiveryRgb(x, y, z, 0, side, 0);
-            if (z > shade.Belt)
-            {
-                Assert.Equal(BasePaint, rgb);
-                Assert.Null(shade.Locate(x, y, z, side, 0));
-            }
-            else if (rgb != BasePaint) hits++;
-            byte[] pixel = [184, 187, 192, 255];
-            shade.Pixel(pixel, 0, true, true, x, y, z, 0, side, 0, .9);
-            Assert.True(pixel.AsSpan().SequenceEqual(new byte[] { 184, 187, 192, 255 }));
-        }
+            for (double x = fit.SkirtX0 + CarKit.Pad; x <= fit.SkirtX1 + CarKit.Pad; x++)
+                for (double z = 1; z < shade.H; z++)
+                {
+                    double y = shade.Yc + side * .85 * shade.Hw;
+                    var rgb = shade.LiveryRgb(x, y, z, 0, side, 0);
+                    if (z > shade.Belt)
+                    {
+                        Assert.Equal(BasePaint, rgb);
+                        Assert.Null(shade.Locate(x, y, z, side, 0));
+                    }
+                    else if (rgb != BasePaint) hits++;
+                    byte[] pixel = [184, 187, 192, 255];
+                    shade.Pixel(pixel, 0, true, true, x, y, z, 0, side, 0, .9);
+                    Assert.True(pixel.AsSpan().SequenceEqual(new byte[] { 184, 187, 192, 255 }));
+                }
         Assert.True(hits > 0);
     }
 
@@ -263,13 +263,13 @@ public class LiveryTests
         {
             int hits = 0;
             for (double x = fit.SkirtX0; x < fit.SkirtX1; x += .5)
-            for (double z = 1; z < shade.H; z += .5)
-            {
-                if (shade.LiveryRgb(x, fit.Yc + side * 30, z, 0, side, 0) == BasePaint) continue;
-                // This mesh's protruding sill ends at row 12 on both sides.
-                Assert.InRange(z, 13, shade.Belt);
-                hits++;
-            }
+                for (double z = 1; z < shade.H; z += .5)
+                {
+                    if (shade.LiveryRgb(x, fit.Yc + side * 30, z, 0, side, 0) == BasePaint) continue;
+                    // This mesh's protruding sill ends at row 12 on both sides.
+                    Assert.InRange(z, 13, shade.Belt);
+                    hits++;
+                }
             Assert.True(hits > 20);
         }
     }

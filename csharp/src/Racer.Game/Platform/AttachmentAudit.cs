@@ -9,9 +9,9 @@ public static class AttachmentAudit
 {
     private static int Key(int x, int y, int z) => x + (y << 10) + (z << 20);
     private static readonly int[] Neighbors = (from x in Enumerable.Range(-1, 3)
-                                                from y in Enumerable.Range(-1, 3)
-                                                from z in Enumerable.Range(-1, 3)
-                                                select Key(x, y, z)).ToArray();
+                                               from y in Enumerable.Range(-1, 3)
+                                               from z in Enumerable.Range(-1, 3)
+                                               select Key(x, y, z)).ToArray();
 
     // Walk the surface of each triangle at half-voxel intervals. Testing only vertices
     // misses long beams with endpoints outside the skin and a contact in the middle.
@@ -110,18 +110,18 @@ public static class AttachmentAudit
             int changed = 0, samples = 0;
             byte[] pixel = [0, 0, 0, 255];
             foreach (int side in new[] { -1, 1 })
-            foreach (bool glass in new[] { false, true })
-            for (double x = fit.SkirtX0; x < fit.SkirtX1; x++)
-            for (double z = shade.Belt + 1; z < fit.H - 2; z++)
-            {
-                double y = fit.Yc + side * fit.Hw * .85;
-                pixel[0] = pixel[1] = pixel[2] = 118;
-                if (glass)
-                    shade.Pixel(pixel, 0, true, true, x, y, z, 0, side, 0, .9);
-                if (glass ? pixel[0] != 118 || pixel[1] != 118 || pixel[2] != 118
-                          : shade.LiveryRgb(x, y, z, 0, side, 0) != shade.Paint) changed++;
-                samples++;
-            }
+                foreach (bool glass in new[] { false, true })
+                    for (double x = fit.SkirtX0; x < fit.SkirtX1; x++)
+                        for (double z = shade.Belt + 1; z < fit.H - 2; z++)
+                        {
+                            double y = fit.Yc + side * fit.Hw * .85;
+                            pixel[0] = pixel[1] = pixel[2] = 118;
+                            if (glass)
+                                shade.Pixel(pixel, 0, true, true, x, y, z, 0, side, 0, .9);
+                            if (glass ? pixel[0] != 118 || pixel[1] != 118 || pixel[2] != 118
+                                      : shade.LiveryRgb(x, y, z, 0, side, 0) != shade.Paint) changed++;
+                            samples++;
+                        }
             result.Add($"changed side-window probe samples: {changed}/{samples}");
         }
         return string.Join(", ", result);
@@ -132,22 +132,22 @@ public static class AttachmentAudit
         // Compare the centre of each wheel face's x/z bounds with its measured hub.
         double error = 0;
         for (int axle = 0; axle < 2; axle++)
-        foreach (int side in new[] { -1, 1 })
-        {
-            var w = fit.WheelAt(axle)!.Value;
-            double mid = (fit.WheelAt(0)!.Value.X + fit.WheelAt(1)!.Value.X) * .5;
-            double minX = double.MaxValue, maxX = double.MinValue, minZ = double.MaxValue, maxZ = double.MinValue;
-            for (int i = first; i < v.Count; i += 13)
+            foreach (int side in new[] { -1, 1 })
             {
-                double x = v[i] - pad, z = v[i + 2];
-                if ((x < mid) != (axle == 0) || (v[i + 1] - pad - w.CenterY) * side < 0) continue;
-                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
-                minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
+                var w = fit.WheelAt(axle)!.Value;
+                double mid = (fit.WheelAt(0)!.Value.X + fit.WheelAt(1)!.Value.X) * .5;
+                double minX = double.MaxValue, maxX = double.MinValue, minZ = double.MaxValue, maxZ = double.MinValue;
+                for (int i = first; i < v.Count; i += 13)
+                {
+                    double x = v[i] - pad, z = v[i + 2];
+                    if ((x < mid) != (axle == 0) || (v[i + 1] - pad - w.CenterY) * side < 0) continue;
+                    minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
+                    minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
+                }
+                if (minX > maxX) return double.PositiveInfinity;
+                double dx = (minX + maxX) / 2 - w.X, dz = (minZ + maxZ) / 2 - w.Z;
+                error = Math.Max(error, Math.Sqrt(dx * dx + dz * dz));
             }
-            if (minX > maxX) return double.PositiveInfinity;
-            double dx = (minX + maxX) / 2 - w.X, dz = (minZ + maxZ) / 2 - w.Z;
-            error = Math.Max(error, Math.Sqrt(dx * dx + dz * dz));
-        }
         return error;
     }
 

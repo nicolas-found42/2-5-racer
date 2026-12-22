@@ -10,7 +10,7 @@ public class DetailTests
     [Fact]
     public void DetailCatalogLivesInExtrasWithMultipleOptions()
     {
-        var cats = Details().Where(c=>c.Id is not ("fenders" or "roof" or "canards" or "exhaust")).ToList();
+        var cats = Details().Where(c => c.Id is not ("fenders" or "roof" or "canards" or "exhaust")).ToList();
         Assert.True(cats.Count >= 8, $"detail categories {cats.Count}");
         Assert.Contains(cats, c => c.Id == "grille" && c.Options.Any(o => o.Name.Contains("Intercooler", StringComparison.OrdinalIgnoreCase)));
         Assert.Contains(cats, c => c.Id == "mirrors");

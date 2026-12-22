@@ -1,0 +1,7 @@
+# Python here is a handful of data tools. Real mistakes and import order are checked; layout is left alone.
+target-version = "py312"
+line-length = 140
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B", "I", "UP"]
+ignore = ["B905"] # zip(strict=) on lists built side by side adds words, not safety

@@ -5,21 +5,20 @@ resolution before reducing the samples, so tiny decals survive and the
 floor pan cannot win a roof pixel. No dependency on a graphics driver.
 """
 import concurrent.futures
-import hashlib
 import gzip
+import hashlib
 import json
 import os
 import re
 import struct
-from pathlib import Path
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+from fr3d_parser import MAT_GLASS, MAT_LIVERY, MAT_PAINT, MAT_REFLECTOR, read_fr3d_car
 from numba import njit
 from PIL import Image
-
-from fr3d_parser import read_fr3d_car, MAT_LIVERY, MAT_REFLECTOR, MAT_PAINT, MAT_GLASS
 
 DENSITY = 36
 SS = 3
@@ -355,7 +354,7 @@ def _bake_worker(args):
 
 def catalog_entries():
     """Return ordered list of (full_id, spec) for all playable vehicles."""
-    from car_sources import CURATED_PICKS, DISPLAY_NAMES, GAME_STATS, GAME_PRICES, FRANKENRACE_ROOT
+    from car_sources import CURATED_PICKS, DISPLAY_NAMES, FRANKENRACE_ROOT, GAME_PRICES, GAME_STATS
 
     cat = json.loads((FRANKENRACE_ROOT / 'assets/cars/catalog.json').read_text())['cars']
     cat_by_id = {c['id']: c for c in cat}
