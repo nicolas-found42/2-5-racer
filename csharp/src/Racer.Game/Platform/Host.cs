@@ -68,12 +68,6 @@ public sealed class Host : IDisposable
         using var cv = new SKCanvas(bmp);
         using (var world = SKImage.FromPixels(App.R.Frame.PeekPixels()))
             cv.DrawImage(world, new SKRect(0, 0, bmp.Width, bmp.Height), Pixels.Nearest);
-        if (App.Ui.VeilMode > 0)
-        {
-            using var strip = Ui.GameUi.VeilStrip(App.Ui.VeilMode);
-            using var vi = SKImage.FromPixels(strip.PeekPixels());
-            cv.DrawImage(vi, new SKRect(0, 0, bmp.Width, bmp.Height), Pixels.Linear);
-        }
         using (var ui = SKImage.FromPixels(UiBitmap.PeekPixels()))
             cv.DrawImage(ui, 0, 0);
         return bmp;

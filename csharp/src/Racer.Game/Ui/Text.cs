@@ -2,8 +2,8 @@ using SkiaSharp;
 
 namespace Racer.Game.Ui;
 
-/// <summary>The three bundled families, by the weights the stylesheet asks for.</summary>
-public enum Face { Disp600, Disp800, Disp900, Body400, Body500, Body600, Body700, Pix }
+/// <summary>The two bundled families: Saira Extra Condensed for titles and figures, Barlow Semi Condensed for reading.</summary>
+public enum Face { Disp600, Disp800, Disp900, Body500, Body600, Body700 }
 
 public enum Align { Left, Center, Right }
 
@@ -20,11 +20,9 @@ public static class Text
         [Face.Disp600] = "sairaextracondensed_SairaExtraCondensed-SemiBold.ttf",
         [Face.Disp800] = "sairaextracondensed_SairaExtraCondensed-ExtraBold.ttf",
         [Face.Disp900] = "sairaextracondensed_SairaExtraCondensed-Black.ttf",
-        [Face.Body400] = "barlowsemicondensed_BarlowSemiCondensed-Regular.ttf",
         [Face.Body500] = "barlowsemicondensed_BarlowSemiCondensed-Medium.ttf",
         [Face.Body600] = "barlowsemicondensed_BarlowSemiCondensed-SemiBold.ttf",
         [Face.Body700] = "barlowsemicondensed_BarlowSemiCondensed-Bold.ttf",
-        [Face.Pix] = "silkscreen_Silkscreen-Regular.ttf",
     };
 
     public static SKTypeface Typeface(Face f)
@@ -104,6 +102,28 @@ public static class Text
             }
         }
     }
+
+    // Changing readouts keep every digit in a cell as wide as the widest one, so a clock or a speed never shuffles sideways.
+    private static float Cell(Face f, float size) => Font(f, size).MeasureText("0123456789".MaxBy(d => Font(f, size).MeasureText(d.ToString())).ToString());
+
+    public static float MeasureFigures(string s, Face f, float size)
+        => s.Sum(ch => char.IsAsciiDigit(ch) ? Cell(f, size) : Measure(ch.ToString(), f, size));
+
+    public static void DrawFigures(SKCanvas c, string s, float x, float baseline, Face f, float size, SKColor col, Align align = Align.Left)
+    {
+        float w = MeasureFigures(s, f, size), cell = Cell(f, size);
+        if (align == Align.Center) x -= w / 2; else if (align == Align.Right) x -= w;
+        foreach (char ch in s)
+        {
+            string g = ch.ToString();
+            float own = Measure(g, f, size), step = char.IsAsciiDigit(ch) ? cell : own;
+            Draw(c, g, x + (step - own) / 2, baseline, f, size, col);
+            x += step;
+        }
+    }
+
+    /// <summary>Baseline that centres capitals and figures on `cy`. Labels in rows and buttons look centred this way; accents do not count.</summary>
+    public static float CapBaseline(Face f, float size, float cy) => cy + Font(f, size).Metrics.CapHeight / 2;
 
     /// <summary>Default line height for the face at this size.</summary>
     public static float LineHeight(Face f, float size)

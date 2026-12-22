@@ -22,7 +22,7 @@ public static partial class Mods
     {
         var layerColors = Accents.Select((a, i) => i == 0 ? a with { Tier = 0 } : a with { Tier = .6 }).ToArray();
         var panelColors = new ModOption[PaintColors.Length];
-        panelColors[0] = C("Body colour", -2, 0);
+        panelColors[0] = C("Body color", -2, 0);
         for (int i = 1; i < PaintColors.Length; i++) panelColors[i] = PaintColors[i] with { Tier = .55 };
 
         ModOption[] scale = [O("100%", 0), O("75%", .25), O("125%", .25), O("150%", .25), O("200%", .25), O("50%", .25)];
@@ -42,7 +42,7 @@ public static partial class Mods
         yield return Layer("vinyl2", "Second vinyl", [O("None", 0), O("Twin stripes"), O("Centre band"), O("Trident"),
             O("Slash", .8), O("Chevron wave"), O("Dots"), O("Scales"), O("Camo"), O("Splatter"), O("Hex mesh"),
             O("Flames", 1.4), O("Wave"), O("Quarter panel"), O("Sunburst"), O("Fade")], ModFocus.Three, .02);
-        yield return Layer("vinyl2color", "Second vinyl colour", layerColors);
+        yield return Layer("vinyl2color", "Second vinyl color", layerColors);
         yield return Layer("vinyl2scale", "Second vinyl scale", scale);
         yield return Layer("vinyl2rotate", "Second vinyl angle", rotate);
         yield return Layer("vinyl2x", "Second vinyl fore/aft", posX);
@@ -53,7 +53,7 @@ public static partial class Mods
         // Decals: procedural shapes with their own colour and transform stack.
         yield return Layer("decal", "Decals", [O("None", 0), O("Star", .8), O("Diamond"), O("Crown", 1.2), O("Bolt", 1.1),
             O("Triple bars", .7), O("Ring", .7), O("Wing", 1.3), O("Chevrons"), O("Crest", 1.2)], ModFocus.Side, .018);
-        yield return Layer("decalcolor", "Decal colour", layerColors);
+        yield return Layer("decalcolor", "Decal color", layerColors);
         yield return Layer("decalscale", "Decal scale", scale);
         yield return Layer("decalrotate", "Decal angle", rotate);
         yield return Layer("decalx", "Decal fore/aft", posX);
@@ -63,7 +63,7 @@ public static partial class Mods
 
         // Race numbers: selectable digits/two-digit numbers, colour and transform stack.
         yield return Layer("number", "Race number", [.. NumberLabels.Select((n, i) => O(i == 0 ? "None" : n, i == 0 ? 0 : .8))], ModFocus.Side, .015);
-        yield return Layer("numbercolor", "Number colour", layerColors);
+        yield return Layer("numbercolor", "Number color", layerColors);
         yield return Layer("numberscale", "Number scale", scale);
         yield return Layer("numberrotate", "Number angle", rotate);
         yield return Layer("numberx", "Number fore/aft", posX);
@@ -72,8 +72,8 @@ public static partial class Mods
         yield return Layer("numberopacity", "Number opacity", opacity);
 
         // Panel colours: fitted procedural hood, roof and trunk masks.
-        yield return Layer("panelhood", "Hood colour", panelColors, ModFocus.Top, .012);
-        yield return Layer("panelroof", "Roof colour", panelColors, ModFocus.Top, .012);
-        yield return Layer("paneltrunk", "Trunk colour", panelColors, ModFocus.Top, .012);
+        yield return Layer("panelhood", "Hood color", panelColors, ModFocus.Top, .012);
+        yield return Layer("panelroof", "Roof color", panelColors, ModFocus.Top, .012);
+        yield return Layer("paneltrunk", "Trunk color", panelColors, ModFocus.Top, .012);
     }
 }

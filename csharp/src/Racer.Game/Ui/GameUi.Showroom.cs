@@ -4,116 +4,247 @@ using SkiaSharp;
 
 namespace Racer.Game.Ui;
 
+/// <summary>The garage, where your cars are, and the dealer, where the rest are. Both show the car on the right and the choice on the left.</summary>
 public sealed partial class GameUi
 {
-    private SKBitmap? RenderCar(CarSpec car, int paint, double ang, int w, int h, SKBitmap? into, CarLook? look = null)
-        => CarPreview.Render(_app.Meshes, car, paint, ang, w, h, into, look);
-
     private string CategoryLabel(string cat) => Categories.FirstOrDefault(c => c.Cat == cat).Label ?? "Street";
+    private string SpeedUnit => Set.Mph != 0 ? "mph" : "km/h";
 
-    private void DrawShowroom(bool dealer)
+    /// <summary>How the car compares with every other in the game. With `other`, a tick on each bar marks that car.</summary>
+    private float Bars(CarSpec car, CarSpec? other, float x, float y, float width)
     {
         var p = _p;
-        float w = p.W, h = p.H;
-        var cars = dealer ? DealerCars() : Owned();
-        if (cars.Count > 0 && (_selected == null || !cars.Contains(_selected))) _selected = cars[0];
-        var car = cars.Count == 0 ? null : _selected;
-        _scrollMax = 0;
-        Workshop(p, h * .56f);
-        ShopBar(dealer ? "Dealer" : "Garage", "leave");
-        if (dealer) DrawFilters();
-        float y = dealer ? 122 : 77, footer = h - Math.Clamp(h * .138f, 72, 106);
-        if (car == null)
+        Dynamics Setup(CarSpec c) => D.Owned.GetValueOrDefault(c.Id) != 0 && Workshop.Supported(c.Id) ? D.Shop.Read(c.Id).Profile() : Dynamics.Standard;
+        var a = Setup(car); var b = other == null ? a : Setup(other);
+        (string, Func<CarSpec, Dynamics, double>, double, double)[] rows =
+        [
+            ("Top speed", (c, s) => c.Top * s.Limit, .84, 1.15), ("Power", (c, s) => c.Power * s.Power, .84, 1.24),
+            ("Grip", (c, s) => c.Grip * s.Grip, .95, 1.1), ("Steering", (c, _) => c.Steer, .99, 1.08),
+        ];
+        const float name = 92; float value = 84, track = width - name - value;
+        foreach (var (label, get, lo, hi) in rows)
         {
-            Slab(SKRect.Create(w / 2 - 201, h / 2 - 71, 402, 134), Tar);
-            SpeedText("No cars found", w / 2, h / 2 - 63, 56, 38, Paper, Align.Center);
-            PitButton(SKRect.Create(w / 2 - 114, h / 2 + 3, 228, 48), "Clear search", "dclear", primary: true);
-            return;
-        }
-        int paint = D.Paint.GetValueOrDefault(car.Id);
-        int index = cars.IndexOf(car);
-        bool owned = D.Owned.GetValueOrDefault(car.Id) != 0;
-        float edge = Math.Clamp(w * .042f, 25, 90);
-        float size = Math.Clamp(h * .089f, 40, 82);
-        string name = car.Name.ToUpperInvariant();
-        size = Math.Min(size, (w * .81f - 50) * size / Math.Max(1, Text.Measure(name, Face.Disp900, size, .25f)));
-        float labelW = Math.Max(190, Math.Min(w * .55f, 310));
-        Slab(SKRect.Create(edge - 5, y, labelW, 26), Flare, 8);
-        string type = dealer ? "Showroom" : D.Car == car.Id ? "Active car" : "Owned";
-        p.LabelMid($"{index + 1:00}  /  {cars.Count:00}     {type.ToUpperInvariant()}", edge + 12, y, 26, Face.Pix, 13, Paper, .4f);
-        float titleY = y + 27;
-        SpeedText(name, edge + 3, titleY + 4, size, size, Tar);
-        SpeedText(name, edge, titleY, size, size, Paper);
-        string specs = $"{Speed(car.TopSpeed)} {(Set.Mph != 0 ? "mph" : "km/h")}    /    {car.Drive}    /    {CategoryLabel(car.Category)}";
-        float band = titleY + size + 7;
-        Slab(SKRect.Create(edge - 6, band, Text.Measure(specs.ToUpperInvariant(), Face.Body700, 16) + 54, 29), Tar.A(.86), 8);
-        p.LabelMid(specs.ToUpperInvariant(), edge + 8, band, 29, Face.Body700, 16, Ice, .4f);
-        float upper = Math.Max(titleY + size + 6, h * .26f);
-        float lower = footer - 22;
-        DrawShopCar(car, null, upper, lower, dealer);
-        if (cars.Count > 1)
-        {
-            float center = (upper + lower) / 2;
-            PitButton(SKRect.Create(12, center - 33, 63, 66), "‹", "prev", size: 38);
-            PitButton(SKRect.Create(w - 75, center - 33, 63, 66), "›", "next", size: 38);
-        }
-        p.Box(new SKRect(0, footer, w, h), Tar);
-        p.Box(new SKRect(0, footer, w, footer + 2), Violet.A(.5));
-        float bh = Math.Min(58, h - footer - 22), by = footer + (h - footer - bh) / 2;
-        if (dealer)
-        {
-            double price = Street.Price(car);
-            string status = owned ? "In garage" : D.Credits < price ? $"Need {Cash(price - D.Credits)} more" : "Available";
-            SpeedText(status, edge, by, bh, 25, owned ? Ice : Paper);
-            if (owned) PitButton(SKRect.Create(w * .61f, by, w * .39f - edge, bh), "GPS to garage", "home", primary: true);
-            else PitButton(SKRect.Create(w * .61f, by, w * .39f - edge, bh), "Buy   " + Cash(price), "buy", primary: true, enabled: D.Credits >= price);
-        }
-        else if (_selling)
-        {
-            SpeedText("Sell for " + Cash(Street.Resale(D, car)) + "?", edge, by, bh, 26, Paper);
-            PitButton(SKRect.Create(w * .44f, by, w * .25f, bh), "Confirm sale", "sell");
-            PitButton(SKRect.Create(w * .70f, by, w * .30f - edge, bh), "Keep car", "cancel", primary: true);
-        }
-        else
-        {
-            float sw = Math.Min(w * .051f, 59);
-            string paintName = Mods.Installed(D, car.Id, Mods.Get("paint")) > 0 ? "Custom" : car.Paints[Math.Clamp(paint, 0, car.Paints.Count - 1)].Name;
-            p.LabelMid("PAINT  /  " + paintName.ToUpperInvariant(), edge, by - 6, 20, Face.Pix, 12, Alloy);
-            for (int i = 0; i < car.Paints.Count; i++)
+            float At(CarSpec c, Dynamics s) => (float)(.12 + .88 * Math.Clamp((get(c, s) - lo) / (hi - lo), 0, 1)) * track;
+            float cy = y + 14;
+            p.Mid(label, x, cy, Face.Body500, Unit.Body, Col.Dim);
+            p.Box(SKRect.Create(x + name, cy - 4, track, 8), Col.Line);
+            p.Box(SKRect.Create(x + name, cy - 4, At(car, a), 8), Col.Paint);
+            if (other != null)
             {
-                var rect = SKRect.Create(edge + i * sw, by + 17, sw - 2, bh - 12);
-                bool selected = i == paint && paintName != "Custom";
-                Slab(rect, selected ? Paper : Alloy.A(.35), 8);
-                var inside = rect; inside.Inflate(selected ? -3 : -1, selected ? -3 : -1);
-                Slab(inside, Pixels.Color(car.Paints[i].Body), 7);
-                Slab(SKRect.Create(inside.Left + 6, inside.Top, inside.Width - 6, inside.Height * .28f), Paper.A(.19), 2);
-                p.AddHit(rect, "paint", i.ToString());
-                if (p.FocusVisible && p.FocusKey == "paint|" + i) p.FocusRing(rect);
+                float tick = x + name + At(other, b);
+                p.Box(SKRect.Create(tick - 3, cy - 10, 6, 20), Col.Rail); p.Box(SKRect.Create(tick - 1.5f, cy - 9, 3, 18), Col.Good);
             }
-            float start = w * .35f, step = (w - start - edge) / 3;
-            PitButton(SKRect.Create(start, by, step - 5, bh), cars.Count > 1 ? "Sell " + Cash(Street.Resale(D, car)) : "Keep one car", "askSell", size: 20, enabled: cars.Count > 1);
-            PitButton(SKRect.Create(start + step, by, step - 5, bh), D.Car == car.Id ? "Drive out" : "Switch & drive", "switch", size: 22);
-            PitButton(SKRect.Create(start + 2 * step, by, step, bh), "Customize  ›", "custom", primary: true, size: 25, enabled: CanCustomize(car));
+            string figure = label == "Top speed" ? $"{Speed(car.TopSpeed * a.Limit)} {SpeedUnit}" : $"{get(car, a) * 100:0}";
+            p.Mid(figure, x + width, cy, Face.Body600, Unit.Body, Col.Paint, Align.Right);
+            y += 30;
         }
+        return y;
     }
 
-    private void DrawFilters()
+    // ----- garage -----
+    private void NextCar(int by)
+    {
+        var list = Owned();
+        if (list.Count == 0 || _selected == null) return;
+        _selected = list[Wrap(list.IndexOf(_selected) + by, list.Count)];
+    }
+
+    private void StepPaint(int by)
+    {
+        var car = _selected!;
+        bool custom = Mods.Installed(D, car.Id, Mods.Get("paint")) > 0;
+        int next = custom ? 0 : Wrap(D.Paint.GetValueOrDefault(car.Id) + by, car.Paints.Count);
+        Street.InstallMod(D, car, Mods.Get("paint"), 0);
+        D.Paint[car.Id] = next;
+        _app.Save.Store();
+    }
+
+    private void AskSell()
+    {
+        var car = _selected!;
+        double price = Street.Resale(D, car);
+        Confirm(new Ask("Sell this car?", $"Your {car.Name} and every part fitted to it will be sold.", () => [("You get", Cash(price)), ("Cash after", Cash(D.Credits + price))], "Sell", () =>
+        {
+            if (!Street.Sell(D, car)) return;
+            _app.Save.Store(); Enter(Street.Shops[0]); Toast("Car sold");
+        }, true));
+    }
+
+    private void DrawGarage()
     {
         var p = _p;
-        float w = p.W, sw = Math.Max(170, w * .26f);
-        p.Box(SKRect.Create(0, 58, w, 52), Tar.A(.93));
-        var input = SKRect.Create(13, 64, sw - 22, 39);
-        Slab(input, _searchFocus ? Paper : Pit);
-        string hint = _dealerQuery.Length == 0 ? $"Search {Cars.Count:N0} vehicles" : _dealerQuery;
-        if (_searchFocus && (int)(_clock * 2) % 2 == 0) hint += "|";
-        p.LabelMid(Text.Fit(hint, Face.Body600, 16, input.Width - 33), input.Left + 16, input.Top, input.Height, Face.Body600, 16, _searchFocus ? Tar : Paper);
-        p.AddHit(input, "search");
-        if (p.FocusVisible && p.FocusKey == "search|") p.FocusRing(input);
-        float step = (w - sw - 12) / Categories.Length;
-        for (int i = 0; i < Categories.Length; i++)
+        var cars = Owned();
+        if (_selected == null || !cars.Contains(_selected)) _selected = Catalog.ById[D.Car];
+        var car = _selected;
+        Studio();
+        DrawShopCar(car, null, Stage);
+        bool active = D.Car == car.Id;
+        float y = Panel(car.Name, $"Garage, car {cars.IndexOf(car) + 1} of {cars.Count}", dimWorld: false);
+        Money();
+        p.Mid($"{CategoryLabel(car.Category)}, {Drive(car)}", Unit.Edge, y + 4, Face.Body600, Unit.Body, Col.Dim);
+        y = Bars(car, null, Unit.Edge, y + 26, Unit.Panel - 2 * Unit.Edge) + 18;
+
+        bool parts = CanCustomize(car);
+        p.Row(RowAt(y, h: 48), "Customize", "custom", null, parts ? null : "No parts for this car", parts); y += 52;
+        bool custom = Mods.Installed(D, car.Id, Mods.Get("paint")) > 0;
+        int paint = Math.Clamp(D.Paint.GetValueOrDefault(car.Id), 0, car.Paints.Count - 1);
+        var row = RowAt(y, h: 48); y += 52;
+        bool on = p.Focused("paint", "1");
+        p.Row(row, "Factory paint", "paint", "1", step: StepPaint);
+        Stepper(row, custom ? "Custom" : car.Paints[paint].Name, on, "paint", custom ? null : Pixels.Color(car.Paints[paint].Body));
+        p.Row(RowAt(y, h: 48), active ? "Drive" : "Drive this car", "switch", null, active ? "Your current car" : null); y += 52;
+        p.Row(RowAt(y, h: 48), "Sell", "askSell", null, cars.Count > 1 ? Cash(Street.Resale(D, car)) : "Your only car", cars.Count > 1);
+        p.DefaultFocus("custom", "switch");
+        if (cars.Count > 1) Foot(Hint(Cue.Select, "Select", "focus"), Hint(Cue.Back, "Leave", "leave"), Hint(Cue.Prev, "Previous car", "prev"), Hint(Cue.Next, "Next car", "next"));
+        else Foot(Hint(Cue.Select, "Select", "focus"), Hint(Cue.Back, "Leave", "leave"));
+    }
+
+    private static string Drive(CarSpec car) => car.Drive.ToUpperInvariant() switch { "RWD" => "rear-wheel drive", "FWD" => "front-wheel drive", "AWD" or "4WD" => "all-wheel drive", _ => car.Drive };
+
+    /// <summary>A value between two arrows at the right end of a row. Clicking an arrow is the same as pressing left or right.</summary>
+    private void Stepper(SKRect r, string value, bool on, string action, SKColor? swatch = null, string? back = null)
+    {
+        var p = _p;
+        var ink = on ? Col.OnLane : Col.Paint;
+        float right = r.Right - Unit.Pad;
+        if (on)
         {
-            var (cat, label) = Categories[i];
-            PitButton(SKRect.Create(sw + i * step, 64, step - 2, 39), label, "dcat", cat, _dealerCat == cat, w < 900 ? 16 : 20);
+            p.Icon(Glyph.Next, right - 6, r.MidY, 18, ink);
+            p.AddHit(new SKRect(right - 22, r.Top, r.Right, r.Bottom), action, "1");
+            right -= 24;
         }
+        value = Text.Fit(value, Face.Body600, Unit.Body, r.Width * .5f);
+        p.Mid(value, right, r.MidY, Face.Body600, Unit.Body, on ? Col.OnLane : Col.Dim, Align.Right);
+        right -= Text.Measure(value, Face.Body600, Unit.Body) + 10;
+        if (swatch is { } s)
+        {
+            p.Box(SKRect.Create(right - 20, r.MidY - 10, 20, 20), on ? Col.OnLane : Col.Faint);
+            p.Box(SKRect.Create(right - 18.5f, r.MidY - 8.5f, 17, 17), s);
+            right -= 28;
+        }
+        if (!on) return;
+        p.Icon(Glyph.Back, right - 8, r.MidY, 18, ink);
+        p.AddHit(new SKRect(right - 22, r.Top, right + 4, r.Bottom), back ?? action, "-1");
+    }
+
+    // ----- dealer -----
+    private static readonly (string Id, string Label)[] Sorts = [("price", "Price, low first"), ("high", "Price, high first"), ("fast", "Fastest"), ("name", "Name")];
+    private int _sort;
+    private (string Cat, string Query, int Sort)? _dealerKey;
+    private List<CarSpec> _dealerList = [];
+
+    private List<CarSpec> DealerCars()
+    {
+        string q = _dealerQuery.Trim().ToLowerInvariant();
+        if (_dealerKey == (_dealerCat, q, _sort)) return _dealerList;
+        var found = Cars.Where(c => (_dealerCat == "" || c.Category == _dealerCat)
+            && (q == "" || c.Name.ToLowerInvariant().Contains(q) || c.Category.Contains(q)));
+        _dealerList = [.. (Sorts[_sort].Id switch
+        {
+            "high" => found.OrderByDescending(Street.Price), "fast" => found.OrderByDescending(c => c.Top), "name" => found.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase),
+            _ => found.OrderBy(Street.Price),
+        }).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
+        _dealerKey = (_dealerCat, q, _sort);
+        return _dealerList;
+    }
+
+    private CarSpec FirstForSale() => DealerCars().FirstOrDefault(c => D.Owned.GetValueOrDefault(c.Id) == 0) ?? Cars[0];
+
+    private void DealerAction(string a, string? v)
+    {
+        switch (a)
+        {
+            case "dcat": _dealerCat = v ?? ""; break;
+            case "dtab": _dealerCat = Categories[Wrap(Array.FindIndex(Categories, c => c.Cat == _dealerCat) + int.Parse(v!), Categories.Length)].Cat; break;
+            case "dsort": _sort = (_sort + 1) % Sorts.Length; _selected = DealerCars().FirstOrDefault(); return;
+            case "dclear": _dealerCat = ""; _dealerQuery = ""; _selected = FirstForSale(); return;
+        }
+        var list = DealerCars();
+        if (list.Count == 0) return;
+        int at = Math.Max(0, _selected == null ? 0 : list.IndexOf(_selected));
+        if (a == "drow") { if (int.Parse(v!) == at) AskBuy(); else _selected = list[int.Parse(v!)]; }
+        else if (a == "dskip") { int by = int.Parse(v!); _selected = list[Math.Abs(by) == 1 ? Wrap(at + by, list.Count) : Math.Clamp(at + by, 0, list.Count - 1)]; }
+        else if (_selected == null || !list.Contains(_selected)) _selected = list[0];
+    }
+
+    private void AskBuy()
+    {
+        if (_selected is not { } car || D.Owned.GetValueOrDefault(car.Id) != 0) return;
+        double price = Street.Price(car);
+        if (D.Credits < price) { Toast($"You need {Cash(price - D.Credits)} more"); return; }
+        Confirm(new Ask("Buy this car?", car.Name, () => [("Price", Cash(price)), ("Cash after", Cash(D.Credits - price))], "Buy", () =>
+        {
+            if (!Street.Buy(D, car)) return;
+            _app.Save.Store(); _app.Audio.Buy(); Toast("Delivered to your garage");
+        }));
+    }
+
+    private void DrawDealer()
+    {
+        var p = _p;
+        var cars = DealerCars();
+        if (cars.Count > 0 && (_selected == null || !cars.Contains(_selected))) _selected = cars[0];
+        var car = cars.Count == 0 ? null : _selected;
+        Studio();
+        if (car != null) DrawShopCar(car, null, Stage, true);
+        float y = Panel("Dealer", null, dimWorld: false) - 10;
+        Money();
+
+        // search, categories, order
+        const float left = Unit.Edge - Unit.Pad, right = Unit.Panel - Unit.Edge + Unit.Pad;
+        var input = new SKRect(left, y, right, y + 42);
+        p.Box(input, _searchFocus ? Col.Paint : Col.Raised);
+        var ink = _searchFocus ? Col.OnLane : Col.Paint;
+        p.Icon(Glyph.Search, input.Left + 22, input.MidY, 18, _searchFocus ? ink : Col.Dim);
+        bool empty = _dealerQuery.Length == 0;
+        string typed = empty && !_searchFocus ? $"Search {Cars.Count:N0} cars" : _dealerQuery;
+        while (Text.Measure(typed, Face.Body600, Unit.Body) > input.Width - 100) typed = typed[(char.IsHighSurrogate(typed[0]) ? 2 : 1)..];
+        p.Mid(typed, input.Left + 42, input.MidY, Face.Body600, Unit.Body, empty && !_searchFocus ? Col.Dim : ink);
+        if (_searchFocus && (int)(_clock * 2) % 2 == 0) p.Box(SKRect.Create(input.Left + 44 + Text.Measure(typed, Face.Body600, Unit.Body), input.MidY - 11, 2, 22), ink);
+        p.AddHit(input, "search");
+        if (!p.PadPrompts && !_searchFocus && empty) { Glyphs.Caps(p.C, Cue.Find.Key, false, input.Right - 36, input.MidY, Col.Dim); p.Cues.Add((Cue.Find, "search", null)); }
+        else if (!empty && car != null) p.Button(new SKRect(input.Right - 66, input.Top + 5, input.Right - 5, input.Bottom - 5), "Clear", "dclear", nav: false);
+        y += 50;
+        Tabs(y, Categories, _dealerCat, "dcat", "dtab");
+        y += 52;
+        var area = new SKRect(left, y, right, Bottom - 10);
+        if (car == null)
+        {
+            p.Mid("No cars match", Unit.Edge, y + 26, Face.Body700, Unit.Lead, Col.Paint);
+            p.Button(SKRect.Create(Unit.Edge, y + 52, 180, 46), "Clear search", "dclear");
+            p.DefaultFocus("dclear");
+            Foot(Hint(Cue.Select, "Clear search", "dclear"), Hint(Cue.Back, "Leave", "leave"));
+            return;
+        }
+        int at = cars.IndexOf(car);
+        List(area, "dealer", cars.Count, at, 40, (i, r) =>
+        {
+            var c = cars[i];
+            bool owned = D.Owned.GetValueOrDefault(c.Id) != 0, afford = D.Credits >= Street.Price(c);
+            r.Bottom -= 2;
+            var (main, soft) = p.RowFill(r, i == at, p.Hovered("drow", i.ToString()));
+            p.Mid(owned ? "Owned" : Cash(Street.Price(c)), r.Right - Unit.Pad, r.MidY, Face.Body600, Unit.Body, i == at ? main : owned ? Col.Good : afford ? main : Col.Faint, Align.Right);
+            p.Mid(c.Name, r.Left + Unit.Pad, r.MidY, Face.Body600, Unit.Body, i == at || afford || owned ? main : Col.Dim, Align.Left, r.Width - 112);
+            p.AddHit(r, "drow", i.ToString());
+        });
+
+        // the car: its name, how it compares, and the one button
+        var mine = Catalog.ById[D.Car];
+        bool own = D.Owned.GetValueOrDefault(car.Id) != 0;
+        double price = Street.Price(car);
+        var stage = Stage;
+        float x = stage.Left + Unit.Edge;
+        Heading(car.Name, x, 74, stage.Width - 2 * Unit.Edge - 130);
+        p.Label($"{CategoryLabel(car.Category)}, {Drive(car)}", x, 102, Face.Body600, Unit.Body, Col.Dim);
+        float button = own ? Primary("Route to garage", "home") : D.Credits < price ? Primary($"Need {Cash(price - D.Credits)} more", "buy", false) : Primary("Buy " + Cash(price), "buy");
+        var plate = new SKRect(stage.Left + 24, Bottom - 24 - (car == mine ? 138 : 164), stage.Left + 24 + Math.Min(390, stage.Width - button - Unit.Edge - 24 - 16), Bottom - 24);
+        p.Box(plate, Col.Rail.A(.92));
+        float under = Bars(car, car == mine ? null : mine, plate.Left + 16, plate.Top + 10, plate.Width - 32);
+        if (car != mine)
+        {
+            p.Box(SKRect.Create(plate.Left + 16, under + 5, 3, 18), Col.Good);
+            p.Mid("Your " + mine.Name, plate.Left + 28, under + 14, Face.Body500, Unit.Body, Col.Dim, Align.Left, plate.Width - 44);
+        }
+        Foot(Hint(Cue.Back, "Leave", "leave"), Hint(Cue.Turn, "Skip 10", ""), Hint(Cue.Alt, "Sort: " + Sorts[_sort].Label, "dsort"));
     }
 }

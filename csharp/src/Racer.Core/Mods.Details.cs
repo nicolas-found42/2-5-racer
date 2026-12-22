@@ -29,13 +29,13 @@ public static partial class Mods
         yield return new ModCategory
         {
             Id = "plateframe", Name = "Plate frame", Group = ModGroup.Extras, Kind = ModKind.Geometry, Focus = ModFocus.Rear, Rate = .005,
-            Options = [O("Stock", 0), O("Slim black frame", .7), O("Chrome frame", 1), O("Body-colour frame", .9),
+            Options = [O("Stock", 0), O("Slim black frame", .7), O("Chrome frame", 1), O("Body-color frame", .9),
                 O("Carbon frame", 1.2), O("Thick surround", 1.1)],
             Fits = Car,
         };
         yield return new ModCategory
         {
-            Id = "bonnetpins", Name = "Bonnet pins", Group = ModGroup.Extras, Kind = ModKind.Geometry, Focus = ModFocus.Top, Rate = .006,
+            Id = "bonnetpins", Name = "Hood pins", Group = ModGroup.Extras, Kind = ModKind.Geometry, Focus = ModFocus.Top, Rate = .006,
             Options = [O("Stock", 0), O("Alloy pins", .8), O("Carbon pins", 1), O("Flush locks", 1.1),
                 O("Red anodised pins", 1.2), O("Quick-release latches", 1.5)],
             Fits = Car,
@@ -69,8 +69,8 @@ public static partial class Mods
         };
         yield return new ModCategory
         {
-            Id = "aerial", Name = "Aerial", Group = ModGroup.Extras, Kind = ModKind.Geometry, Focus = ModFocus.Rear, Rate = .004,
-            Options = [O("Stock", 0), O("Whip aerial", .7), O("Shark fin", 1), O("Carbon fin", 1.2), O("Twin aerials", 1.1)],
+            Id = "aerial", Name = "Antenna", Group = ModGroup.Extras, Kind = ModKind.Geometry, Focus = ModFocus.Rear, Rate = .004,
+            Options = [O("Stock", 0), O("Whip antenna", .7), O("Shark fin", 1), O("Carbon fin", 1.2), O("Twin antennas", 1.1)],
             Fits = Car,
         };
     }

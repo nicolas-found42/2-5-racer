@@ -13,7 +13,6 @@ public static unsafe class Window
     private static SDL_Window* _win;
     private static SDL_Renderer* _ren;
     private static SDL_Texture* _worldTex, _uiTex;
-    private static readonly SDL_Texture*[] Veils = new SDL_Texture*[3];
     private static int _worldW, _worldH, _uiW, _uiH;
     private static SDL_Gamepad* _pad;
     private static bool _fullscreen, _uiStale;
@@ -27,6 +26,7 @@ public static unsafe class Window
         [SDL_Scancode.SDL_SCANCODE_LEFT] = "ArrowLeft", [SDL_Scancode.SDL_SCANCODE_RIGHT] = "ArrowRight",
         [SDL_Scancode.SDL_SCANCODE_UP] = "ArrowUp", [SDL_Scancode.SDL_SCANCODE_DOWN] = "ArrowDown",
         [SDL_Scancode.SDL_SCANCODE_W] = "KeyW", [SDL_Scancode.SDL_SCANCODE_A] = "KeyA", [SDL_Scancode.SDL_SCANCODE_S] = "KeyS", [SDL_Scancode.SDL_SCANCODE_D] = "KeyD",
+        [SDL_Scancode.SDL_SCANCODE_Q] = "KeyQ", [SDL_Scancode.SDL_SCANCODE_B] = "KeyB", [SDL_Scancode.SDL_SCANCODE_V] = "KeyV", [SDL_Scancode.SDL_SCANCODE_F] = "KeyF", [SDL_Scancode.SDL_SCANCODE_SLASH] = "Slash",
     };
 
     /// <param name="maxFrames">Exit after this many frames (0 runs until closed); used to smoke-test with SDL's dummy drivers.</param>
@@ -47,7 +47,8 @@ public static unsafe class Window
         using var host = new Host(Paths.DataDir(), synth, save);
         var app = host.App;
         SDL_AudioStream* audio = muted ? null : AudioOut.Open(synth);
-        app.Ui.ToggleFullscreen = () => { _fullscreen = !_fullscreen; SDL_SetWindowFullscreen(_win, _fullscreen); };
+        app.Ui.ToggleFullscreen = () => { _fullscreen = !_fullscreen; SDL_SetWindowFullscreen(_win, _fullscreen); app.Ui.Refresh(); };
+        app.Ui.IsFullscreen = () => _fullscreen;
         app.Ui.Rumble = ms => { if (_pad != null) SDL_RumbleGamepad(_pad, 0x7000, 0x7000, (uint)ms); };
         app.Ui.TextInputWanted = on => { if (on) SDL_StartTextInput(_win); else SDL_StopTextInput(_win); };
 
@@ -65,6 +66,7 @@ public static unsafe class Window
         var clock = System.Diagnostics.Stopwatch.StartNew();
         int frame = 0;
         bool running = true;
+        app.Ui.Exit = () => running = false;
         while (running)
         {
             SDL_Event e;
@@ -95,11 +97,12 @@ public static unsafe class Window
                     case SDL_EventType.SDL_EVENT_GAMEPAD_ADDED: if (_pad == null) OpenFirstPad(); break;
                     case SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED: ClosePad(); OpenFirstPad(); app.Keys.PadOn = false; break;
                     case SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-                        if (PadIndex((SDL_GamepadButton)e.gbutton.button) is int idx) app.Ui.PadEdge(idx);
+                        if (PadIndex((SDL_GamepadButton)e.gbutton.button) is int idx and < 12) app.Ui.PadEdge(idx);
                         break;
                 }
             }
             ReadPad(app.Keys);
+            app.Ui.PadDirection(Direction());
 
             var t0 = clock.Elapsed.TotalMilliseconds;
             host.Step(clock.Elapsed.TotalSeconds);
@@ -146,20 +149,9 @@ public static unsafe class Window
                 SDL_BlendFactor.SDL_BLENDFACTOR_ONE, SDL_BlendFactor.SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BlendOperation.SDL_BLENDOPERATION_ADD));
             _uiW = ui.Width; _uiH = ui.Height; _uiStale = true;
         }
-        if (Veils[1] == null)
-            for (int m = 1; m <= 2; m++)
-            {
-                using var strip = Ui.GameUi.VeilStrip(m);
-                Veils[m] = SDL_CreateTexture(_ren, SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888, SDL_TextureAccess.SDL_TEXTUREACCESS_STATIC, 1, 256);
-                SDL_UpdateTexture(Veils[m], null, strip.GetPixels(), strip.RowBytes);
-                SDL_SetTextureScaleMode(Veils[m], SDL_ScaleMode.SDL_SCALEMODE_LINEAR);
-                SDL_SetTextureBlendMode(Veils[m], SDL_ComposeCustomBlendMode(SDL_BlendFactor.SDL_BLENDFACTOR_ONE, SDL_BlendFactor.SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BlendOperation.SDL_BLENDOPERATION_ADD,
-                    SDL_BlendFactor.SDL_BLENDFACTOR_ONE, SDL_BlendFactor.SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BlendOperation.SDL_BLENDOPERATION_ADD));
-            }
         SDL_UpdateTexture(_worldTex, null, world.GetPixels(), world.RowBytes);
         if (host.UiChanged || _uiStale) { SDL_UpdateTexture(_uiTex, null, ui.GetPixels(), ui.RowBytes); _uiStale = false; }
         SDL_RenderTexture(_ren, _worldTex, null, null);
-        if (host.App.Ui.VeilMode > 0) SDL_RenderTexture(_ren, Veils[host.App.Ui.VeilMode], null, null);
         SDL_RenderTexture(_ren, _uiTex, null, null);
         SDL_RenderPresent(_ren);
     }
@@ -176,14 +168,30 @@ public static unsafe class Window
 
     private static int? PadIndex(SDL_GamepadButton b) => b switch
     {
-        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH => 0, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_EAST => 1,
-        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_WEST => 2, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_NORTH => 3,
-        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_SHOULDER => 4, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER => 5,
-        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_BACK => 8, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_START => 9,
-        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_UP => 12, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_DOWN => 13,
-        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_LEFT => 14, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_RIGHT => 15,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH => 0,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_EAST => 1,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_WEST => 2,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_NORTH => 3,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_SHOULDER => 4,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER => 5,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_BACK => 8,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_START => 9,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_UP => 12,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_DOWN => 13,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_LEFT => 14,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_RIGHT => 15,
         _ => null,
     };
+
+    /// <summary>The direction held on the D-pad or pushed on the left stick, as a D-pad button index, or -1.</summary>
+    private static int Direction()
+    {
+        if (_pad == null) return -1;
+        for (int i = 0; i < 4; i++) if (SDL_GetGamepadButton(_pad, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_UP + i)) return 12 + i;
+        double x = SDL_GetGamepadAxis(_pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTX) / 32767.0, y = SDL_GetGamepadAxis(_pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTY) / 32767.0;
+        if (Math.Max(Math.Abs(x), Math.Abs(y)) < .6) return -1;
+        return Math.Abs(y) >= Math.Abs(x) ? y < 0 ? 12 : 13 : x < 0 ? 14 : 15;
+    }
 
     /// <summary>Reads the stick with a dead zone, plus the D-pad, triggers and buttons.</summary>
     private static void ReadPad(InputState k)

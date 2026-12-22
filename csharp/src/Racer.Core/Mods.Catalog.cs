@@ -86,7 +86,7 @@ public static partial class Mods
         {
             Id = "kitcolor", Name = "Kit finish", Group = ModGroup.Body, Kind = ModKind.Geometry, Focus = ModFocus.Three, Rate = .008,
             // The first four keep the v1 part-colour order.
-            Options = [C("Body colour", -2, 0), C("Carbon", 0x4a5160, 0), C("White", 0xecedf0, 0), C("Red", 0xd62a2a, 0),
+            Options = [C("Body color", -2, 0), C("Carbon", 0x4a5160, 0), C("White", 0xecedf0, 0), C("Red", 0xd62a2a, 0),
                 C("Gloss black", 0x15171a), C("Matte black", 0x2a2c30), C("Silver", 0xb9bec6), C("Yellow", 0xffd200),
                 C("Blue", 0x0a5cff), C("Orange", 0xff6a00), C("Green", 0x14a44d), C("Gold", 0xd4a53a)],
             Fits = Car,
@@ -97,13 +97,13 @@ public static partial class Mods
         // Paint and livery: per-pixel, so changing them never rebuilds the mesh.
         yield return new ModCategory
         {
-            Id = "paint", Name = "Body colour", Group = ModGroup.Paint, Kind = ModKind.Shading, Focus = ModFocus.Three, Rate = .03,
+            Id = "paint", Name = "Body color", Group = ModGroup.Paint, Kind = ModKind.Shading, Focus = ModFocus.Three, Rate = .03,
             Options = PaintColors, Fits = _ => true,
         };
         yield return new ModCategory
         {
             Id = "finish", Name = "Paint finish", Group = ModGroup.Paint, Kind = ModKind.Shading, Focus = ModFocus.Three, Rate = .025,
-            Options = [O("Gloss", 0), O("Metallic"), O("Pearl", 1.3), O("Matte", 1.1), O("Satin", 1), O("Chrome", 2.2), O("Candy", 1.6), O("Colour shift", 2)],
+            Options = [O("Gloss", 0), O("Metallic"), O("Pearl", 1.3), O("Matte", 1.1), O("Satin", 1), O("Chrome", 2.2), O("Candy", 1.6), O("Color shift", 2)],
             Fits = _ => true,
         };
         yield return new ModCategory
@@ -116,7 +116,7 @@ public static partial class Mods
         };
         yield return new ModCategory
         {
-            Id = "vinylcolor", Name = "Vinyl colour", Group = ModGroup.Paint, Kind = ModKind.Shading, Focus = ModFocus.Three, Rate = .006,
+            Id = "vinylcolor", Name = "Vinyl color", Group = ModGroup.Paint, Kind = ModKind.Shading, Focus = ModFocus.Three, Rate = .006,
             Options = [.. Accents.Select((a, i) => i == 0 ? a with { Tier = 0 } : a)], Fits = Car,
         };
 
@@ -149,7 +149,7 @@ public static partial class Mods
         // Extras.
         yield return new ModCategory
         {
-            Id = "smoke", Name = "Tyre smoke", Group = ModGroup.Extras, Kind = ModKind.World, Focus = ModFocus.Rear, Rate = .006,
+            Id = "smoke", Name = "Tire smoke", Group = ModGroup.Extras, Kind = ModKind.World, Focus = ModFocus.Rear, Rate = .006,
             Options = [C("White", 0xe6e6e6, 0), C("Black", 0x2a2a2e), C("Red", 0xe0303a), C("Blue", 0x3a6bff), C("Green", 0x3ad06a),
                 C("Yellow", 0xffd84a), C("Purple", 0x9a4aff), C("Pink", 0xff6ac8), C("Orange", 0xff8a2a)],
             Fits = _ => true,

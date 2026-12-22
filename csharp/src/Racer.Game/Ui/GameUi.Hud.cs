@@ -5,105 +5,167 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Game.Ui;
 
+/// <summary>
+/// The driving display. Each corner answers one question: how am I doing, how long has it been, where am I, how fast am I going.
+/// The next thing to do is at the top centre, in the line of sight up the road.
+/// </summary>
 public sealed partial class GameUi
 {
-    private SKBitmap? _mini;
-    private static readonly SKColor HudBg = new(13, 15, 21, 184), HudCard = new(0x10, 0x16, 0x22, 0xed);
+    private const float Rim = 24, MapSide = 196;
+    private int _place;
+    private double _placeT, _stuck;
+    private bool _gained;
+
+    /// <summary>Notices a change of place and a car that is trying to move and cannot.</summary>
+    private void UpdateHud(double dt)
+    {
+        if (_screen != "" || Run is not { } run) return;
+        _placeT -= dt;
+        int place = run.Event != null ? Street.Position(run) : 0;
+        if (place != _place)
+        {
+            if (_place != 0 && place != 0 && run.T > 3) // the grid sorts itself out first
+            { _gained = place < _place; _placeT = 1.5; }
+            _place = place;
+        }
+        bool trying = _app.Inp.Thr > .5 || _app.Inp.Brk > .5;
+        _stuck = run.State != RunState.Count && trying && run.Car.Speed < 6 ? _stuck + dt : 0;
+    }
 
     private void DrawHud()
     {
-        var p = _p; var c = p.C; var run = Run!; var ev = run.Event; var car = run.Car; var target = run.Target;
-        float W = p.W, H = p.H;
-        var near = ev == null ? Street.Nearby(car) : null;
-        bool open = near != null && Street.Unlocked(D, near);
+        var p = _p; var run = Run!; var ev = run.Event; var car = run.Car;
+        if (ev != null) DrawPlace(run);
+        DrawGuide(run);
 
+        // top right: the clock in a race, your cash in the city
         if (ev != null)
         {
-            p.Box(new SKRect(0, 0, W, 5), new SKColor(0, 0, 0, 89));
-            p.Box(new SKRect(0, 0, W * run.Gate / ev.Gates!.Length, 5), Col.Hot);
+            D.Street.TryGetValue(ev.Id, out var best);
+            string time = FmtTime(run.T), under = best != null ? "Best " + FmtTime(best.Time) : "No best time yet";
+            float w = Math.Max(Text.MeasureFigures(time, Face.Disp800, 42), Text.Measure(under, Face.Body600, Unit.Body)) + 32;
+            p.Box(new SKRect(p.W - Rim - w, Rim, p.W - Rim, Rim + 80), Col.Plate);
+            p.Figures(time, p.W - Rim - 16, Rim + 43, Face.Disp800, 42, Col.Paint, Align.Right);
+            p.Label(under, p.W - Rim - 16, Rim + 66, Face.Body600, Unit.Body, Col.Dim, Align.Right);
         }
-
-        // top left: where you are and the clock or your money
-        string ss = (ev != null ? $"{ev.Name} · P{Street.Position(run)}/3" : $"Free roam · {Wins()}/3 wins").ToUpperInvariant();
-        string time = ev != null ? FmtTime(run.T) : Cash(D.Credits);
-        float pixLh = Text.LineHeight(Face.Pix, 12), timeLh = 31 * .9f, zero = Text.Measure("0", Face.Disp800, 31);
-        float tlW = Math.Max(Text.Measure(ss, Face.Pix, 12, .72f), Math.Max(Text.Measure(time, Face.Disp800, 31), zero * 3.6f)) + 20;
-        float tlH = 6 + pixLh + 4 + timeLh + 7;
-        p.Box(new SKRect(Gl, 14, Gl + tlW, 14 + tlH), HudBg, 4);
-        p.Label(ss, Gl + 10, Text.Baseline(Face.Pix, 12, 20, pixLh), Face.Pix, 12, Col.Paper, .72f);
-        p.Label(time, Gl + 10, Text.Baseline(Face.Disp800, 31, 20 + pixLh + 4, timeLh), Face.Disp800, 31, Col.Paper);
-
-        // top right: speed, gear, unit
-        string speed = Speed(car.Speed).ToString(), gear = car.Vf < -1 ? "R" : car.Gear.ToString(), unit = (Set.Mph != 0 ? "mph" : "km/h").ToUpperInvariant();
-        float speedW = Math.Max(Text.Measure(speed, Face.Disp800, 31), zero * 2.4f);
-        float unitW = Math.Max(Text.Measure(gear, Face.Pix, 14, .84f), Text.Measure(unit, Face.Pix, 12, .72f));
-        float trW = 10 + speedW + 10 + unitW + 10, gearLh = 21, unitLh = 18, trH = Math.Max(timeLh, gearLh + unitLh) + 13;
-        float trX = W - Gr - trW;
-        p.Box(new SKRect(trX, 14, W - Gr, 14 + trH), HudBg, 4);
-        float bottom = 14 + trH - 7;
-        p.Label(speed, trX + 10 + speedW, Text.Baseline(Face.Disp800, 31, bottom - timeLh, timeLh), Face.Disp800, 31, Col.Paper, 0, Align.Right);
-        float ux = trX + 10 + speedW + 10;
-        p.Label(gear, ux, Text.Baseline(Face.Pix, 14, bottom - gearLh - unitLh, gearLh), Face.Pix, 14, Col.Sun, .84f);
-        p.Label(unit, ux, Text.Baseline(Face.Pix, 12, bottom - unitLh, unitLh), Face.Pix, 12, new SKColor(0xd5, 0xda, 0xe4), .72f);
-
-        // pause
-        var pr = new SKRect(W - Gr - 46, 70, W - Gr, 116);
-        p.Box(pr, HudBg, 4);
-        p.Box(new SKRect(pr.MidX - 8, pr.MidY - 8, pr.MidX - 3, pr.MidY + 8), Col.Paper);
-        p.Box(new SKRect(pr.MidX + 3, pr.MidY - 8, pr.MidX + 8, pr.MidY + 8), Col.Paper);
-        p.AddHit(pr, "hud-pause");
-
-        // map
-        float ms = Math.Clamp(W * .14f, 92, 162), lblLh = Math.Max(Text.LineHeight(Face.Body400, 16), pixLh);
-        float gh = 8 + ms + (ev == null ? lblLh : 0), gx = W - Gr - (ms + 8), gy = 128;
-        var gr = new SKRect(gx, gy, gx + ms + 8, gy + gh);
-        p.Box(gr, HudCard, 4);
-        _mini ??= Pixels.Make(240, 240);
-        using (var cv = new SKCanvas(_mini)) NavDraw.Map(cv, 240, run, false);
-        using (var img = SKImage.FromPixels(_mini.PeekPixels()))
-            c.DrawImage(img, new SKRect(gx + 4, gy + 4, gx + 4 + ms, gy + 4 + ms), Pixels.Linear);
-        if (ev == null)
+        else
         {
-            p.Label("MAP · M", gr.MidX, Text.Baseline(Face.Pix, 12, gy + 4 + ms, lblLh), Face.Pix, 12, Col.Paper, .72f, Align.Center);
-            p.AddHit(gr, "hud-map");
+            string cash = Cash(D.Credits);
+            float w = Text.MeasureFigures(cash, Face.Disp800, 34) + 32;
+            p.Box(new SKRect(p.W - Rim - w, Rim, p.W - Rim, Rim + 52), Col.Plate);
+            p.Figures(cash, p.W - Rim - 16, Rim + 38, Face.Disp800, 34, Col.Paint, Align.Right);
         }
 
-        // next stop
-        string label = target.Name;
+        // bottom left: the streets around you, with the two keys that open a screen
+        var map = SKRect.Create(Rim, p.H - Rim - MapSide - 40, MapSide, MapSide);
+        // controller button names are longer than keys, so the strip may need more room than the map
+        float strip = p.PromptWidth(Cue.Menu, "Menu") + (ev == null ? p.PromptWidth(Cue.Map, "Map") + 22 : 0) + 28;
+        map.Right = map.Left + Math.Max(MapSide, strip);
+        p.Box(new SKRect(map.Left, map.Top, map.Right, map.Bottom + 40), Col.Plate);
+        DrawMinimap(map, run);
+        float x = map.Left + 14, cy = map.Bottom + 20;
+        if (ev == null) x += p.Prompt(x, cy, Cue.Map, "Map", "hud-map") + 22;
+        p.Prompt(x, cy, Cue.Menu, "Menu", "hud-pause");
+
+        DrawSpeed(car);
+        DrawOffer(run);
+        DrawCount(run);
+    }
+
+    private void DrawPlace(Run run)
+    {
+        var p = _p;
+        int place = Street.Position(run);
+        string text = Ordinal(place), of = "of " + (run.Rivals.Count + 1);
+        float w = Math.Max(Text.Measure("2nd", Face.Disp900, 78), Text.Measure(text, Face.Disp900, 78)), all = w + Text.Measure(of, Face.Body600, Unit.Lead) + 42;
+        p.Box(SKRect.Create(Rim, Rim, all, 80), Col.Plate);
+        p.Label(text, Rim + 16, Rim + 66, Face.Disp900, 78, _placeT > 0 ? _gained ? Col.Good : Col.Bad : Col.Paint);
+        p.Label(of, Rim + 26 + w, Rim + 66, Face.Body600, Unit.Lead, Col.Dim);
+    }
+
+    /// <summary>Which way to go and how far: the next gate and the turn after it in a race, the destination in the city.</summary>
+    private void DrawGuide(Run run)
+    {
+        var p = _p; var ev = run.Event; var target = run.Target;
+        string distance = ev == null && Street.Nearby(run.Car) == target ? "Here" : $"{RoundHalfUp(Street.Distance(run.Car, target) / 7.5)} m", under;
+        Glyph icon;
         if (ev != null)
         {
-            var next = run.Gate + 1 < ev.Gates!.Length ? ev.Gates[run.Gate + 1] : (Pt?)null;
-            var prev = run.Gate - 1 >= 0 ? ev.Gates[run.Gate - 1] : new Pt(ev.X, ev.Y);
+            int left = ev.Gates!.Length - run.Gate;
+            Pt? next = left > 1 ? ev.Gates[run.Gate + 1] : null;
+            var prev = run.Gate > 0 ? ev.Gates[run.Gate - 1] : new Pt(ev.X, ev.Y);
             double turn = next is { } n ? (target.X - prev.X) * (n.Y - target.Y) - (target.Y - prev.Y) * (n.X - target.X) : 0;
-            string cue = next == null ? "Finish" : turn > 0 ? "Right" : turn < 0 ? "Left" : "Straight";
-            label = $"{run.Gate + 1}/{ev.Gates.Length} · {cue}";
+            icon = next == null ? Glyph.Flag : turn > 1 ? Glyph.Right : turn < -1 ? Glyph.Left : Glyph.Straight;
+            under = next == null ? "Finish" : $"Gate {run.Gate + 1} of {ev.Gates.Length}";
         }
-        string notes = $"{label} · {RoundHalfUp(Street.Distance(car, target) / 7.5)} m";
-        var noteCol = string.IsNullOrEmpty(target.Color) ? Col.Sun : Pixels.Color(target.Color);
-        float nw = Text.Measure(notes, Face.Body700, 16) + 32, nlh = Text.LineHeight(Face.Body700, 16);
-        var nr = new SKRect((W - nw) / 2, 14, (W + nw) / 2, 14 + nlh + 20);
-        p.Box(nr, HudCard, 4);
-        p.Label(notes, nr.Left + 16, Text.Baseline(Face.Body700, 16, 24, nlh), Face.Body700, 16, noteCol);
+        else { icon = PlaceIcon(target); under = target.Name; }
+        // facing away from where the arrow on the road points: always worth saying in a race, unless the car is backing up that way
+        var aim = Navigation.Route(run.Car, target)[1];
+        double off = Math.Abs(Math.IEEERemainder(Street.Angle(run.Car.X, run.Car.Y, aim.X, aim.Y) - run.Car.A, Math.Tau));
+        if (run.Car.Vf > (ev != null ? -6 : 30) && off > 2.1 && Street.Distance(run.Car, target) > 80) { icon = Glyph.Around; under = "Turn around"; }
+        float text = Math.Max(Text.MeasureFigures("0000 m", Face.Disp800, 42), Text.Measure(under, Face.Body600, Unit.Body)), w = 78 + text + 20, x = (p.W - w) / 2;
+        p.Box(SKRect.Create(x, Rim, w, 80), Col.Plate);
+        p.Icon(icon, x + 42, Rim + 40, 46, Col.Lane);
+        p.Figures(distance, x + 78, Rim + 43, Face.Disp800, 42, Col.Paint);
+        p.Label(under, x + 78, Rim + 66, Face.Body600, Unit.Body, Col.Dim);
+        if (ev == null) return;
+        // one pip a gate, filled as you pass them
+        int count = ev.Gates!.Length;
+        float gap = 4, pip = (w - gap * (count - 1)) / count;
+        for (int i = 0; i < count; i++) p.Box(SKRect.Create(x + i * (pip + gap), Rim + 84, pip, 6), i < run.Gate ? Col.Lane : i == run.Gate ? Col.Paint : Col.Plate);
+    }
 
-        // join / enter prompt
-        if (near != null)
-        {
-            string t = !open ? "Win " + Street.Races[int.Parse(near.Id) - 2].Name
-                : "E · " + (near.IsRace ? near.Name + " · " + Cash(near.Prize) : "Enter " + near.Name);
-            t = t.ToUpperInvariant();
-            float bw = Text.Measure(t, Face.Disp800, 17, .34f) + 32, bh = 44;
-            var br = new SKRect((W - bw) / 2, H - H * .1f - bh, (W + bw) / 2, H - H * .1f);
-            p.Button(br, t, "hud-action", null, Pane.Sunny, 17, open, null, .02f);
-        }
+    private void DrawSpeed(Car car)
+    {
+        var p = _p;
+        const float w = 236, h = 124;
+        var r = SKRect.Create(p.W - Rim - w, p.H - Rim - h, w, h);
+        p.Box(r, Col.Plate);
+        // engine speed: thin upright bars, the last of them red
+        const int bars = 24;
+        float pitch = (w - 32 + 2) / bars;
+        int lit = (int)Math.Round(Clamp((car.Rpm - .2) / .8, 0, 1) * bars);
+        for (int i = 0; i < bars; i++)
+            p.Box(SKRect.Create(r.Left + 16 + i * pitch, r.Top + 14, pitch - 2, 16), i >= lit ? Col.Line : i >= bars - 3 ? Col.Bad : Col.Paint);
+        string gear = car.Vf < -1 ? "R" : car.Gear.ToString();
+        p.Label("Gear", r.Left + 16, r.Bottom - 56, Face.Body600, Unit.Small, Col.Dim);
+        p.Figures(gear, r.Left + 16, r.Bottom - 16, Face.Disp800, 44, Col.Paint);
+        string unit = Set.Mph != 0 ? "mph" : "km/h";
+        float uw = Text.Measure("km/h", Face.Body600, Unit.Body);
+        p.Label(unit, r.Right - 16, r.Bottom - 16, Face.Body600, Unit.Body, Col.Dim, Align.Right);
+        p.Figures(Speed(car.Speed).ToString(), r.Right - 16 - uw - 8, r.Bottom - 16, Face.Disp800, 88, Col.Paint, Align.Right);
+    }
 
-        // 3, 2, 1
-        if (run.State == RunState.Count)
-        {
-            string n = ((int)Math.Ceiling(run.Count)).ToString();
-            float fs = Math.Clamp(W * .4f, 120, 240), top = H * .26f;
-            float bl = Text.Baseline(Face.Disp900, fs, top, fs);
-            p.Label(n, W / 2, bl + 6, Face.Disp900, fs, new SKColor(0, 0, 0, 89), 0, Align.Center);
-            p.Label(n, W / 2, bl, Face.Disp900, fs, Col.Paper, 0, Align.Center);
-        }
+    /// <summary>The one thing you can do right here: start a race, enter a shop, or put a stuck car back on the road.</summary>
+    private void DrawOffer(Run run)
+    {
+        var p = _p;
+        var near = run.Event == null ? Street.Nearby(run.Car) : null;
+        Cue cue = Cue.Use; string text, more = "", action = "hud-action"; bool open = true;
+        if (_stuck > 1.5) { cue = Cue.Reset; text = "Put the car back on the road"; action = "hud-reset"; more = run.Event != null ? "+1 s" : "At the garage"; }
+        else if (near == null) return;
+        else if (!Street.Unlocked(D, near)) { open = false; text = $"Win {Street.Races[Array.IndexOf(Street.Races, near) - 1].Name} to open {near.Name}"; }
+        else if (near.IsRace) { text = "Start " + near.Name; more = Cash(near.Prize) + " to win"; }
+        else text = "Enter the " + near.Name.ToLowerInvariant();
+        float main = open ? p.PromptWidth(cue, text) : 30 + Text.Measure(text, Face.Body600, Unit.Body), extra = more.Length > 0 ? Text.Measure(more, Face.Body600, Unit.Body) + 18 : 0;
+        float w = main + extra + 40, x = (p.W - w) / 2, y = p.H - Rim - 52;
+        p.Box(SKRect.Create(x, y, w, 52), Col.Plate);
+        if (open) p.Prompt(x + 20, y + 26, cue, text, action);
+        else { p.Icon(Glyph.Lock, x + 30, y + 26, 20, Col.Dim); p.Mid(text, x + 50, y + 26, Face.Body600, Unit.Body, Col.Paint); }
+        if (extra > 0) p.Mid(more, x + w - 20, y + 26, Face.Body600, Unit.Body, Col.Dim, Align.Right);
+    }
+
+    private void DrawCount(Run run)
+    {
+        bool go = run.Event != null && run.State == RunState.Run && run.T < .65;
+        if (run.State != RunState.Count && !go) return;
+        var p = _p;
+        const float side = 172;
+        var r = SKRect.Create((p.W - side) / 2, p.H * .22f, side, side);
+        int n = (int)Math.Ceiling(run.Count);
+        p.Box(r, go ? Col.Lane : Col.Plate);
+        p.Label(go ? "GO" : n.ToString(), r.MidX, Text.CapBaseline(Face.Disp900, go ? 128 : 168, r.MidY), Face.Disp900, go ? 128 : 168, go ? Col.OnLane : Col.Paint, Align.Center);
+        // three lamps go out one by one
+        for (int i = 0; i < 3 && !go; i++) p.Box(SKRect.Create(r.Left + i * (side + 6) / 3, r.Bottom + 6, (side - 12) / 3, 8), i < n ? Col.Bad : Col.Plate);
     }
 }

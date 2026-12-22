@@ -109,6 +109,9 @@ public sealed class MeshStore(string dataDir)
         return null;
     }
 
+    /// <summary>Whether the mesh is in memory. Asking does not start loading it.</summary>
+    public bool Has(string id) { lock (_lock) return _ready.ContainsKey(id); }
+
     public Task Ensure(string id)
     {
         lock (_lock)

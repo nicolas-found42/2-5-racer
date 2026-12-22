@@ -17,7 +17,7 @@ The game looks for `data/cars` in the repository when run this way. Useful optio
 | `--mute` or `RACER_MUTE=1` | never open an audio device |
 | `--render-dpr N` | force the world render density (the adaptive default drops to 1 when frames run slow on a Retina display) |
 | `--frames N --capture file.png` | run N frames, save the last one and exit |
-| `--shots <dir> [--size WxH] [--dpr N]` | render every screen to PNG without opening a window |
+| `--shots <dir> [--size WxH] [--dpr N]` | render every screen to PNG without opening a window. `--scene menus\|garage\|bench\|dealer\|race` limits it to one group so groups can run side by side, and `--pad` shows controller prompts |
 | `--parts out.png --cars ford_gt,f150 --mod rims --option 5 --look paint=8,finish=1 --angle .25` | compare an option against a base look on the same vehicles |
 | `--icon out.png` | write the 1024 px app icon |
 
@@ -32,7 +32,9 @@ Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; defa
 | `src/Racer.Game` | SDL3 window, input, SkiaSharp renderer (`Render/`), the menus and HUD drawn in immediate mode (`Ui/`), and the platform layer (`Platform/`) |
 | `tests/` | xUnit projects for each of the above |
 
-Rendering has two layers. The world is drawn by `Renderer` into a low-resolution canvas at the render density and scaled with nearest-neighbour sampling. Menus and HUD are drawn in points into a transparent native-resolution bitmap, and the darkening veil is a 1x256 strip that SDL stretches. Static screens redraw only after input or a state change.
+Rendering has two layers. The world is drawn by `Renderer` into a low-resolution canvas at the render density and scaled with nearest-neighbour sampling. Menus and HUD are drawn in points into a transparent native-resolution bitmap. Static screens redraw only after input or a state change.
+
+The interface has one set of colors, sizes and spacing in `Ui/Theme.cs`, one set of drawn icons and keycaps in `Ui/Glyph.cs`, and one set of controls in `Ui/Pane.cs`. A key, a controller button and the prompt that names them come from the same `Cue`, so a prompt on screen always does what it says. Add a control by adding its cue to the screen that draws it. The research behind the design is in [`research/ui-overhaul`](../research/ui-overhaul/00-summary-and-decision.md).
 
 ## Game data
 
@@ -45,19 +47,26 @@ Run `python3 tools/car_surface.py` to rebuild the meshes and catalog from the si
 
 ## Workshop data
 
-`Mods` migrates the original five body slots to category IDs and tracks cosmetic ownership per car. `Workshop` keeps the active assemblies, tune values in thousandths, the shared bin, decal count and labour in the same career file. Snapshots and confirmation deadlines live only in memory. `Workshop.Check` validates mount dependencies, wheel dimensions and brake clearance during preview, confirmation and reload. The save includes a workshop checksum and keeps one previous career in `.bak`. An invalid file triggers recovery and a save warning. Back up the career before running an earlier binary, which can discard the new fields on write.
+`Mods` migrates the original five body slots to category IDs and tracks cosmetic ownership per car. `Workshop` keeps the active assemblies, tune values in thousandths, the shared storage, decal count and labor in the same career file. Snapshots and confirmation deadlines live only in memory. `Workshop.Check` validates mount dependencies, wheel dimensions and brake clearance during preview, confirmation and reload. The save includes a workshop checksum and keeps one previous career in `.bak`. An invalid file triggers recovery and a save warning. Back up the career before running an earlier binary, which can discard the new fields on write.
 
 The projector resolves panel picks on visible paint samples. Panel-local marks move with their component. Mesh files remain unchanged. In the native renderer the workbench approximates doors and glass with surface masks, wheel removal with triangle envelopes and internal parts with a schematic cabin. Dynamics use the existing arcade handling model. Workshop time is recorded in seconds without a real-time wait.
 
 ## Test
 
 ```sh
-SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy dotnet test csharp/Racer.sln
+tools/check.sh           # everything, about a minute
+tools/check.sh lint      # formatting, line limit, data files, Python, scripts and workflow: seconds, no build
+tools/check.sh test      # build and run every test
+tools/check.sh screens   # build and draw all 44 screens at four window shapes into artifacts/screens
 ```
 
-The tests run without a window or sound. The same suite runs in CI on Ubuntu; install `libfontconfig1` and `fonts-dejavu-core` there for system-font fallback (`sudo apt-get install -y libfontconfig1 fonts-dejavu-core`).
+Nothing opens a window or plays sound. Logs go to `artifacts/checks`. You need the .NET 10 SDK and [uv](https://docs.astral.sh/uv), which fetches the versions in `tools/requirements.txt`. On Linux, Skia also needs `sudo apt-get install -y libfontconfig1 fonts-dejavu-core`.
 
-Run `python3 -m unittest discover -s tests` for the catalog tools and `python3 tests/line_limit_check.py` for the 1,000-line limit on tracked text files.
+Run one test with `dotnet test csharp/tests/Racer.Game.Tests --filter "Name~Settings"`. Fix formatting with `dotnet format whitespace csharp --folder`. To run the quick checks before every commit, turn on the hook once with `git config core.hooksPath .githooks`.
+
+`screens` fails if a frame is blank, a control falls outside the window, or two controls overlap. It does not compare pictures, so look at them after a visual change.
+
+CI runs the same script on every pull request and keeps the pictures for two weeks. Require the `ci` check to cover all of it. The [checks research](../research/ci-checks/00-summary-and-decision.md) explains what was chosen and what was left out.
 
 ## Package
 
@@ -65,6 +74,6 @@ Run `python3 -m unittest discover -s tests` for the catalog tools and `python3 t
 tools/package_macos.sh            # version from csharp/Directory.Build.props
 ```
 
-This publishes a self-contained `osx-arm64` build, builds the icon, assembles `dist/2-5 Racer.app` with the car data in `Contents/Resources/data`, ad-hoc signs it, runs a headless smoke test and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. Pushing a tag such as `v1.0.0` makes CI build the same zip and attach it to a GitHub release.
+This publishes a self-contained `osx-arm64` build, builds the icon, assembles `dist/2-5 Racer.app` with the car data in `Contents/Resources/data`, ad-hoc signs it, runs a headless smoke test and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. CI builds the same zip on every push to `main`. Pushing a tag such as `v1.0.0` also attaches it to a GitHub release.
 
 The app is ad-hoc signed, not notarised. See the README for how to open it.
