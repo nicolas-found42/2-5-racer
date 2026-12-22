@@ -14,8 +14,9 @@
 ## What changed
 
 - `tools/check.sh` is the one command, locally and in CI: `lint`, `test`, `screens`, or everything.
-- The three slow tests use every core. The renderer's scratch buffers became per-thread to allow it.
-- `--shots` fails on a blank frame, a control outside the window, or two controls on top of each other. CI draws all 44 screens at four window shapes and keeps the pictures for two weeks.
+- The three slow tests use every core. The renderer's scratch buffers became per-thread to allow it. The slowest draws each option coarsely first and in full detail only when that does not settle it.
+- Scripted runs draw only the frames that are looked at, and the city is no longer drawn behind the garage, dealer and shops.
+- `--shots` fails on a blank frame, a control outside the window, or two controls on top of each other. CI draws all 45 screens at four window shapes and keeps the pictures for two weeks.
 - The workflow runs on every pull request, with actions pinned by hash, a read-only token, time limits, and a final `ci` job that fails if any other job did.
 - The macOS package is built on every push to `main`, never on pull requests: Mac runners have had [long queues](../ci-runner-wait/00-summary-and-decision.md).
 

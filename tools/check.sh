@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every check this repository has, side by side, with no window and no sound. CI runs this same file.
-#   tools/check.sh            everything (about a minute on an Apple Silicon Mac)
+#   tools/check.sh            everything (under a minute on an Apple Silicon Mac)
 #   tools/check.sh lint       formatting, workflows, scripts, Python and data files: a few seconds, no build
 #   tools/check.sh test       build, then every test
 #   tools/check.sh screens    build, then draw every screen at four window shapes and check each one

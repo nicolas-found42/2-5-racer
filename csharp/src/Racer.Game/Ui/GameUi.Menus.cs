@@ -240,6 +240,9 @@ public sealed partial class GameUi
         p.Prompt(Unit.Edge, Bottom + Unit.Foot / 2, Cue.Select, "Select", "focus");
     }
 
+    /// <summary>Controls and Settings go back to the menu that opened them.</summary>
+    private string BackTo => _openedFrom == "pause" ? "pause" : "title-menu";
+
     // ----- controls -----
     private static readonly (string What, string Keys, string Pad)[] Controls =
     [
@@ -273,7 +276,7 @@ public sealed partial class GameUi
             y += pitch;
         }
         if (first) Foot(Hint(Cue.Select, "Drive", "go"), Hint(Cue.Back, "Back", "title-menu"));
-        else Foot(Hint(Cue.Back, "Back", "title-menu"));
+        else Foot(Hint(Cue.Back, "Back", BackTo));
     }
 
     // ----- pause -----
@@ -284,7 +287,7 @@ public sealed partial class GameUi
         var rows = new List<(string, string, string?)> { ("Resume", "resume", null) };
         if (run.Event != null) { rows.Add(("Restart race", "restart", null)); rows.Add(("Leave race", "quit", null)); }
         else rows.Add(("City map", "map", null));
-        rows.Add(("Settings", "settings", null)); rows.Add(("Main menu", "title", null));
+        rows.Add(("Controls", "help", null)); rows.Add(("Settings", "settings", null)); rows.Add(("Main menu", "title", null));
         foreach (var (label, action, value) in rows) { p.Row(RowAt(y, h: 50), label, action, null, value, large: true); y += 54; }
         if (run.Event is { } ev)
         {
@@ -388,7 +391,7 @@ public sealed partial class GameUi
     {
         var p = _p;
         float y = Panel("Settings", null, Unit.Wide);
-        bool erase = _settingsFrom != "pause";
+        bool erase = _openedFrom != "pause";
         float pitch = Math.Min(50, (Bottom - 64 - y) / (Options_.Length + (erase ? 1 : 0)));
         foreach (var o in Options_)
         {
@@ -407,6 +410,6 @@ public sealed partial class GameUi
         p.DefaultFocus("opt");
         string? about = p.FocusKey == "askerase|" ? "Start again from the beginning. Settings are kept." : Options_.FirstOrDefault(o => p.Focused("opt", o.Name)).About;
         if (about != null) p.Mid(about, Unit.Edge, Math.Min(y + (erase ? pitch : 0) + 28, Bottom - 24), Face.Body500, Unit.Body, Col.Dim);
-        Foot(Hint(Cue.Turn, "Change", ""), Hint(Cue.Back, "Back", _settingsFrom == "pause" ? "pause" : "title-menu"));
+        Foot(Hint(Cue.Turn, "Change", ""), Hint(Cue.Back, "Back", BackTo));
     }
 }

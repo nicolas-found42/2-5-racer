@@ -13,7 +13,7 @@ public sealed partial class GameUi
 {
     private readonly GameApp _app;
     private readonly Pane _p = new();
-    private string _screen = "", _settingsFrom = "title";
+    private string _screen = "", _openedFrom = "title";
     private CarSpec? _selected;
     private double _ang = .5;
     private string _dealerCat = "", _dealerQuery = "";
@@ -40,6 +40,8 @@ public sealed partial class GameUi
     /// <summary>True once per change: the menus only need drawing again after input, a state change or an animation tick.</summary>
     public bool ConsumeDirty() { bool d = _dirty; _dirty = false; return d; }
     public string Screen => _screen;
+    /// <summary>The garage, the dealer and the shops fill the window, so the city behind them need not be drawn.</summary>
+    public bool CoversWorld => _screen is "garage" or "dealer" or "custom";
     /// <summary>The mount chosen in the workbench, for scripted runs.</summary>
     public string BenchSlot => _bench && _page <= BenchPage.Catalog ? Racer.Core.Workshop.Sockets[_row].Id : "";
     /// <summary>The part offered for that mount in the workbench shop, for scripted runs.</summary>
@@ -85,7 +87,7 @@ public sealed partial class GameUi
         _screen = name;
         _scroll = 0; _ask = null; _stuck = 0;
         EndSearch();
-        if (name == "settings" && arg != null) _settingsFrom = arg;
+        if (name is "settings" or "help" && arg != null) _openedFrom = arg;
         if (!_app.Save.Ok) Toast("Progress cannot be saved");
         _app.Audio.Music(name is "title" or "settings");
         if (name != "") { _app.Audio.Silence(); _app.Keys.ReleaseAll(); }
@@ -190,8 +192,8 @@ public sealed partial class GameUi
             case "title": _app.Drive(null, null, true); break;
             case "title-menu": Show("title"); break;
             case "exit": Exit?.Invoke(); break;
-            case "drive": if (!d.Intro) Show("help"); else _app.Drive(null, null); break;
-            case "help": Show("help"); break;
+            case "drive": if (!d.Intro) Show("help", _screen); else _app.Drive(null, null); break;
+            case "help": Show("help", _screen); break;
             case "go": d.Intro = true; _app.Save.Store(); _app.Drive(null, null); break;
             case "resume": Resume(); break;
             case "pause": Show("pause"); break;

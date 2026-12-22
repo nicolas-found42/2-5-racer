@@ -251,6 +251,19 @@ public class MenuFlowTests
     }
 
     [Fact]
+    public void ControlsCanBeReadFromAPausedRace()
+    {
+        using var g = new Scripted();
+        g.StartRoam();
+        g.Key("Escape"); g.Click("help");
+        Assert.Equal("help", g.Screen);
+        g.Key("Escape");
+        Assert.Equal("pause", g.Screen);
+        g.Key("Enter");
+        Assert.Equal("help", g.Screen);
+    }
+
+    [Fact]
     public void AMarkerOnTheCityMapSetsTheDestination()
     {
         using var g = new Scripted(1280, 800); // one layout unit is one point

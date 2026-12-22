@@ -55,7 +55,8 @@ public sealed class Shots : IDisposable
         if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
     }
 
-    private void Frames(int n) { for (int i = 0; i < n; i++) { _t += 1.0 / 60; _host.Step(_t); } }
+    /// <summary>Run the game on by `n` frames and draw the last one.</summary>
+    private void Frames(int n, bool draw = true) { while (n-- > 0) { _t += 1.0 / 60; _host.Step(_t, draw && n == 0, draw && n == 0); } }
 
     private void Until(Func<bool> done, string what)
     {
@@ -162,10 +163,11 @@ public sealed class Shots : IDisposable
     {
         Drive(Street.Races[0]); Frames(30); Shot("race-count");
         var run = _app.Run!;
-        Until(() => run.State == RunState.Run, "go"); Frames(5); Shot("race-go");
+        for (int i = 0; i < 20 && run.State != RunState.Run; i++) Frames(30, false);
+        Frames(5); Shot("race-go");
         _app.Keys.Up = true; Frames(170); Shot("race");
         Frames(520); Shot("race-stuck"); _app.Keys.Up = false; Frames(4);
-        Key("Escape"); Shot("race-pause"); Key("Escape");
+        Key("Escape"); Shot("race-pause"); Click("help"); Shot("race-controls"); Key("Escape", 2);
         run.State = RunState.Done; run.T = 83.4; run.Rivals.ForEach(r => { r.Finished = false; r.Time = 0; });
         _app.Ui.Finish(run); Shot("results-first");
         Drive(Street.Races[0]); run = _app.Run!; run.State = RunState.Done; run.T = 81.02; run.Rivals[0].Finished = true; run.Rivals[0].Time = 79.88;

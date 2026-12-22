@@ -40,14 +40,14 @@ public sealed class Host : IDisposable
 
     public void Boot() => App.Boot(W, H, RenderDpr);
 
-    /// <summary>One display frame: advance and draw the world, then the menus on top.</summary>
-    public void Step(double now)
+    /// <summary>One display frame: advance and draw the world, then the menus on top. Scripted runs skip the drawing nobody looks at.</summary>
+    public void Step(double now, bool world = true, bool menus = true)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        App.Frame(now);
+        App.Frame(now, world);
         long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-        UiChanged = App.Ui.ConsumeDirty() || _resized;
-        _resized = false;
+        UiChanged = menus && (App.Ui.ConsumeDirty() || _resized);
+        if (menus) _resized = false;
         if (UiChanged)
         {
             _uiCanvas.Clear(SKColors.Transparent);

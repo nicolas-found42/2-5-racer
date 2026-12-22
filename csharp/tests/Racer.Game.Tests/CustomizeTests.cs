@@ -144,33 +144,41 @@ public class CustomizeTests
             if (double.IsNaN(angle)) angle = .38;
             double elevation = c.Focus == ModFocus.Top ? .66 : .18;
             double scale = (c.Focus == ModFocus.Wheel ? 480.0 : 204.0) / stock.Sx;
-            SKBitmap Render(CarLook look)
+            SKBitmap Render(CarLook look, int samples)
             {
                 var (mesh, model) = CarKit.Resolve(source, stock, look);
-                return CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale }, elevation, 2);
+                return CarProjector.Project(model, mesh, angle, new ProjectOptions { Scale = scale }, elevation, samples);
             }
             var baseLook = BaseFor(c);
-            var a = Render(baseLook);
-            int width = a.Width;
-            var pixels = a.Pixels;
-            for (int o = 1; o < c.Options.Length; o++)
+            // A coarse picture settles nearly every option. The rest get the finer one the garage draws.
+            var open = Enumerable.Range(1, c.Options.Length - 1).ToList();
+            for (int samples = 1; samples <= 2 && open.Count > 0; samples++)
             {
-                var b = Render(baseLook.With(c, o));
-                var after = b.Pixels;
-                int pad = (b.Width - width) / 2;
-                int changed = 0;
-                for (int y = 0; y < width; y++)
-                    for (int x = 0; x < width; x++)
-                    {
-                        var p = pixels[y * width + x];
-                        var q = after[(y + pad) * b.Width + x + pad];
-                        if (p.Alpha != q.Alpha || Math.Abs(p.Red - q.Red) + Math.Abs(p.Green - q.Green) + Math.Abs(p.Blue - q.Blue) > 12)
-                            changed++;
-                    }
-                if (changed < 4) misses.Add($"{id} {c.Id}:{o}={changed}");
+                var a = Render(baseLook, samples);
+                int width = a.Width;
+                byte[] before = a.GetPixelSpan().ToArray(); // the next render reuses the bitmap
+                open.RemoveAll(o => Differs(before, width, Render(baseLook.With(c, o), samples)));
             }
+            foreach (int o in open) misses.Add($"{id} {c.Id}:{o}");
         });
         Assert.True(misses.IsEmpty, string.Join(", ", misses.Order()));
+    }
+
+    /// <summary>Whether at least four pixels changed enough to see. The new picture may be larger, around the same centre.</summary>
+    private static bool Differs(byte[] before, int width, SKBitmap picture)
+    {
+        var after = picture.GetPixelSpan();
+        int pad = (picture.Width - width) / 2, changed = 0;
+        for (int y = 0; y < width; y++)
+        {
+            var row = before.AsSpan(y * width * 4, width * 4);
+            var other = after.Slice(((y + pad) * picture.Width + pad) * 4, width * 4);
+            if (row.SequenceEqual(other)) continue;
+            for (int x = 0; x < row.Length; x += 4)
+                if ((row[x + 3] != other[x + 3] || Math.Abs(row[x] - other[x]) + Math.Abs(row[x + 1] - other[x + 1]) + Math.Abs(row[x + 2] - other[x + 2]) > 12) && ++changed == 4)
+                    return true;
+        }
+        return false;
     }
 
     [Theory]

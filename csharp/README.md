@@ -54,10 +54,10 @@ The projector resolves panel picks on visible paint samples. Panel-local marks m
 ## Test
 
 ```sh
-tools/check.sh           # everything, about a minute
+tools/check.sh           # everything, under a minute
 tools/check.sh lint      # formatting, line limit, data files, Python, scripts and workflow: seconds, no build
 tools/check.sh test      # build and run every test
-tools/check.sh screens   # build and draw all 44 screens at four window shapes into artifacts/screens
+tools/check.sh screens   # build and draw all 45 screens at four window shapes into artifacts/screens
 ```
 
 Nothing opens a window or plays sound. Logs go to `artifacts/checks`. You need the .NET 10 SDK and [uv](https://docs.astral.sh/uv), which fetches the versions in `tools/requirements.txt`. On Linux, Skia also needs `sudo apt-get install -y libfontconfig1 fonts-dejavu-core`.
