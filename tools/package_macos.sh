@@ -64,6 +64,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
+chmod -R a+rX "$app" # the libraries come readable by their owner only, and a Mac can have several users
+
 echo "== check and sign (ad hoc)"
 for binary in "$app"/Contents/MacOS/*; do
   kind="$(file -b "$binary")"
