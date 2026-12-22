@@ -74,6 +74,14 @@ CI runs the same script on every pull request and keeps the pictures for two wee
 tools/package_macos.sh            # version from csharp/Directory.Build.props
 ```
 
-This publishes a self-contained `osx-arm64` build, builds the icon, assembles `dist/2-5 Racer.app` with the car data in `Contents/Resources/data`, ad-hoc signs it, runs a headless smoke test and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. CI builds the same zip on a pull request that changes the packaging script or its workflow, and whenever you run the `package` workflow by hand. Pushing a tag such as `v1.0.0` builds it and attaches it to a GitHub release.
+This publishes a self-contained `osx-arm64` build, assembles `dist/2-5 Racer.app` with its icon and the car data in `Contents/Resources/data`, signs it ad hoc with [rcodesign](https://github.com/indygreg/apple-platform-rs) and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. It needs the .NET SDK and uv, and works the same on Linux and macOS, so CI never waits for a Mac.
+
+```sh
+tools/try_macos.sh dist/2-5-Racer-1.0.0-macos-arm64.zip
+```
+
+This checks the signature of a packaged zip and runs the game from it, with no window and no sound. It needs a Mac, where `package_macos.sh` runs it for you.
+
+CI packages the game on every pull request and every push to `main`. Pushing a tag such as `v1.0.0` attaches the zip to a GitHub release. After that, or when you start the workflow by hand, CI also runs `try_macos.sh` on a Mac. That job can wait a long time for a runner and nothing depends on it, so if it does not finish, run the script on your own Mac.
 
 The app is ad-hoc signed, not notarised. See the README for how to open it.

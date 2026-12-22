@@ -1,6 +1,7 @@
-# What tools/check.sh runs besides .NET. Dependabot keeps these current.
+# What tools/check.sh and tools/package_macos.sh run besides .NET. Dependabot keeps these current.
 actionlint-py==1.7.12.25
 numpy==2.5.5
+pillow==13.0.0
 ruff==0.17.8
 shellcheck-py==0.12.0.1
 zizmor==1.33.1

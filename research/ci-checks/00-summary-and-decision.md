@@ -18,7 +18,7 @@
 - Scripted runs draw only the frames that are looked at, and the city is no longer drawn behind the garage, dealer and shops.
 - `--shots` fails on a blank frame, a control outside the window, or two controls on top of each other. CI draws all 45 screens at four window shapes and keeps the pictures for two weeks.
 - The workflow runs on every pull request, with actions pinned by hash, a read-only token, time limits, and a final `ci` job that fails if any other job did.
-- The macOS package is built for a release tag, and on a pull request that changes the packaging script or its workflow. Run the `package` workflow by hand before a release if a package or project file changed. It used to run on every push to `main` too, which left the commit yellow for about five minutes while a Mac runner was found. Mac runners have had [long queues](../ci-runner-wait/00-summary-and-decision.md).
+- The macOS package is built on Linux, on every pull request and every push to `main`. See [Packaging without a Mac](#packaging-without-a-mac).
 
 ## Making it faster
 
@@ -40,6 +40,18 @@ A second pass the same day. The first version took between 2:04 and 3:06 on pull
 Every part, and 2,000 car pictures, came out byte for byte the same before and after. So did the 180 screens, apart from the turntable angle in the dealer.
 
 Tried and dropped: a NuGet cache took 2 to 4 seconds to restore and saved 3 to 5; workstation garbage collection and other compiler settings made no difference; so did skipping pixels outside each triangle.
+
+## Packaging without a Mac
+
+Mac runners have had [long queues](../ci-runner-wait/00-summary-and-decision.md). First the package was built on a Mac after every merge, which left the commit yellow for about five minutes. Then only when the packaging changed, and on one such push GitHub found no Mac in 15 minutes and cancelled the job. Now a Mac is not needed at all:
+
+- .NET builds for `osx-arm64` on Linux.
+- `rcodesign`, pinned by version and checksum, signs the app. It cannot seal loose `.dll` files next to the executable: `codesign` rejects the result. Publishing as a single file leaves only the executable and two libraries there.
+- Pillow writes the icon.
+
+The script does the same on a Mac, so a local build tests the same steps. Only starting the game needs a Mac. `try-on-mac` does that after a release or on request, and nothing waits for it.
+
+One trap: `codesign` takes a path that starts with a digit, such as `2-5 Racer.app`, for a process number and says "No such process". Write `./2-5 Racer.app`.
 
 ## Tools added
 
