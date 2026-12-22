@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Racer.Core;
 using Racer.Game.Render;
 using Racer.Game.Ui;
@@ -48,10 +50,12 @@ public class CustomizeTests
             foreach (int pick in new[] { 1, 3, -1 })
             {
                 var look = Full(fit, pick);
-                InBounds(car, CarKit.Build(fit, look, 0xc02020), $"{car.Id} kit {pick}");
+                using var kit = CarKit.Build(fit, look, 0xc02020);
+                InBounds(car, kit, $"{car.Id} kit {pick}");
                 var stance = Stance.For(fit, look);
                 Assert.InRange(stance.Drop, 0, Math.Max(0, fit.Clearance - .8) + 1e-9);
-                InBounds(car, CarKit.BuildWheels(fit, look, 0xc02020, stance), $"{car.Id} wheels {pick}");
+                using var wheels = CarKit.BuildWheels(fit, look, 0xc02020, stance);
+                InBounds(car, wheels, $"{car.Id} wheels {pick}");
             }
             if (fit.IsBike) Assert.Empty(CarKit.Build(fit, Full(fit, -1), 0xc02020).Vertices);
         });
@@ -67,10 +71,10 @@ public class CustomizeTests
             var fit = CarFit.For(car.Id)!;
             foreach (var c in shapes.Where(c => c.Fits(fit)))
             {
-                var seen = new List<CarKit.Builder>();
+                var seen = new HashSet<(int, int, ulong)>();
                 for (int option = 1; option < c.Options.Length; option++)
                 {
-                    var b = CarKit.Build(fit, CarLook.Stock.With(c, option), 0x2a6f97);
+                    using var b = CarKit.Build(fit, CarLook.Stock.With(c, option), 0x2a6f97);
                     Assert.True(b.Indices.Count > 0, $"{car.Id} {c.Id} {option} is empty");
                     InBounds(car, b, $"{car.Id} {c.Id} {option}");
                     Assert.True(Distinct(seen, b), $"{car.Id} {c.Id} option {option} is not distinct");
@@ -79,10 +83,10 @@ public class CustomizeTests
             }
             if (!fit.IsBike)
             {
-                var wheels = new List<CarKit.Builder>();
+                var wheels = new HashSet<(int, int, ulong)>();
                 for (int rim = 1; rim < Mods.Get("rims").Options.Length; rim++)
                 {
-                    var b = CarKit.BuildWheels(fit, CarLook.Stock.With(Mods.Get("rims"), rim), 0x2a6f97, default);
+                    using var b = CarKit.BuildWheels(fit, CarLook.Stock.With(Mods.Get("rims"), rim), 0x2a6f97, default);
                     Assert.True(Distinct(wheels, b), $"{car.Id} rim {rim} is not distinct");
                 }
             }
@@ -90,13 +94,14 @@ public class CustomizeTests
         Assert.True(checkedOptions >= 1200 * 30, $"checked {checkedOptions}");
     }
 
-    internal static bool Distinct(List<CarKit.Builder> seen, CarKit.Builder b)
+    /// <summary>Whether no part seen so far has the same geometry. Digests stand in for the parts, which take up to a megabyte each.</summary>
+    internal static bool Distinct(HashSet<(int, int, ulong)> seen, CarKit.Builder b)
     {
-        foreach (var other in seen)
-            if (other.Vertices.Count == b.Vertices.Count && other.Vertices.SequenceEqual(b.Vertices) && other.Indices.SequenceEqual(b.Indices))
-                return false;
-        seen.Add(b);
-        return true;
+        ulong digest = 0;
+        foreach (float f in CollectionsMarshal.AsSpan(b.Vertices)) digest = Mix(digest, BitConverter.SingleToUInt32Bits(f));
+        foreach (int i in CollectionsMarshal.AsSpan(b.Indices)) digest = Mix(digest, (uint)i);
+        return seen.Add((b.Vertices.Count, b.Indices.Count, digest));
+        static ulong Mix(ulong h, uint next) => BitOperations.RotateLeft((h ^ next) * 0x9E3779B97F4A7C15, 29);
     }
 
     [Fact]
@@ -138,7 +143,8 @@ public class CustomizeTests
         Each(work, item =>
         {
             var (id, c) = item;
-            var source = meshes.Get(id)!;
+            // Composites are cached and locked per mesh. A copy of its own keeps each category from waiting for the others.
+            var source = meshes.Get(id)!.Copy();
             var stock = CarModel.Get(id);
             double angle = GameUi.FocusAngle(c.Focus);
             if (double.IsNaN(angle)) angle = .38;

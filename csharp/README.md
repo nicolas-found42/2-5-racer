@@ -54,15 +54,15 @@ The projector resolves panel picks on visible paint samples. Panel-local marks m
 ## Test
 
 ```sh
-tools/check.sh           # everything, under a minute
+tools/check.sh           # everything, about 15 seconds after the first build
 tools/check.sh lint      # formatting, line limit, data files, Python, scripts and workflow: seconds, no build
-tools/check.sh test      # build and run every test
+tools/check.sh test      # build and run every test (`parts`, `looks` and `rest` each run a third)
 tools/check.sh screens   # build and draw all 45 screens at four window shapes into artifacts/screens
 ```
 
 Nothing opens a window or plays sound. Logs go to `artifacts/checks`. You need the .NET 10 SDK and [uv](https://docs.astral.sh/uv), which fetches the versions in `tools/requirements.txt`. On Linux, Skia also needs `sudo apt-get install -y libfontconfig1 fonts-dejavu-core`.
 
-Run one test with `dotnet test csharp/tests/Racer.Game.Tests --filter "Name~Settings"`. Fix formatting with `dotnet format whitespace csharp --folder`. To run the quick checks before every commit, turn on the hook once with `git config core.hooksPath .githooks`.
+Run one test with `dotnet test csharp/tests/Racer.Game.Tests --filter "FullyQualifiedName~Settings"`. Fix formatting with `dotnet format whitespace csharp --folder`. To run the quick checks before every commit, turn on the hook once with `git config core.hooksPath .githooks`.
 
 `screens` fails if a frame is blank, a control falls outside the window, or two controls overlap. It does not compare pictures, so look at them after a visual change.
 
@@ -74,6 +74,6 @@ CI runs the same script on every pull request and keeps the pictures for two wee
 tools/package_macos.sh            # version from csharp/Directory.Build.props
 ```
 
-This publishes a self-contained `osx-arm64` build, builds the icon, assembles `dist/2-5 Racer.app` with the car data in `Contents/Resources/data`, ad-hoc signs it, runs a headless smoke test and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. CI builds the same zip on every push to `main`. Pushing a tag such as `v1.0.0` also attaches it to a GitHub release.
+This publishes a self-contained `osx-arm64` build, builds the icon, assembles `dist/2-5 Racer.app` with the car data in `Contents/Resources/data`, ad-hoc signs it, runs a headless smoke test and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. CI builds the same zip on a pull request that changes the packaging script or its workflow, and whenever you run the `package` workflow by hand. Pushing a tag such as `v1.0.0` builds it and attaches it to a GitHub release.
 
 The app is ad-hoc signed, not notarised. See the README for how to open it.

@@ -32,12 +32,13 @@ jobs:
           enable-cache: false
       - run: tools/check.sh lint
 
-  # Tests and screens each build for themselves: that costs 30 seconds, less than handing 400 MB of build output between jobs.
+  # `parts`, `looks` and `rest` together are `tools/check.sh test`. Each job builds what it needs for itself, which is
+  # quicker than waiting for another job to build it and hand it over.
   test:
     strategy:
       fail-fast: false
       matrix:
-        part: [test, screens]
+        part: [parts, looks, rest, screens]
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -48,8 +49,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      - name: Install fonts for Skia
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libfontconfig1 fonts-dejavu-core
+      - name: Install fonts for Skia, unless the runner already has them
+        run: '[ -n "$(fc-list "DejaVu Sans")" ] || { sudo apt-get update -qq && sudo apt-get install -y -qq libfontconfig1 fonts-dejavu-core; }'
       - run: tools/check.sh "$PART"
         env:
           PART: ${{ matrix.part }}
@@ -79,28 +80,9 @@ jobs:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1
 
-  # Packaged on every push to main, so that a release tag is never the first time it runs.
-  # Not on pull requests: Mac runners can take many minutes to start.
   package:
-    if: github.event_name != 'pull_request'
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 10.0.x
-      - name: Package
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then tools/package_macos.sh "${GITHUB_REF_NAME#v}"; else tools/package_macos.sh; fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos-package
-          path: dist/2-5-Racer-*-macos-arm64.zip*
-          retention-days: 14
-          if-no-files-found: error
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/package.yml # zizmor: ignore[self-repository] actionlint does not know `$/` yet
 
   # The only job that can write to the repository, and it runs none of the repository's code.
   release:

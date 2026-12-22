@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Every check this repository has, side by side, with no window and no sound. CI runs this same file.
-#   tools/check.sh            everything (under a minute on an Apple Silicon Mac)
+#   tools/check.sh            everything (about 15 seconds on an Apple Silicon Mac)
 #   tools/check.sh lint       formatting, workflows, scripts, Python and data files: a few seconds, no build
 #   tools/check.sh test       build, then every test
+#   tools/check.sh parts      a third of the tests: every body part and wheel on every car
+#   tools/check.sh looks      a third: every option must visibly change the car
+#   tools/check.sh rest       a third: all other tests, whatever they are
 #   tools/check.sh screens    build, then draw every screen at four window shapes and check each one
 # Logs land in artifacts/checks and pictures in artifacts/screens.
 set -uo pipefail
@@ -13,7 +16,7 @@ export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RACER_MUTE=1 DOTNET_NOLOGO=
 
 logs=artifacts/checks screens=artifacts/screens
 mode="${1:-all}"
-case "$mode" in all|lint|test|screens) ;; *) sed -n '2,8p' "$0"; exit 2 ;; esac
+case "$mode" in all|lint|test|parts|looks|rest|screens) ;; *) sed -n '2,10p' "$0"; exit 2 ;; esac
 rm -rf "$logs"; mkdir -p "$logs"
 names=(); failed=()
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '| check | result | time |\n| --- | --- | ---: |\n' >>"$GITHUB_STEP_SUMMARY"
@@ -40,15 +43,18 @@ finish() {
 }
 
 suite() { # suite NAME PROJECT [FILTER]
-  start "$1" dotnet test "csharp/tests/$2" -c Release --no-build ${3:+--filter "$3"} \
-    --blame-hang-timeout 3min --results-directory "$logs/$1" --logger "trx;LogFileName=$1.trx"
+  start "$1" dotnet test "csharp/tests/$2/bin/Release/net10.0/$2.dll" ${3:+--filter "$3"} \
+    --blame-hang-timeout 3min --results-directory "$logs/$1" --logger "trx;LogFileName=$1.trx" \
+    -- RunConfiguration.TreatNoTestsAsError=true
 }
 
 draw() {
-  local shape scene
+  local shape scene cores; cores=$(getconf _NPROCESSORS_ONLN)
   for shape in "laptop --size 1440x900" "small-pad --size 800x520 --pad" "wide-pad --size 1920x800 --pad" "tall --size 900x1200"; do
+    # One run can draw every scene. Only a machine with cores to spare gains from a run for each.
+    if [ "$cores" -lt 8 ]; then echo "$screens/$shape --dpr 1"; continue; fi
     for scene in race menus garage bench dealer; do echo "$screens/$shape --dpr 1 --scene $scene"; done
-  done | xargs -P "$(getconf _NPROCESSORS_ONLN)" -L 1 dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll --shots
+  done | xargs -P "$cores" -L 1 dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll --shots
 }
 
 py() { uv run --quiet --no-project --with-requirements tools/requirements.txt "$@"; }
@@ -68,24 +74,30 @@ if [ "$mode" = all ] || [ "$mode" = lint ]; then
 fi
 
 if [ "$mode" != lint ]; then
-  start build dotnet build csharp/Racer.sln -c Release -warnaserror \
+  case "$mode" in # no more than the mode needs, and the code analyzers only where everything is built
+    screens) target=(csharp/src/Racer.Game -p:RunAnalyzers=false) ;;
+    parts|looks) target=(csharp/tests/Racer.Game.Tests -p:RunAnalyzers=false) ;;
+    *) target=(csharp/Racer.sln) ;;
+  esac
+  start build dotnet build "${target[@]}" -c Release -warnaserror \
     -warnnotaserror:NU1900,NU1901,NU1902,NU1903,NU1904 # a new security notice should not stop unrelated work
   finish
   [ ${#failed[@]} = 0 ] || { echo "Stopped: ${failed[*]}"; exit 1; }
 fi
 
-if [ "$mode" = all ] || [ "$mode" = test ]; then
-  # The menus share one renderer, so their tests run one at a time. The all-cars checks use every core by themselves.
-  suite core Racer.Tests; suite audio Racer.Audio.Tests
-  suite game-cars Racer.Game.Tests "FullyQualifiedName~CustomizeTests"
-  suite game-menus Racer.Game.Tests "FullyQualifiedName~MenuFlowTests|FullyQualifiedName~WorkbenchTests"
-  suite game-rest Racer.Game.Tests "FullyQualifiedName!~CustomizeTests&FullyQualifiedName!~MenuFlowTests&FullyQualifiedName!~WorkbenchTests"
-fi
+# The game has one renderer per process, so tests within a suite take turns and long suites run side by side. `parts` and `looks` use every core themselves.
+case "$mode" in all|test|parts) suite parts Racer.Game.Tests "FullyQualifiedName~EveryShapeOption|FullyQualifiedName~EveryGeometryOption" ;; esac
+case "$mode" in all|test|looks) suite looks Racer.Game.Tests "FullyQualifiedName~EveryOptionVisibly" ;; esac
+case "$mode" in all|test|rest)
+  suite menus Racer.Game.Tests "FullyQualifiedName~MenuFlowTests"
+  suite bench Racer.Game.Tests "FullyQualifiedName~WorkbenchTests"
+  suite game Racer.Game.Tests "FullyQualifiedName!~EveryShapeOption&FullyQualifiedName!~EveryGeometryOption&FullyQualifiedName!~EveryOptionVisibly&FullyQualifiedName!~MenuFlowTests&FullyQualifiedName!~WorkbenchTests"
+  suite core Racer.Tests; suite audio Racer.Audio.Tests ;;
+esac
 
 [ "$mode" != all ] || finish
 
 if [ "$mode" = all ] || [ "$mode" = screens ]; then
-  # Five scenes at four window shapes: twenty short runs, at most one per core.
   rm -rf "$screens"
   start screens draw
 fi

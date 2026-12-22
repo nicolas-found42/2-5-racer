@@ -18,9 +18,28 @@
 - Scripted runs draw only the frames that are looked at, and the city is no longer drawn behind the garage, dealer and shops.
 - `--shots` fails on a blank frame, a control outside the window, or two controls on top of each other. CI draws all 45 screens at four window shapes and keeps the pictures for two weeks.
 - The workflow runs on every pull request, with actions pinned by hash, a read-only token, time limits, and a final `ci` job that fails if any other job did.
-- The macOS package is built on every push to `main`, never on pull requests: Mac runners have had [long queues](../ci-runner-wait/00-summary-and-decision.md).
+- The macOS package is built for a release tag, and on a pull request that changes the packaging script or its workflow. Run the `package` workflow by hand before a release if a package or project file changed. It used to run on every push to `main` too, which left the commit yellow for about five minutes while a Mac runner was found. Mac runners have had [long queues](../ci-runner-wait/00-summary-and-decision.md).
 
-Measured on the pull request: 3 minutes 6 seconds from start to finish (tests 2:45, screens 1:13, lint 0:31). Everything takes 23 seconds on an 18-core Mac. The car tests take the longest, 2:01. Moving them to a job of their own would save under a minute, and a list of suites in the workflow could quietly miss a new one.
+## Making it faster
+
+A second pass the same day. The first version took between 2:04 and 3:06 on pull requests.
+
+| | Before | After |
+| --- | ---: | ---: |
+| CI, start to `ci` passing | 2:04 to 3:06 | 1:32 to 1:42 |
+| Wait for a Mac after a merge | about 5 minutes | none |
+| Everything on an 18-core Mac | 27 s | 13 to 17 s |
+
+- **Four jobs share the work.** `parts`, `looks`, `rest` and `screens` run side by side. `rest` is defined as whatever the other two leave out, so a new test always runs, and a suite that finds no tests now fails.
+- **Less garbage.** A set of rims fills almost a megabyte, and each one was built in fresh lists. Part builders now reuse them.
+- **Nothing is drawn twice.** Scenery is baked once per process, and scripted runs draw the menus only on frames that are looked at. On a small machine one process draws all five scenes, so the game is compiled once and not five times.
+- **PNG files are compressed lightly.** Full effort was almost half of the capture time.
+- **400 MB of Windows binaries are no longer downloaded.** SkiaSharp asks for them, and `PrunePackageReference` leaves them out.
+- **Each job builds only what it runs.** The code analyzers run once, in `rest`, which builds everything.
+
+Every part, and 2,000 car pictures, came out byte for byte the same before and after. So did the 180 screens, apart from the turntable angle in the dealer.
+
+Tried and dropped: a NuGet cache took 2 to 4 seconds to restore and saved 3 to 5; workstation garbage collection and other compiler settings made no difference; so did skipping pixels outside each triangle.
 
 ## Tools added
 
@@ -38,7 +57,7 @@ Measured on the pull request: 3 minutes 6 seconds from start to finish (tests 2:
 | Tool | Why not |
 | --- | --- |
 | xUnit v3 / Microsoft.Testing.Platform | A migration with no gain here; built-in sharding is unreleased. |
-| NuGet lock files and caching | The Linux-only Skia package makes one lock file fail on the other system (`NU1004`), and restore is a small part of a 26-second build. |
+| NuGet lock files and caching | The Linux-only Skia package makes one lock file fail on the other system (`NU1004`), and restoring a cache took as long as the download it replaces. |
 | Pixel comparison against saved screenshots | Text and edges differ between macOS and Linux, so it would need tuning forever. |
 | Coverage | No decision here depends on it. The two unused `coverlet.collector` references were removed. |
 | Ruff format, typos, gitleaks | Fifteen files of churn; only false alarms; GitHub push protection is already on. |

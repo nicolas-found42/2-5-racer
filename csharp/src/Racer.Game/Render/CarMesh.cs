@@ -17,6 +17,8 @@ public sealed class CarMeshData
     /// <summary>x y z of each shadow voxel, three bytes per voxel.</summary>
     public byte[] Cells = [];
     private bool? _hasGlass;
+    /// <summary>The same mesh as a separate object. The arrays are shared.</summary>
+    public CarMeshData Copy() => (CarMeshData)MemberwiseClone();
     /// <summary>True when the mesh carries dedicated opaque glass faces (flag mode 127) for its windows.</summary>
     public bool HasGlass
     {
