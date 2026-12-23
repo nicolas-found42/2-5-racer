@@ -78,7 +78,7 @@ public sealed class WorldRenderer3D : IDisposable
         if (carMesh != null) (carMesh, carModel) = CarKit.Resolve(carMesh, carModel, look);
         double time = view.Frame / 60.0;
 
-        // Draw rivals first, then player car (unified terrain pitch/roll sign convention + 3D animated wheels!)
+        // Draw rivals first, then player car (unified road/hub surface Z, terrain pitch/roll sign convention + 3D animated wheels!)
         Span<double> rivalSpin = stackalloc double[4];
         for (int i = 0; i < run.Rivals.Count; i++)
         {
@@ -86,7 +86,7 @@ public sealed class WorldRenderer3D : IDisposable
             var rm = meshes.Get(rv.CarId);
             if (rm == null) continue;
             var rModel = CarModel.Get(rv.CarId, rv.Paint);
-            double rZ = (world.SanDiego is { } sdR ? sdR.HeightAt(rv.X, rv.Y) : 0) + 0.80;
+            double rZ = world.SanDiego is { } sdR ? sdR.RoadSurfaceZ(rv.X, rv.Y) : 0.80;
             var (rPitch, rRoll) = world.SanDiego is { } sdS ? sdS.SlopeAt(rv.X, rv.Y, rv.A) : (0.0, 0.0);
             rivalSpin[0] = rivalSpin[1] = rivalSpin[2] = rivalSpin[3] = rv.WheelSpin;
             Car3D.DrawCar(Raster, Cam, rModel, rm, rv.X, rv.Y, rZ, rv.A, rPitch, rRoll, rPitch, rRoll, false, 0, time,
@@ -96,11 +96,12 @@ public sealed class WorldRenderer3D : IDisposable
         if (carMesh != null && car.Sink < 0.2)
         {
             int neon = carModel.Shade is { } sh && sh.Neon >= 0 ? sh.Neon : -1;
+            double roadZ = world.SanDiego is { } sdP ? sdP.RoadSurfaceZ(car.X, car.Y) : car.GroundZ + 0.80;
             // Sim.SlopePitch is +uphill and Sim.SlopeRoll is +right-side-high; negate to match CarRaster3D's +nose-down / +right-down rotation!
             // Keep ground shadow aligned purely to road slope while chassis also tilts with brake dive & body roll.
             Car3D.DrawCar(
                 Raster, Cam, carModel, carMesh,
-                car.X, car.Y, car.GroundZ + car.Z + 0.80,
+                car.X, car.Y, roadZ + car.Z,
                 car.A, car.Pitch - car.SlopePitch, car.Roll - car.SlopeRoll,
                 -car.SlopePitch, -car.SlopeRoll,
                 neon >= 0, neon >= 0 ? neon : 0, time,

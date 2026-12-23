@@ -45,6 +45,7 @@ public sealed class Car
     public double SteerAngle;      // physical front-wheel steer angle (rad, FM4 Normal Steering)
     public double EngineRpm = 900; // true engine RPM from 32-point torque curve & transmission
     public double ShiftCutT;       // FM4 GearShiftTime clutch/ignition cut timer
+    public double UpshiftHoldT;    // WOT hysteresis timer preventing upshift/downshift hunting on wide-ratio boxes
     public double Ax, Ay;          // smoothed longitudinal/lateral acceleration (m/s^2) for 4-corner weight transfer
     public double ThrFiltered, BrkFiltered, HbFiltered;
 
@@ -60,8 +61,6 @@ public static class Sim
     public const double Dt = 1.0 / 120;
     private const int SubSteps = 3; // 3 * 120 Hz = 360 Hz (matches FM4 CarPhysicsUpdateHz = 359)
 
-    private const double CarCollisionRadius = 6.2;
-    private static readonly double[] CarCollisionPoints = [-8, 0, 8];
     private const double CollisionKnockSpeed = 12;
     private const double CollisionHeavyThreshold = 3.2;
     private const double CollisionCrashImpulse = 25;
@@ -82,10 +81,11 @@ public static class Sim
         // Pick best gear at this speed and sample exact 32-point FM4 torque curve
         double rDrive = fm.Drive == ForzaDrive.Fwd ? fm.RadiusFrontM : fm.RadiusRearM;
         double bestWheelForce = 0;
-        int nGears = Math.Clamp((int)fm.NumGears, 4, 7);
+        double effFd = fm.FinalDrive * Math.Min(1.0, fm.SimTopMps / Math.Max(1.0, fm.EffectiveTopMps(setup)));
+        int nGears = Math.Clamp((int)fm.NumGears, 2, 7);
         for (int g = 0; g < nGears; g++)
         {
-            double ratio = fm.GearRatios[g] * fm.FinalDrive;
+            double ratio = fm.GearRatios[g] * effFd;
             if (ratio <= 0.1) continue;
             double rpm = Math.Max(fm.StallRpm * 1.6, (vMps / Math.Max(0.2, rDrive)) * ratio * (60.0 / Math.Tau));
             if (rpm > fm.RedlineRpm * (nitro ? 1.06 : 1.01)) continue;
@@ -185,14 +185,14 @@ public static class Sim
         double peakAlphaR = comp.PeakSlipAngleDeg(fm.SidewallRearM, fg);
         double peakKappa = comp.PeakSlipRatio();
         double gripMult = surfFric * car.Setup.Grip;
-        int nGears = Math.Clamp((int)fm.NumGears, 4, 7);
+        int nGears = Math.Clamp((int)fm.NumGears, 2, 7);
         double topMps = fm.EffectiveTopMps(car.Setup) * (car.NitroOn ? 1.12 : 1.0);
         double redline = fm.RedlineRpm * (car.NitroOn ? 1.06 : 1.0);
         double stall = Math.Max(750.0, fm.StallRpm);
 
         // Brake torque capacity per axle from FM4 Brakes table + PhysicsSettings BrakeBiasOffsetRear
         double frontBias = Clamp(fm.BrakeBiasFront - fg.BrakeBiasOffsetRear, 0.45, 0.78);
-        double maxBrkTotalN = mass * G * 2.15 * Clamp(fm.BrakeScale / 1.15, 0.75, 1.45) * (0.85 + 0.15 * car.Setup.Grip);
+        double maxBrkTotalN = mass * G * 2.15 * Clamp(fm.BrakeScale / 1.15, 0.75, 1.45) * Math.Max(0.45, fm.BrakeMuScale) * (0.85 + 0.15 * car.Setup.Grip);
         double maxBrkTorqueF = maxBrkTotalN * frontBias * 0.5 * rF;
         double maxBrkTorqueR = maxBrkTotalN * (1.0 - frontBias) * 0.5 * rR;
         double hbTorqueR = maxBrkTotalN * 0.55 * Clamp(fm.HandbrakeBias, 1.0, 2.0) * rR;
@@ -246,9 +246,9 @@ public static class Sim
             {
                 if (Math.Abs(rawSteer) < 0.08)
                 {
-                    // Neutral hands-off recovery: steer slightly PAST velocity vector (1.28 * slip - yaw damping)
-                    // so BOTH front and rear tires align the nose cleanly back to 0 deg with zero crabbing!
-                    counterAssist = Clamp(bodySlipRad * 1.28 - w * 0.20, -maxSteerRad * 0.95, maxSteerRad * 0.95);
+                    // Neutral hands-off recovery: steer slightly PAST velocity vector + strong yaw-rate damping
+                    // so even high-downforce track prototypes align cleanly back to 0 deg with zero crabbing!
+                    counterAssist = Clamp(bodySlipRad * 1.38 - w * 0.34, -maxSteerRad * 0.98, maxSteerRad * 0.98);
                 }
                 else
                 {
@@ -300,11 +300,13 @@ public static class Sim
             double roadOmega = Math.Max(0, vx) / Math.Max(0.2, rDrive);
 
             car.Gear = Math.Clamp(car.Gear, 1, nGears);
-            double gRatio = fm.GearRatios[car.Gear - 1] * fm.FinalDrive;
+            double effFd = fm.FinalDrive * Math.Min(1.0, fm.SimTopMps / Math.Max(1.0, fm.EffectiveTopMps(car.Setup)));
+            double gRatio = fm.GearRatios[car.Gear - 1] * effFd;
             double tcuRpm = roadOmega * gRatio * (60.0 / Math.Tau);
             double coupledRpm = Math.Abs(drivenOmega) * gRatio * (60.0 / Math.Tau);
 
-            // Automatic upshift & downshift driven by road speed (with FM4 ShiftTime cut & FullThrottleShiftDownSafetyScale = 0.85)
+            // Automatic upshift & downshift driven by road speed (with FM4 ShiftTime cut & WOT anti-hunt hysteresis)
+            if (car.UpshiftHoldT > 0) car.UpshiftHoldT = Math.Max(0, car.UpshiftHoldT - subDt);
             if (car.ShiftCutT > 0) car.ShiftCutT = Math.Max(0, car.ShiftCutT - subDt);
             else if (!reversing)
             {
@@ -312,26 +314,29 @@ public static class Sim
                 {
                     car.Gear++;
                     car.ShiftCutT = Math.Clamp(fm.ShiftTimeS, 0.04, 0.16);
+                    car.UpshiftHoldT = 0.65;
                     car.ShiftT = 0.10;
                 }
-                else if (car.Gear > 1)
+                else if (car.Gear > 1 && car.UpshiftHoldT <= 0)
                 {
-                    double lowerRatio = fm.GearRatios[car.Gear - 2] * fm.FinalDrive;
+                    double lowerRatio = fm.GearRatios[car.Gear - 2] * effFd;
                     double lowerRpm = roadOmega * lowerRatio * (60.0 / Math.Tau);
-                    if (lowerRpm < redline * 0.84 && (tcuRpm < redline * 0.54 || thrEff > 0.65 && lowerRpm < redline * 0.80))
+                    bool topGearWotLock = car.Gear == nGears && thrEff > 0.65 && vx > topMps * 0.76;
+                    if (!topGearWotLock && lowerRpm < redline * 0.80 && (tcuRpm < redline * 0.50 || thrEff > 0.65 && lowerRpm < redline * 0.72))
                     {
                         car.Gear--;
                         car.ShiftCutT = Math.Clamp(fm.ShiftTimeS * 0.65, 0.03, 0.12);
                         car.ShiftT = 0.08;
                     }
                 }
-                gRatio = fm.GearRatios[car.Gear - 1] * fm.FinalDrive;
+                gRatio = fm.GearRatios[car.Gear - 1] * effFd;
                 coupledRpm = Math.Abs(drivenOmega) * gRatio * (60.0 / Math.Tau);
             }
 
             // Launch clutch slip below 35% redline so standing starts pull right in the heart of the torque curve
             bool isTopGear = car.Gear >= nGears;
-            double fuelCutRpm = Math.Min(fm.CurveMaxRpm * 0.98, redline * (isTopGear ? (car.NitroOn ? 1.24 : 1.19) : 1.04));
+            double topGearNeededRpm = isTopGear ? (topMps / Math.Max(0.2, rDrive)) * gRatio * (60.0 / Math.Tau) * 1.03 : 0.0;
+            double fuelCutRpm = Math.Min(fm.CurveMaxRpm * 0.99, Math.Max(redline * (isTopGear ? (car.NitroOn ? 1.24 : 1.19) : 1.04), topGearNeededRpm));
             double launchTargetRpm = stall + (redline - stall) * (0.58 * thrEff);
             double targetRpm = Math.Max(stall, Math.Max(coupledRpm, launchTargetRpm));
             car.EngineRpm += (Clamp(targetRpm, stall, fuelCutRpm) - car.EngineRpm) * Math.Min(1.0, subDt * 28.0);
@@ -366,6 +371,9 @@ public static class Sim
                 // Soft electronic top-speed governor matching FM4 SimTopSpeed cleanly
                 if (vx > topMps * 0.97 && netTq > 0)
                     netTq *= Clamp((topMps * 1.008 - vx) / Math.Max(1.0, topMps * 0.038), 0, 1);
+                // Ease rear drive torque during hands-off high-slip recovery so ultra-lightweight prototypes settle cleanly
+                if (Math.Abs(rawSteer) < 0.08 && Math.Abs(bodySlipRad) > 0.16 && netTq > 0)
+                    netTq *= Clamp(1.0 - (Math.Abs(bodySlipRad) - 0.16) * 2.2, 0.15, 1.0);
                 wheelDriveTotal = netTq * gRatio * 0.94;
             }
 
@@ -429,7 +437,7 @@ public static class Sim
                     double effAlpha = Math.Min(comp.MaxSlipLatDeg, sMag * wPeakA[i]);
                     double effKappa = Math.Min(comp.MaxSlipLon, sMag * peakKappa);
                     double muLat = comp.SampleLateralMu(effAlpha, fz[i], wWid[i], wSw[i], fg) * gripMult;
-                    double muLon = comp.SampleLongitudinalMu(effKappa, fz[i], wWid[i], sLon >= 0, speedMps) * gripMult;
+                    double muLon = comp.SampleLongitudinalMu(effKappa, fz[i], wWid[i], sLon >= 0, speedMps) * gripMult * (sLon < 0 ? fm.BrakeMuScale : 1.0);
                     fLong = (sLon / sMag) * muLon * fz[i];
                     fLat = -(sLat / sMag) * muLat * fz[i];
                 }
@@ -498,8 +506,12 @@ public static class Sim
             double fModScale = turningFurther
                 ? 0.95 + (fg.FrictionTorqueTurnScale1 - 0.95) * fModT
                 : 1.0 + (fg.FrictionTorqueStraightenScale1 - 1.0) * fModT;
-            // Mild yaw angular damping matching tire pneumatic trail & chassis aero yaw stability
-            double yawDampTorque = -w * iz * (0.45 + 0.35 * Clamp(speedMps / 40.0, 0, 1));
+            // Mild yaw angular damping matching tire pneumatic trail & chassis aero yaw stability;
+            // reinforce damping during hands-off recovery so high-downforce track prototypes never snap-spin
+            double neutralRecoverDamp = Math.Abs(rawSteer) < 0.08 && !rawHb && Math.Abs(slipAng) > 0.08
+                ? 2.4 * Clamp((Math.Abs(slipAng) - 0.08) / 0.35, 0, 1)
+                : 0.0;
+            double yawDampTorque = -w * iz * (0.45 + 0.35 * Clamp(speedMps / 40.0, 0, 1) + neutralRecoverDamp);
             double alphaZ = (sumMz * fModScale + yawDampTorque) / iz;
 
             // 8. Integrate body velocities (including rotating-frame Coriolis coupling: dvx/dt = ax + w*vy, dvy/dt = ay - w*vx!)
@@ -583,7 +595,13 @@ public static class Sim
     public static void CollideCar(Run run, Car car, IEffects? fx)
     {
         double ca = Math.Cos(car.A), sa = Math.Sin(car.A);
-        const double cr = CarCollisionRadius;
+        // Scale collision capsule directly from actual rendered vehicle dimensions (15u bikes -> 48u F-350 trucks)
+        double ws = Catalog.WorldScale;
+        double cr = Clamp(car.Spec.Sy * ws * 0.44, 2.4, 9.8);
+        double halfL = Clamp(car.Spec.Sx * ws * 0.48, cr + 1.0, 26.0);
+        double reach = Math.Max(0.0, halfL - cr);
+        Span<double> colPts = [-reach, 0.0, reach];
+        double queryPad = Math.Max(40.0, halfL + 16.0);
         // Forza Motorsport 4 surfaceTypes.xml Car-HardWorld (Elasticity = 0.05, FrictionCoefficient = 0.70)
         double wallE = ForzaPhysics.Globals.HardWorldElasticity;
         double wallMu = ForzaPhysics.Globals.HardWorldFriction;
@@ -612,10 +630,10 @@ public static class Sim
 
         if (run.World.SanDiego is { } sd)
         {
-            int gx0 = Math.Clamp((int)Math.Floor((car.X - 40) / SanDiegoMap.SpatialCell), 0, sd.SpW - 1);
-            int gx1 = Math.Clamp((int)Math.Floor((car.X + 40) / SanDiegoMap.SpatialCell), 0, sd.SpW - 1);
-            int gy0 = Math.Clamp((int)Math.Floor((car.Y - 40) / SanDiegoMap.SpatialCell), 0, sd.SpH - 1);
-            int gy1 = Math.Clamp((int)Math.Floor((car.Y + 40) / SanDiegoMap.SpatialCell), 0, sd.SpH - 1);
+            int gx0 = Math.Clamp((int)Math.Floor((car.X - queryPad) / SanDiegoMap.SpatialCell), 0, sd.SpW - 1);
+            int gx1 = Math.Clamp((int)Math.Floor((car.X + queryPad) / SanDiegoMap.SpatialCell), 0, sd.SpW - 1);
+            int gy0 = Math.Clamp((int)Math.Floor((car.Y - queryPad) / SanDiegoMap.SpatialCell), 0, sd.SpH - 1);
+            int gy1 = Math.Clamp((int)Math.Floor((car.Y + queryPad) / SanDiegoMap.SpatialCell), 0, sd.SpH - 1);
             for (int gy = gy0; gy <= gy1; gy++)
                 for (int gx = gx0; gx <= gx1; gx++)
                 {
@@ -623,12 +641,12 @@ public static class Sim
                     for (int j = sd.BldStart[cell]; j < sd.BldStart[cell + 1]; j++)
                     {
                         var b = sd.Buildings[sd.BldItems[j]];
-                        double rad = b.HalfW + b.HalfD + 24;
+                        double rad = b.HalfW + b.HalfD + halfL + 10.0;
                         if (Math.Abs(car.X - b.X) > rad || Math.Abs(car.Y - b.Y) > rad) continue;
                         double rc = Math.Cos(b.Rot), rs = Math.Sin(b.Rot);
                         for (int k = 0; k < 3; k++)
                         {
-                            double px = car.X + ca * CarCollisionPoints[k], py = car.Y + sa * CarCollisionPoints[k];
+                            double px = car.X + ca * colPts[k], py = car.Y + sa * colPts[k];
                             double lx = (px - b.X) * rc + (py - b.Y) * rs;
                             double ly = -(px - b.X) * rs + (py - b.Y) * rc;
                             double qx = Clamp(lx, -b.HalfW, b.HalfW), qy = Clamp(ly, -b.HalfD, b.HalfD);
@@ -652,8 +670,9 @@ public static class Sim
         var w = run.World;
         if (w.Ggw == 0 || w.Ggh == 0) return;
         int gc = w.Gc;
-        int wgx0 = (int)Math.Floor((car.X - 34 - w.Gx0) / gc), wgx1 = (int)Math.Floor((car.X + 34 - w.Gx0) / gc);
-        int wgy0 = (int)Math.Floor((car.Y - 34 - w.Gy0) / gc), wgy1 = (int)Math.Floor((car.Y + 34 - w.Gy0) / gc);
+        double objPad = Math.Max(34.0, halfL + 12.0);
+        int wgx0 = (int)Math.Floor((car.X - objPad - w.Gx0) / gc), wgx1 = (int)Math.Floor((car.X + objPad - w.Gx0) / gc);
+        int wgy0 = (int)Math.Floor((car.Y - objPad - w.Gy0) / gc), wgy1 = (int)Math.Floor((car.Y + objPad - w.Gy0) / gc);
         for (int gy = wgy0; gy <= wgy1; gy++)
         {
             if (gy < 0 || gy >= w.Ggh) continue;
@@ -665,11 +684,11 @@ public static class Sim
                 {
                     int o = w.GItems[j], fl = w.Ofl[o];
                     if ((fl & 3) == 0 || (fl & WorldData.ObGone) != 0) continue;
-                    double ox = w.Ox[o], oy = w.Oy[o], dx0 = ox - car.X, dy0 = oy - car.Y, rr = (double)w.Or[o] + 16;
+                    double ox = w.Ox[o], oy = w.Oy[o], dx0 = ox - car.X, dy0 = oy - car.Y, rr = (double)w.Or[o] + halfL + 4.0;
                     if (dx0 * dx0 + dy0 * dy0 > rr * rr) continue;
                     for (int k = 0; k < 3; k++)
                     {
-                        double px = car.X + ca * CarCollisionPoints[k], py = car.Y + sa * CarCollisionPoints[k];
+                        double px = car.X + ca * colPts[k], py = car.Y + sa * colPts[k];
                         double nx, ny, pen;
                         if ((fl & WorldData.ObCircle) != 0)
                         {

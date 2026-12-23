@@ -223,6 +223,42 @@ public sealed class SanDiegoMap
         return (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
     }
 
+    /// <summary>
+    /// Exact visual road-surface elevation at (x, y): +1.12u on elevated octagonal intersection hubs
+    /// (degree &gt;= 3 junctions in WorldMesh3D) smoothly blending to +0.80u on road strips so car tires
+    /// and grounded contact shadows sit flush everywhere without sinking at intersections.
+    /// </summary>
+    public double RoadSurfaceZ(double x, double y)
+    {
+        double baseZ = HeightAt(x, y);
+        int cgx = Math.Clamp((int)Math.Floor(x / SpatialCell), 0, SpW - 1);
+        int cgy = Math.Clamp((int)Math.Floor(y / SpatialCell), 0, SpH - 1);
+        double bestLift = 0.0;
+        int gx0 = Math.Max(0, cgx - 1), gx1 = Math.Min(SpW - 1, cgx + 1);
+        int gy0 = Math.Max(0, cgy - 1), gy1 = Math.Min(SpH - 1, cgy + 1);
+        for (int gy = gy0; gy <= gy1; gy++)
+            for (int gx = gx0; gx <= gx1; gx++)
+            {
+                int cell = gy * SpW + gx;
+                for (int j = NodeStart[cell]; j < NodeStart[cell + 1]; j++)
+                {
+                    int ni = NodeItems[j];
+                    if (NodeDegree[ni] < 3) continue;
+                    var n = Nodes[ni];
+                    double rad = Math.Clamp(NodeMaxWidth[ni] * 0.56, 36.0, 115.0);
+                    double dx = x - n.X, dy = y - n.Y;
+                    double d2 = dx * dx + dy * dy;
+                    if (d2 >= rad * rad) continue;
+                    double d = Math.Sqrt(d2);
+                    // Octagon apothem is cos(pi/8) = 0.9239 * rad; keep full +0.32u lift across hub interior and blend cleanly at apron edge
+                    double inner = rad * 0.88;
+                    double t = d <= inner ? 1.0 : Clamp((rad - d) / Math.Max(1.0, rad - inner), 0.0, 1.0);
+                    if (t > bestLift) bestLift = t;
+                }
+            }
+        return baseZ + 0.80 + 0.32 * bestLift;
+    }
+
     /// <summary>Terrain pitch &amp; roll in CarRaster3D sign convention (+pitch tilts nose down, +roll tilts right side down).</summary>
     public (double Pitch, double Roll) SlopeAt(double x, double y, double heading)
     {

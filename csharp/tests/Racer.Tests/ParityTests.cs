@@ -239,6 +239,119 @@ public class ParityTests
     }
 
     [Fact]
+    public void ForzaCatalogStressSweepMatchesBenchmarksWithoutHuntingOrSpinouts()
+    {
+        var world = WorldData.Pavement();
+        var tested = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var spec in Catalog.Cars)
+        {
+            var fm = ForzaPhysics.For(spec);
+            if (!tested.Add(fm.Media)) continue;
+
+            // 1. WOT top speed & zero gear hunting
+            var accel = Street.FreeRoam(world, spec.Id);
+            accel.Car.A = 0;
+            double maxMph = 0;
+            int lastGear = 1, lastDir = 0, gearOsc = 0;
+            for (int i = 1; i <= 120 * 50; i++)
+            {
+                Sim.StepCar(accel, accel.Car, new Input { Thr = 1 }, Sim.Dt, null);
+                Assert.True(double.IsFinite(accel.Car.Speed) && double.IsFinite(accel.Car.WheelOmega[0]));
+                double mph = accel.Car.Speed / ForzaPhysics.MphToUnitsPerSec;
+                if (mph > maxMph) maxMph = mph;
+                if (accel.Car.Gear != lastGear)
+                {
+                    int dir = Math.Sign(accel.Car.Gear - lastGear);
+                    if (lastDir != 0 && dir != lastDir) gearOsc++;
+                    lastDir = dir;
+                    lastGear = accel.Car.Gear;
+                }
+            }
+            double targetTop = fm.SimTopMps * ForzaPhysics.MpsToMph;
+            Assert.True(maxMph >= targetTop * 0.95 && maxMph <= targetTop * 1.05,
+                $"{spec.Id}/{fm.Media}: top speed {maxMph:F1} mph vs target {targetTop:F1} mph");
+            Assert.True(gearOsc <= 1, $"{spec.Id}/{fm.Media}: WOT gear hunting ({gearOsc} reversals)");
+
+            // 2. 60-0 mph braking parity
+            var brk = Street.FreeRoam(world, spec.Id);
+            brk.Car.A = 0; brk.Car.Vx = 60.0 * ForzaPhysics.MphToUnitsPerSec; brk.Car.Vf = brk.Car.Vx; brk.Car.Speed = brk.Car.Vx;
+            double x0 = brk.Car.X;
+            for (int i = 0; i < 120 * 10 && brk.Car.Vf > 1.5; i++)
+                Sim.StepCar(brk, brk.Car, new Input { Brk = 1 }, Sim.Dt, null);
+            double brkM = (brk.Car.X - x0) / ForzaPhysics.UnitsPerMeter;
+            Assert.InRange(brkM, fm.SimBrake60M - 6.0, fm.SimBrake60M + 6.0);
+
+            // 3. 60 mph skidpad Lat G parity
+            var lat = Street.FreeRoam(world, spec.Id);
+            lat.Car.A = 0; lat.Car.Vx = 60.0 * ForzaPhysics.MphToUnitsPerSec;
+            double peakG = 0;
+            for (int i = 0; i < 120 * 4; i++)
+            {
+                double vMph = lat.Car.Speed / ForzaPhysics.MphToUnitsPerSec;
+                Sim.StepCar(lat, lat.Car, new Input { Steer = 1.0, Thr = vMph < 60 ? 0.85 : 0.25 }, Sim.Dt, null);
+                if (i > 60 && vMph is > 52 and < 68)
+                    peakG = Math.Max(peakG, Math.Abs(lat.Car.Ay) / ForzaPhysics.Gravity);
+            }
+            Assert.InRange(peakG, fm.SimLat60G - 0.15, fm.SimLat60G + 0.15);
+
+            // 4. Handbrake drift + hands-off recovery (< 5 deg)
+            var drf = Street.FreeRoam(world, spec.Id);
+            drf.Car.A = 0; drf.Car.Vx = 65 * ForzaPhysics.MphToUnitsPerSec; drf.Car.Vf = drf.Car.Vx; drf.Car.Speed = drf.Car.Vx;
+            for (int i = 0; i < 75; i++) Sim.StepCar(drf, drf.Car, new Input { Steer = 1.0, Thr = 0.65, Hb = i < 40 }, Sim.Dt, null);
+            for (int i = 0; i < 240; i++) Sim.StepCar(drf, drf.Car, new Input { Thr = 0.35 }, Sim.Dt, null);
+            double endDeg = Math.Abs(drf.Car.DriftAngle) * 180.0 / Math.PI;
+            Assert.True(endDeg < 5.0, $"{spec.Id}/{fm.Media}: hands-off drift recovery ended at {endDeg:F1} deg");
+        }
+        Assert.True(tested.Count >= 200);
+    }
+
+    [Fact]
+    public void CollisionBoundsScaleToVehicleDimensionsAndRoadSurfaceMatchesIntersectionHubs()
+    {
+        var world = WorldData.ForSanDiego();
+        var sd = world.SanDiego!;
+        var b = sd.Buildings.First(bld => bld.HalfW > 10 && bld.HalfD > 10 && Math.Abs(bld.Rot) < 1e-4);
+
+        // Place nose facing -X into building's +X face at 18u distance from wall:
+        // F-350 (halfL ~23.2u) MUST collide & push out; Aprilia bike (halfL ~7.3u) must NOT collide with empty air!
+        double wallX = b.X + b.HalfW;
+        var f350Run = Street.FreeRoam(world, "f350", new Place { X = wallX + 18.0, Y = b.Y, A = Math.PI });
+        f350Run.Car.Vx = -40;
+        Sim.CollideCar(f350Run, f350Run.Car, null);
+        Assert.True(f350Run.Car.X > wallX + 20.0, $"F-350 should collide near its ~23u bumper, stayed at {f350Run.Car.X - wallX:F2}u");
+
+        var bikeRun = Street.FreeRoam(world, "mc3_vp_aprilia_mille_04", new Place { X = wallX + 11.0, Y = b.Y, A = Math.PI });
+        bikeRun.Car.Vx = -40;
+        Sim.CollideCar(bikeRun, bikeRun.Car, null);
+        Assert.Equal(wallX + 11.0, bikeRun.Car.X, 4);
+
+        // Intersection hub (degree >= 3) elevates RoadSurfaceZ to HeightAt + 1.12; road strip away from hubs stays at +0.80
+        int hubIdx = Array.FindIndex(sd.NodeDegree, d => d >= 4);
+        Assert.True(hubIdx >= 0);
+        var hub = sd.Nodes[hubIdx];
+        Assert.Equal(sd.HeightAt(hub.X, hub.Y) + 1.12, sd.RoadSurfaceZ(hub.X, hub.Y), 3);
+
+        var farEdge = sd.Edges.First(e => Sim.Hypot(sd.Nodes[e.U].X - sd.Nodes[e.V].X, sd.Nodes[e.U].Y - sd.Nodes[e.V].Y) > 260);
+        double midX = 0.5 * (sd.Nodes[farEdge.U].X + sd.Nodes[farEdge.V].X);
+        double midY = 0.5 * (sd.Nodes[farEdge.U].Y + sd.Nodes[farEdge.V].Y);
+        Assert.Equal(sd.HeightAt(midX, midY) + 0.80, sd.RoadSurfaceZ(midX, midY), 3);
+
+        // Upgraded Workshop builds reach advertised EffectiveTopMps without hitting stock rev-limiter prematurely
+        var upgraded = new Dynamics(1.35, 1.12, 1.10, 1.0, 1.0);
+        var upRun = Street.FreeRoam(WorldData.Pavement(), "mc3_vp_mclaren_f1_95");
+        upRun.Car.Setup = upgraded;
+        upRun.Car.A = 0;
+        double upMax = 0;
+        for (int i = 0; i < 120 * 50; i++)
+        {
+            Sim.StepCar(upRun, upRun.Car, new Input { Thr = 1 }, Sim.Dt, null);
+            upMax = Math.Max(upMax, upRun.Car.Speed / ForzaPhysics.MphToUnitsPerSec);
+        }
+        double upTarget = ForzaPhysics.TopSpeedUnits(Catalog.ById["mc3_vp_mclaren_f1_95"], upgraded) / ForzaPhysics.MphToUnitsPerSec;
+        Assert.InRange(upMax, upTarget * 0.96, upTarget * 1.04);
+    }
+
+    [Fact]
     public void MulberryMatchesReferenceValues()
     {
         var r = new Mathx.Mulberry32(37);

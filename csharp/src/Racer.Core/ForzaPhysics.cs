@@ -162,8 +162,47 @@ public sealed class ForzaVehicle
     public float LsdFrontAcc, LsdRearAcc, LsdRearDec, AwdRearSplit;
     // Turn 10 gamedb Sim* benchmark targets
     public float SimTopMps, Sim0To60S, SimBrake60M, SimLat60G, SimPeakKw, PI;
+    // Per-vehicle aero & braking calibration derived at load time from Turn 10 SimTopMps & SimBrake60M
+    public double AeroDragCoeff;
+    public double BrakeMuScale = 1.0;
 
     public ForzaTireCompound Compound => ForzaPhysics.Compounds[CompoundIdx];
+
+    internal void CalibrateFromBenchmarks(ForzaTireCompound comp)
+    {
+        // 1. Calibrate aerodynamic drag so high-drag classics/high-rev cars actually reach Turn 10 SimTopMps
+        double baseCoeff = AeroDrag * 0.00215;
+        double rDrive = Drive == ForzaDrive.Fwd ? RadiusFrontM : RadiusRearM;
+        int nGears = Math.Clamp((int)NumGears, 2, 7);
+        double maxWheelN = 0;
+        for (int g = 0; g < nGears; g++)
+        {
+            double ratio = GearRatios[g] * FinalDrive;
+            if (ratio <= 0.1) continue;
+            double rpm = (SimTopMps / Math.Max(0.2, rDrive)) * ratio * (60.0 / Math.Tau);
+            double maxAllowed = Math.Min(CurveMaxRpm * 0.98, RedlineRpm * (g == nGears - 1 ? 1.24 : 1.04));
+            if (rpm > maxAllowed) continue;
+            double tq = Math.Max(0, TorqueAtRpm(rpm, Dynamics.Standard, false, g == nGears - 1));
+            double fW = tq * ratio * 0.94 / Math.Max(0.2, rDrive);
+            if (fW > maxWheelN) maxWheelN = fW;
+        }
+        double fRoll = 0.010 * MassKg * ForzaPhysics.Gravity;
+        double availAeroN = Math.Max(120.0, maxWheelN - fRoll);
+        double maxCoeff = (availAeroN * 0.86) / Math.Max(400.0, SimTopMps * SimTopMps);
+        AeroDragCoeff = maxWheelN > fRoll + 150.0 ? Math.Min(baseCoeff, maxCoeff) : baseCoeff;
+
+        // 2. Calibrate braking tire efficiency cleanly to Turn 10 SimBrake60M (26.8224^2 / (2 * d * g))
+        if (SimBrake60M > 15.0)
+        {
+            double targetG = (26.8224 * 26.8224) / (2.0 * SimBrake60M * ForzaPhysics.Gravity);
+            double peakK = comp.PeakSlipRatio();
+            double avgW = 0.5 * (WidthFrontMm + WidthRearMm);
+            double baseBrkMu = comp.SampleLongitudinalMu(peakK, MassKg * ForzaPhysics.Gravity * 0.25, avgW, false, 15.0);
+            // Empirical factor ~0.92 accounts for brake ramp-in delay, ABS cycling, and 4-corner load transfer
+            double idealScale = targetG / Math.Max(0.45, baseBrkMu * 0.92);
+            BrakeMuScale = Clamp(idealScale, 0.36, 1.48);
+        }
+    }
 
     /// <summary>Normalized 32-point engine torque curve evaluated at rpm (returns N*m at flywheel).</summary>
     public double TorqueAtRpm(double rpm, Dynamics setup, bool nitro = false, bool topGear = false)
@@ -182,13 +221,17 @@ public sealed class ForzaVehicle
     }
 
     /// <summary>Aero drag force in Newtons at speed v (m/s), matched to FM4 SimTopSpeed equilibrium.</summary>
-    public double AeroDragNewtons(double speedMps) => AeroDrag * 0.00215 * speedMps * speedMps;
+    public double AeroDragNewtons(double speedMps) => AeroDragCoeff * speedMps * speedMps;
 
-    /// <summary>Front and rear aero downforce in Newtons (positive = downforce, negative = lift; 1 lbf @ 60 mph = 0.0061829 * v^2 N).</summary>
+    /// <summary>Front and rear aero downforce in Newtons (positive = downforce at 60 mph reference; negative lift capped at 22% static axle weight so boxy classics stay planted).</summary>
     public (double FrontN, double RearN) DownforceNewtons(double speedMps)
     {
         double k = 0.0061829 * speedMps * speedMps;
-        return (DownforceFrontLbf60 * k, DownforceRearLbf60 * k);
+        double minFrontLift = -MassKg * ForzaPhysics.Gravity * WeightDistFront * 0.22;
+        double minRearLift = -MassKg * ForzaPhysics.Gravity * (1.0 - WeightDistFront) * 0.22;
+        double fF = DownforceFrontLbf60 >= 0 ? DownforceFrontLbf60 * k : Math.Max(minFrontLift, DownforceFrontLbf60 * (0.0022258 * speedMps * speedMps));
+        double fR = DownforceRearLbf60 >= 0 ? DownforceRearLbf60 * k : Math.Max(minRearLift, DownforceRearLbf60 * (0.0022258 * speedMps * speedMps));
+        return (fF, fR);
     }
 
     /// <summary>Effective top speed in m/s accounting for Workshop setup upgrades (Power & Limit).</summary>
@@ -379,6 +422,7 @@ public static class ForzaPhysics
             v.PI = br.ReadSingle();
 
             for (int t = 0; t < 32; t++) v.TorqueCurve[t] = br.ReadInt16() / 16384f;
+            v.CalibrateFromBenchmarks(compounds[v.CompoundIdx]);
             cars[i] = v;
         }
         Vehicles = cars;
