@@ -77,4 +77,69 @@ public class World3DTests
         double leftZ = -(-8.0) * Math.Sin(renderRoll);
         Assert.True(rightZ > leftZ + 1.2, "Right-high road camber must raise right wheels above left wheels");
     }
+
+    [Theory]
+    [InlineData("mc3_vp_350z_04")]
+    [InlineData("mcla_vp_vw_golf_83")]
+    public void Rendered3DWheelsVisiblySpinAndSteerWithoutMovingBody(string carId)
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
+        string dataDir = Path.Combine(repoRoot, "data");
+        var meshes = new MeshStore(dataDir);
+        CarMeshData? mesh = meshes.Get(carId);
+        for (int i = 0; i < 150 && mesh == null; i++) { Thread.Sleep(20); mesh = meshes.Get(carId); }
+        Assert.NotNull(mesh);
+
+        var model = CarModel.Get(carId, 0);
+        var raster = new Raster3D();
+        raster.Resize(480, 270);
+        var car3d = new CarRaster3D();
+
+        uint[] Render(double[] spin, double steerRad)
+        {
+            var cam = new ChaseCam3D { Aspect = 480.0 / 270.0, FovYDeg = 42.0 };
+            double rad = 52.0 * Math.PI / 180.0;
+            cam.LookX = 5.0; cam.LookY = 0; cam.LookZ = 5.5;
+            cam.EyeX = Math.Cos(rad) * 28.0; cam.EyeY = Math.Sin(rad) * 28.0; cam.EyeZ = 9.0;
+            double fx = cam.LookX - cam.EyeX, fy = cam.LookY - cam.EyeY, fz = cam.LookZ - cam.EyeZ;
+            double fl = Math.Sqrt(fx * fx + fy * fy + fz * fz);
+            cam.FwdX = fx / fl; cam.FwdY = fy / fl; cam.FwdZ = fz / fl;
+            double rx = -cam.FwdY, ry = cam.FwdX, rl = Math.Sqrt(rx * rx + ry * ry);
+            cam.RightX = rx / rl; cam.RightY = ry / rl; cam.RightZ = 0;
+            cam.UpX = cam.FwdY * cam.RightZ - cam.FwdZ * cam.RightY;
+            cam.UpY = cam.FwdZ * cam.RightX - cam.FwdX * cam.RightZ;
+            cam.UpZ = cam.FwdX * cam.RightY - cam.FwdY * cam.RightX;
+            cam.TanHalfY = Math.Tan(cam.FovYDeg * Math.PI / 360.0);
+            cam.TanHalfX = cam.TanHalfY * cam.Aspect;
+
+            raster.BeginFrame();
+            car3d.DrawCar(raster, cam, model, mesh!, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0.2, 0.5, spin, steerRad);
+            return (uint[])raster.Color.Clone();
+        }
+
+        var baseImg = Render([0, 0, 0, 0], 0);
+        var spunImg = Render([0.785, 0.785, 0.785, 0.785], 0);
+        var steeredImg = Render([0, 0, 0, 0], 0.52);
+
+        int spinDiff = 0, steerDiff = 0, upperBodyDiff = 0;
+        for (int y = 0; y < 270; y++)
+            for (int x = 0; x < 480; x++)
+            {
+                int j = y * 480 + x;
+                if (baseImg[j] != spunImg[j])
+                {
+                    spinDiff++;
+                    if (y < 120) upperBodyDiff++;
+                }
+                if (baseImg[j] != steeredImg[j])
+                {
+                    steerDiff++;
+                    if (y < 120) upperBodyDiff++;
+                }
+            }
+
+        Assert.True(spinDiff > 250, $"{carId}: expected >250 changed wheel pixels when spinning 45 deg, got {spinDiff}");
+        Assert.True(steerDiff > 400, $"{carId}: expected >400 changed front-wheel pixels when steering 30 deg, got {steerDiff}");
+        Assert.Equal(0, upperBodyDiff);
+    }
 }

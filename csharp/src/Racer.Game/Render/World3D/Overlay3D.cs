@@ -200,7 +200,7 @@ public sealed class Overlay3D
             }
         }
 
-        double speedMph = car.Speed / Mc3Handling.MphToUnitsPerSec;
+        double speedMph = car.Speed / ForzaPhysics.MphToUnitsPerSec;
         float streakAmt = attract ? 0f : (float)Clamp((speedMph - 115.0) / 85.0 + car.NitroT * 0.75, 0, 1);
         if (streakAmt > 0.04f) DrawSpeedLines(ctx, pw, ph, streakAmt, car.NitroOn, time);
     }

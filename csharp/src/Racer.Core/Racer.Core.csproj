@@ -11,7 +11,7 @@
     <EmbeddedResource Include="Assets/catalog.json" LogicalName="catalog.json" />
     <EmbeddedResource Include="Assets/fit.json" LogicalName="fit.json" />
     <EmbeddedResource Include="Assets/scenery.bin" LogicalName="scenery.bin" />
-    <EmbeddedResource Include="Assets/mc3_handling.bin" LogicalName="mc3_handling.bin" />
+    <EmbeddedResource Include="Assets/forza4_physics.bin" LogicalName="forza4_physics.bin" />
     <EmbeddedResource Include="Assets/sandiego.bin" LogicalName="sandiego.bin" />
   </ItemGroup>
 
