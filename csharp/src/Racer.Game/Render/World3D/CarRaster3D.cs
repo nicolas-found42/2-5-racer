@@ -29,58 +29,84 @@ public sealed class CarRaster3D
             var v = mesh.Vertices;
             int nVerts = v.Length / 13;
             Corner = new byte[nVerts];
-            if (fit == null || !fit.HasWheels || fit.IsBike) return;
-            var rear = fit.WheelAt(0);
-            var front = fit.WheelAt(1);
-            if (rear == null || front == null) return;
+            if (fit == null) return;
 
             double pad = (m.Sx - m.Spec.Sx) * 0.5;
-            var rw = rear.Value;
-            var fw = front.Value;
-            double midX = 0.5 * (rw.X + fw.X);
-            double rearMidY = 0.5 * (rw.Inner + rw.Face);
-            double frontMidY = 0.5 * (fw.Inner + fw.Face);
-
-            // Corner 1=RL (-Y), 2=RR (+Y), 3=FL (-Y), 4=FR (+Y) in padded mesh coordinates
-            HubX[1] = rw.X + pad; HubY[1] = rw.CenterY + pad - rearMidY; HubZ[1] = rw.Z;
-            HubX[2] = rw.X + pad; HubY[2] = rw.CenterY + pad + rearMidY; HubZ[2] = rw.Z;
-            HubX[3] = fw.X + pad; HubY[3] = fw.CenterY + pad - frontMidY; HubZ[3] = fw.Z;
-            HubX[4] = fw.X + pad; HubY[4] = fw.CenterY + pad + frontMidY; HubZ[4] = fw.Z;
-
-            // Pass 1: tag candidate wheel vertices (aftermarket WheelMaterial OR stock tire/rim inside wheel cylinder)
             var cand = new byte[nVerts];
             int tagged = 0;
-            for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
-            {
-                int flags = (int)v[i + 9];
-                double vx = v[i] - pad, vy = v[i + 1] - pad, vz = v[i + 2];
-                if ((flags & CarKit.WheelMaterial) != 0)
-                {
-                    bool isFront = vx >= midX;
-                    var w = isFront ? fw : rw;
-                    bool isRight = vy >= w.CenterY;
-                    cand[vi] = (byte)(isFront ? (isRight ? 4 : 3) : (isRight ? 2 : 1));
-                    tagged++;
-                    continue;
-                }
-                if ((flags & 256) != 0) continue; // non-wheel aftermarket part (spoiler, diffuser, etc.)
 
-                bool paintableBody = (flags & 128) != 0;
-                for (int axle = 0; axle < 2; axle++)
+            if (fit.IsBike && fit.R > 0.5)
+            {
+                // Motorcycles: inline rear (corner 1) and steerable front (corner 3) wheels centered on fit.Yc.
+                // Keep lateral band strictly inside the tire/rim center so outer fork lowers & brake calipers never spin with the tire.
+                HubX[1] = fit.Wr + pad; HubY[1] = fit.Yc + pad; HubZ[1] = fit.R;
+                HubX[3] = fit.Wf + pad; HubY[3] = fit.Yc + pad; HubZ[3] = fit.R;
+                double rLim = fit.R + 0.15;
+                double latLim = Math.Min(1.55, Math.Max(0.9, fit.Hw * 0.25));
+                for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
                 {
-                    var w = axle == 0 ? rw : fw;
-                    double dx = vx - w.X, dz = vz - w.Z;
-                    double ay = Math.Abs(vy - w.CenterY);
-                    if (ay <= w.Inner - 2.6 || ay > w.Face + 1.2) continue;
-                    double r2 = dx * dx + dz * dz;
-                    // Non-paintable tire rubber & rim extend out to w.R + 0.55; painted body fender arch stops strictly outside w.R - 0.65!
-                    double rLimit = paintableBody ? Math.Max(0.5, w.R - 0.65) : w.R + 0.55;
-                    if (r2 <= rLimit * rLimit)
+                    int flags = (int)v[i + 9];
+                    if ((flags & (128 | 256)) != 0) continue; // skip painted fairings & aftermarket parts
+                    double vx = v[i] - pad, vy = v[i + 1] - pad, vz = v[i + 2];
+                    if (vz > fit.R * 2.02 || Math.Abs(vy - fit.Yc) > latLim) continue;
+                    double dz = vz - fit.R;
+                    double drx = vx - fit.Wr, dfx = vx - fit.Wf;
+                    if (drx * drx + dz * dz <= rLim * rLim) { cand[vi] = 1; tagged++; }
+                    else if (dfx * dfx + dz * dz <= rLim * rLim) { cand[vi] = 3; tagged++; }
+                }
+            }
+            else if (fit.HasWheels)
+            {
+                var rear = fit.WheelAt(0);
+                var front = fit.WheelAt(1);
+                if (rear == null || front == null) return;
+
+                var rw = rear.Value;
+                var fw = front.Value;
+                double midX = 0.5 * (rw.X + fw.X);
+                double rearMidY = 0.5 * (rw.Inner + rw.Face);
+                double frontMidY = 0.5 * (fw.Inner + fw.Face);
+
+                // Corner 1=RL (-Y), 2=RR (+Y), 3=FL (-Y), 4=FR (+Y) in padded mesh coordinates
+                HubX[1] = rw.X + pad; HubY[1] = rw.CenterY + pad - rearMidY; HubZ[1] = rw.Z;
+                HubX[2] = rw.X + pad; HubY[2] = rw.CenterY + pad + rearMidY; HubZ[2] = rw.Z;
+                HubX[3] = fw.X + pad; HubY[3] = fw.CenterY + pad - frontMidY; HubZ[3] = fw.Z;
+                HubX[4] = fw.X + pad; HubY[4] = fw.CenterY + pad + frontMidY; HubZ[4] = fw.Z;
+
+                // Pass 1: tag candidate wheel vertices (aftermarket WheelMaterial OR stock tire/rim inside wheel cylinder)
+                for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
+                {
+                    int flags = (int)v[i + 9];
+                    double vx = v[i] - pad, vy = v[i + 1] - pad, vz = v[i + 2];
+                    if ((flags & CarKit.WheelMaterial) != 0)
                     {
+                        bool isFront = vx >= midX;
+                        var w = isFront ? fw : rw;
                         bool isRight = vy >= w.CenterY;
-                        cand[vi] = (byte)(axle == 1 ? (isRight ? 4 : 3) : (isRight ? 2 : 1));
+                        cand[vi] = (byte)(isFront ? (isRight ? 4 : 3) : (isRight ? 2 : 1));
                         tagged++;
-                        break;
+                        continue;
+                    }
+                    if ((flags & 256) != 0) continue; // non-wheel aftermarket part (spoiler, diffuser, etc.)
+
+                    bool paintableBody = (flags & 128) != 0;
+                    for (int axle = 0; axle < 2; axle++)
+                    {
+                        var w = axle == 0 ? rw : fw;
+                        double dx = vx - w.X, dz = vz - w.Z;
+                        double ay = Math.Abs(vy - w.CenterY);
+                        double innerLim = w.Inner <= 1.2 ? -0.1 : w.Inner - 2.6;
+                        if (ay <= innerLim || ay > w.Face + 1.2) continue;
+                        double r2 = dx * dx + dz * dz;
+                        // Non-paintable tire rubber & rim extend out to w.R + 0.55; painted body fender arch stops strictly outside w.R - 0.65!
+                        double rLimit = paintableBody ? Math.Max(0.5, w.R - 0.65) : w.R + 0.55;
+                        if (r2 <= rLimit * rLimit)
+                        {
+                            bool isRight = vy >= w.CenterY;
+                            cand[vi] = (byte)(axle == 1 ? (isRight ? 4 : 3) : (isRight ? 2 : 1));
+                            tagged++;
+                            break;
+                        }
                     }
                 }
             }
@@ -272,8 +298,8 @@ public sealed class CarRaster3D
             double halfVec = Math.Max(0, nx * (lxDir + ex) + ny * (lyDir + ey) + nz * (lzDir + ez));
             double spec = Math.Pow(Clamp(halfVec * 0.55, 0, 1), 24.0);
 
-            double light = 0.80 + 0.30 * ndotl;
-            double gloss = (v[i + 8] / 255.0) * (32.0 * spec + 10.0 * sky) * (1.0 - dark * 0.65);
+            double light = 0.72 + 0.38 * ndotl;
+            double gloss = (v[i + 8] / 255.0) * (44.0 * spec + 10.0 * sky) * (1.0 - dark * 0.60);
 
             int material = (int)v[i + 9];
             bool alloy = (material & CarKit.WheelMaterial) != 0;
@@ -291,29 +317,30 @@ public sealed class CarRaster3D
                     double radial = Math.Sqrt(wdx * wdx + wdz * wdz) / wheel.Rim;
                     double edge = Math.Max(0, 1 - Math.Abs(radial - 0.91) * 9);
                     double rotDz = mz - wheel.Z;
-                    satin = (6 + 12 * Math.Max(0, rotDz / wheel.Rim) + 22 * edge) * Math.Max(0, eye);
+                    satin = (4 + 8 * Math.Max(0, rotDz / wheel.Rim) + 14 * edge) * Math.Max(0, eye);
                 }
             }
             if ((alloy || factory) && eye > 0.08)
             {
                 double strip = Math.Max(0, 1 - Math.Abs(refZ - 0.44) * 3.5);
                 double bounce = Math.Max(0, 1 - Math.Abs(refZ + 0.68) * 5);
-                double metal = factory ? 0.64 : Clamp((v[i + 8] - 35) / 85.0, 0, 1);
-                light *= (factory ? 1.24 : 0.98) + 0.48 * Math.Max(0, refZ);
-                gloss += (1 - dark * 0.75) * (satin + metal * (145 * strip * strip + 80 * bounce * bounce));
+                double metal = factory ? 0.36 : Clamp((v[i + 8] - 35) / 85.0, 0, 1);
+                light *= (factory ? 1.02 : 0.96) + 0.26 * Math.Max(0, refZ);
+                gloss += (1 - dark * 0.75) * (satin + metal * (72 * strip * strip + 38 * bounce * bounce));
             }
 
-            // Glossy overhead streetlamp clearcoat sheen
+            // Glossy overhead streetlamp clearcoat sheen + vertical ambient occlusion gradient
             double heightF = Clamp(mz / Math.Max(1, m.Spec.Sz), 0, 1);
             double sStrip = Math.Max(0, 1 - Math.Abs(refZ - 0.40) * 3.2);
             double rimEdge = Math.Max(0, 1 - Math.Abs(eye)) * Math.Max(0, nz + 0.25);
             double spCoat = Math.Min(1, v[i + 8] / 115.0);
-            double fill = 1.0 + streetSheen * (-0.12 + 0.26 * Math.Min(1, 2.2 * heightF) + 0.20 * ndotl);
-            double refl = streetSheen * ((14 + 42 * spCoat) * sStrip * sStrip + 42 * rimEdge * rimEdge);
+            double fill = 1.0 + streetSheen * (-0.18 + 0.30 * Math.Min(1, 2.0 * heightF) + 0.24 * ndotl);
+            double refl = streetSheen * ((16 + 44 * spCoat) * sStrip * sStrip + 36 * rimEdge * rimEdge);
+            double fresnel = Math.Pow(1.0 - Math.Clamp(Math.Abs(eye), 0.0, 1.0), 2.2);
 
             pr[p + 3] = (float)light;
             pr[p + 4] = (float)gloss;
-            pr[p + 5] = (float)(sky * (1 - dark * 0.8));
+            pr[p + 5] = (float)(sky * (0.28 + 0.72 * fresnel) * (1 - dark * 0.75));
             pr[p + 6] = (float)eye;
             pr[p + 7] = (float)fill;
             pr[p + 8] = (float)refl;
@@ -325,6 +352,8 @@ public sealed class CarRaster3D
         var atlas = mesh.Atlas;
         var tint = m.Tint;
         var shade = m.Shade;
+        // GT1 imports cut wheel arches out of a single outer skin with no wheel wells behind them (matches CarProjector.cs)
+        bool wells = m.Spec.Id.StartsWith("gt_simulation_", StringComparison.Ordinal);
         double neutral = Math.Min(tint[0], Math.Min(tint[1], tint[2]));
         bool pale = tint[3] > 55 && neutral > 0.7;
         double floor = shade == null || pale ? tint[3] : mesh.HasGlass ? 10 : tint[3] * 0.55;
@@ -396,19 +425,37 @@ public sealed class CarRaster3D
                         int u = (int)((ua * wa + ub * wb + ud * wd) * z);
                         int tv = (int)((va * wa + vb * wb + vd * wd) * z);
                         texel = atlas[(tv & 1023) * 1024 + (u & 1023)] * 4;
-                        if (palette[texel + 3] < mode - 1) continue;
+                        if (palette[texel + 3] < mode - 1)
+                        {
+                            // GT1 wheel-well dark backing recessed slightly inboard of the outer fender skin so arches never look hollow
+                            if (wells && mode == 124 && paintable && rear is { } backW && front is { } noseW)
+                            {
+                                double lx = v[a] * wa + v[b] * wb + v[d] * wd - pad;
+                                double lz = v[a + 2] * wa + v[b + 2] * wb + v[d + 2] * wd;
+                                var wheel = lx < (backW.X + noseW.X) * 0.5 ? backW : noseW;
+                                double ex = lx - wheel.X, ez = lz - wheel.Z;
+                                float izWell = iz * 0.962f;
+                                if (ex * ex + ez * ez <= wheel.R * wheel.R * 2.25 && izWell > dep[j])
+                                {
+                                    dep[j] = izWell;
+                                    col[j] = 0xFF1A1B20u;
+                                }
+                            }
+                            continue;
+                        }
                     }
 
                     dep[j] = iz;
                     float light = pr[pa + 3] * wa + pr[pb + 3] * wb + pr[pd + 3] * wd;
                     float gloss = pr[pa + 4] * wa + pr[pb + 4] * wb + pr[pd + 4] * wd;
                     float sky = glass ? pr[pa + 5] * wa + pr[pb + 5] * wb + pr[pd + 5] * wd : 0f;
+                    float glassDim = glass ? 0.54f : 1.0f;
 
                     for (int ch = 0; ch < 3; ch++)
                     {
                         int k = 5 + ch;
                         float tn = v[a + k] * wa + v[b + k] * wb + v[d + k] * wd;
-                        float val = gloss + sky * (0.045f + 0.05f * ch) * 255f + light * tn * (textured ? palette[texel + ch] / 255f : 1f);
+                        float val = gloss + sky * (0.045f + 0.048f * ch) * 255f + light * glassDim * tn * (textured ? palette[texel + ch] / 255f : 1f);
                         tmpPx[ch] = Pixels.Clamp8(val);
                     }
                     tmpPx[3] = 255;

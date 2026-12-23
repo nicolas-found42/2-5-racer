@@ -184,7 +184,8 @@ public sealed class Overlay3D
 
         if (car.NitroT > 0.04)
         {
-            double exZ = car.GroundZ + car.Z + car.Spec.Sz * ws * 0.16;
+            double roadZ = run.World.SanDiego is { } sdN ? sdN.RoadSurfaceZ(car.X, car.Y) : car.GroundZ + 0.80;
+            double exZ = roadZ + car.Z + car.Spec.Sz * ws * 0.16;
             double exLen = halfLen + 1.4;
             bool singlePipe = car.Spec.Sy < 14.5;
             if (singlePipe)

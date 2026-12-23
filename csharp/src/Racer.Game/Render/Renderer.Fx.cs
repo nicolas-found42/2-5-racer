@@ -111,28 +111,40 @@ public sealed partial class Renderer
         // Stock smoke keeps its old grey; upgraded smoke reads the colour from the shaded car.
         int smokeRgb = shade != null ? shade.Smoke : 0xe2e2e2;
         SKColor smoke = new((byte)((smokeRgb >> 16) & 255), (byte)((smokeRgb >> 8) & 255), (byte)(smokeRgb & 255), 255);
+        double ws = Catalog.WorldScale;
+        var fit = CarFit.For(car.Spec.Id);
+        bool isBike = fit?.IsBike == true || car.Spec.Category == "bike";
+        double rearAlong = Math.Clamp(car.Spec.Sx * ws * 0.34, 4.5, 17.5);
+        double frontAlong = Math.Clamp(car.Spec.Sx * ws * 0.30, 4.0, 15.5);
+        double trackHalf = isBike ? 0.0 : Math.Clamp(car.Spec.Sy * ws * 0.36, 2.5, 8.2);
+        double exhaustHalf = isBike ? 0.0 : Math.Clamp(trackHalf * 0.52, 1.4, 4.2);
+
         bool sliding = car.Slip > 26;
         bool wheelspin = car.Thr > .5 && car.Speed < 100 && run.State != RunState.Count;
         if (sliding && car.Speed > 50 && Rng.NextDouble() < .6)
-            SpawnP(0, car.X - ca * 11, car.Y - sa * 11, 2, car.Vx * .2, car.Vy * .2, 10, .5, 2, 6, smoke);
+            SpawnP(0, car.X - ca * rearAlong, car.Y - sa * rearAlong, 2, car.Vx * .2, car.Vy * .2, 10, .5, 2, 6, smoke);
         if ((sliding || wheelspin) && car.Speed > 15 && Rng.NextDouble() < .55)
         {
-            double side = Rng.NextDouble() < .5 ? -5.5 : 5.5;
-            SpawnP(0, car.X - ca * 10 - sa * side, car.Y - sa * 10 + ca * side, 1, car.Vx * .22 - sa * side * .2, car.Vy * .22 + ca * side * .2, 8, .42, 2, 5, smoke);
+            double side = isBike ? 0.0 : (Rng.NextDouble() < .5 ? -trackHalf : trackHalf);
+            SpawnP(0, car.X - ca * rearAlong - sa * side, car.Y - sa * rearAlong + ca * side, 1, car.Vx * .22 - sa * side * .2, car.Vy * .22 + ca * side * .2, 8, .42, 2, 5, smoke);
         }
         // Exhaust / nitrous flames: short additive bursts on hard throttle at the tail.
         if (style.FlameOption > 0 && style.FlameRgb >= 0 && car.Thr > .55 && run.State != RunState.Count && Rng.NextDouble() < (car.Thr > .9 ? .8 : .45))
         {
             int rgb = style.FlameRgb;
             var col = new SKColor((byte)((rgb >> 16) & 255), (byte)((rgb >> 8) & 255), (byte)(rgb & 255), 255);
-            double side = (Rng.NextDouble() < .5 ? -1 : 1) * 3.0;
+            double side = isBike ? 0.0 : (Rng.NextDouble() < .5 ? -1 : 1) * exhaustHalf;
             double vx = car.Vx * .8 - ca * 8 - sa * side * 2, vy = car.Vy * .8 - sa * 8 + ca * side * 2;
-            SpawnP(2, car.X - ca * 11 - sa * side, car.Y - sa * 11 + ca * side, 3, vx, vy, 6, .14 + Rng.NextDouble() * .08, 2, 5, col);
+            SpawnP(2, car.X - ca * rearAlong - sa * side, car.Y - sa * rearAlong + ca * side, 3, vx, vy, 6, .14 + Rng.NextDouble() * .08, 2, 5, col);
         }
         if (car.Speed > 15 && (sliding || wheelspin || car.Hb || car.Brk > .5))
-            foreach (double side in new[] { -5.5, 5.5 })
-                foreach (double along in new[] { -9.0, 9.0 })
+        {
+            ReadOnlySpan<double> sides = isBike ? [0.0] : [-trackHalf, trackHalf];
+            ReadOnlySpan<double> alongs = [-rearAlong, frontAlong];
+            foreach (double side in sides)
+                foreach (double along in alongs)
                     if (along < 0 || sliding)
                         Ground.Stamp(car.X + ca * along - sa * side, car.Y + sa * along + ca * side, 2, new SKColor(18, 18, 22, Pixels.Clamp8(.35 * 255)));
+        }
     }
 }
