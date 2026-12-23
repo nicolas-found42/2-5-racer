@@ -21,6 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Racer.Game.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Racer.Core/Racer.Core.csproj" />
     <ProjectReference Include="../Racer.Audio/Racer.Audio.csproj" />
     <EmbeddedResource Include="Assets/fonts/*.ttf" LogicalName="fonts/%(Filename)%(Extension)" />

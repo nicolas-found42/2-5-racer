@@ -17,8 +17,9 @@ The game looks for `data/cars` in the repository when run this way. Useful optio
 | `--mute` or `RACER_MUTE=1` | never open an audio device |
 | `--render-dpr N` | force the world render density (the adaptive default drops to 1 when frames run slow on a Retina display) |
 | `--frames N --capture file.png` | run N frames, save the last one and exit |
-| `--shots <dir> [--size WxH] [--dpr N]` | render every screen to PNG without opening a window. `--scene menus\|garage\|bench\|dealer\|race` limits it to one group so groups can run side by side, and `--pad` shows controller prompts |
+| `--shots <dir> [--size WxH] [--dpr N]` | render every screen to PNG without opening a window. `--scene menus\|garage\|bench\|dealer\|race\|freeroam` limits it to one group so groups can run side by side, and `--pad` shows controller prompts |
 | `--parts out.png --cars ford_gt,f150 --mod rims --option 5 --look paint=8,finish=1 --angle .25` | compare an option against a base look on the same vehicles |
+| `--car3d out.png --car mc3_vp_350z_04 [--look rims=3,spoiler=2] [--steer 0.42] [--spin 0] [--angle 0.62] [--dist 1.0] [--size 960x540]` | headless 3D road-renderer perspective capture of one car with steered/spun wheels |
 | `--icon out.png` | write the 1024 px app icon |
 
 Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; default `~/Library/Application Support/2-5 Racer`), `RACER_MUTE`.
@@ -27,12 +28,12 @@ Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; defa
 
 | Project | Role |
 | --- | --- |
-| `src/Racer.Core` | simulation, street career, navigation, world builder, catalog and save data. No graphics or audio dependency. |
-| `src/Racer.Audio` | procedural synth that fills float buffers. See the [audio guide](src/Racer.Audio/README.md) |
-| `src/Racer.Game` | SDL3 window, input, SkiaSharp renderer (`Render/`), the menus and HUD drawn in immediate mode (`Ui/`), and the platform layer (`Platform/`) |
+| `src/Racer.Core` | Forza 4 360 Hz vehicle physics (`ForzaPhysics.cs`, `Sim.cs`), San Diego road-graph world (`SanDiegoMap.cs`), street career, navigation, catalog, Craft search/spring utilities, and save data. No graphics or audio dependency. |
+| `src/Racer.Audio` | procedural synth + DSP (`PinkNoise`, `Saturator`, `LoudnessMeter`) that fills float buffers. See the [audio guide](src/Racer.Audio/README.md) |
+| `src/Racer.Game` | builds `Racer.dll` (`InvariantGlobalization=true`): SDL3 window, input, true 3D software perspective world renderer (`Render/World3D/`) + garage projector (`Render/`), immediate-mode menus/HUD/Free Roam telemetry (`Ui/`), and platform CLI runners (`Platform/`) |
 | `tests/` | xUnit projects for each of the above |
 
-Rendering has two layers. The world is drawn by `Renderer` into a low-resolution canvas at the render density and scaled with nearest-neighbour sampling. Menus and HUD are drawn in points into a transparent native-resolution bitmap. Static screens redraw only after input or a state change.
+Rendering has two layers. On-road driving uses `Render/World3D/` (`ChaseCam3D`, `WorldMesh3D`, multi-threaded Z-buffered `Raster3D`, `CarRaster3D` with 3D animated wheels, `LightCraftFilm` grading, and `Overlay3D` post-FX) upscaled to window pixels; garage and Showroom previews use `CarProjector`. Menus and HUD are drawn in points into a transparent native-resolution bitmap. Static screens redraw only after input or a state change.
 
 The interface has one set of colors, sizes and spacing in `Ui/Theme.cs`, one set of drawn icons and keycaps in `Ui/Glyph.cs`, and one set of controls in `Ui/Pane.cs`. A key, a controller button and the prompt that names them come from the same `Cue`, so a prompt on screen always does what it says. Add a control by adding its cue to the screen that draws it. The research behind the design is in [`research/ui-overhaul`](../research/ui-overhaul/00-summary-and-decision.md).
 
@@ -40,7 +41,8 @@ The interface has one set of colors, sizes and spacing in `Ui/Theme.cs`, one set
 
 - `src/Racer.Core/Assets/catalog.json` holds vehicle stats, dimensions, and mesh versions. `data/cars/` holds the matching CAR3 meshes.
 - `src/Racer.Core/Assets/fit.json` records where cosmetic parts bolt onto each car: nose and tail contours, hood and deck heights, wheel contact patches, the sill width/bottom line along the body side, a top-surface height grid, tailgate-top and bed-rail heights, the roof trailing edge and a body-style class (`trunk`, `hatch`, `pickup`, or `bike` for excluded non-cars). `Render/CarKit*.cs` builds five aftermarket styles for each of the five slots from those profiles and appends them to a copy of the car mesh, so no part is modelled per car.
-- `src/Racer.Core/Assets/scenery.bin` contains the voxel models used by the city builder.
+- `src/Racer.Core/Assets/forza4_physics.bin` holds per-vehicle Forza Motorsport 4 physics profiles, tire compounds, and benchmark targets; `sandiego.bin` holds the San Diego road graph, districts, buildings, elevation, and circuit splines.
+- `src/Racer.Core/Assets/scenery.bin` contains the voxel models used by the legacy city builder.
 - `tests/Racer.Tests/Golden/` holds fixed reference traces for city placement, free roam, and the three races.
 
 Run `python3 tools/car_surface.py` to rebuild the meshes and catalog from the sibling `frankenrace` and `carmodels` checkouts with the source assets available. The importer uses NumPy, Numba, and Pillow. Run `python3 tools/car_fit.py` after changing any file in `data/cars/` to refresh `fit.json` (NumPy only, about three seconds), and `python3 tools/car_fit.py --check` to validate it. Run `racer --parts sheet.png --cars id1,id2 [--slot N] [--style S] [--angle A] [--cell PX]` for a headless contact sheet of the generated parts when changing a part shape (omit `--style` to see stock and all five styles side by side). Run `python3 tools/sanitize_car_names.py --check` to validate the catalog's display names and categories.
@@ -49,7 +51,7 @@ Run `python3 tools/car_surface.py` to rebuild the meshes and catalog from the si
 
 `Mods` migrates the original five body slots to category IDs and tracks cosmetic ownership per car. `Workshop` keeps the active assemblies, tune values in thousandths, the shared storage, decal count and labor in the same career file. Snapshots and confirmation deadlines live only in memory. `Workshop.Check` validates mount dependencies, wheel dimensions and brake clearance during preview, confirmation and reload. The save includes a workshop checksum and keeps one previous career in `.bak`. An invalid file triggers recovery and a save warning. Back up the career before running an earlier binary, which can discard the new fields on write.
 
-The projector resolves panel picks on visible paint samples. Panel-local marks move with their component. Mesh files remain unchanged. In the native renderer the workbench approximates doors and glass with surface masks, wheel removal with triangle envelopes and internal parts with a schematic cabin. Dynamics use the existing arcade handling model. Workshop time is recorded in seconds without a real-time wait.
+The projector resolves panel picks on visible paint samples. Panel-local marks move with their component. Mesh files remain unchanged. In the native renderer the workbench approximates doors and glass with surface masks, wheel removal with triangle envelopes and internal parts with a schematic cabin. Dynamics scale the Forza 4 360 Hz vehicle physics (`ForzaPhysics.cs` / `Sim.cs`). Workshop time is recorded in seconds without a real-time wait.
 
 ## Test
 

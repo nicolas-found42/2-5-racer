@@ -1,6 +1,6 @@
 # 2-5 Racer · Street
 
-Drive a VW Golf GTI out into San Diego at dusk and midnight, race two rivals through street checkpoints with Midnight Club 3 handling and a low 3D perspective chase camera, and spend your winnings on cars.
+Drive a VW Golf GTI out into San Diego at dusk and midnight, race two rivals through street checkpoints with Forza Motorsport 4 360 Hz handling and a low 3D perspective chase camera, test any stock car in Free Roam, and spend your winnings on cars.
 
 ## Mac app
 

@@ -229,4 +229,84 @@ public class World3DTests
             Assert.True(maxOver <= 0.35, $"{carId} rim {style} protrudes {maxOver:+0.00} voxels past w.Face");
         }
     }
+
+    [Fact]
+    public void AllCatalogWheelsKeepConsistentHubsFlushRimsAndSafeSidewallCulling()
+    {
+        string dataDir = Paths.DataDir();
+        var rimLook = CarLook.Stock.With(Mods.Get("rims"), 3);
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+        int checkedCars = 0;
+
+        Parallel.ForEach(Catalog.Cars, spec =>
+        {
+            var fit = CarFit.For(spec.Id);
+            if (fit == null || fit.IsBike || !fit.HasWheels) return;
+            var rw = fit.WheelAt(0)!.Value;
+            var fw = fit.WheelAt(1)!.Value;
+            var mesh = CarMeshData.Load(dataDir, spec.Id, spec.Version);
+            var model = CarModel.Get(spec.Id, 0);
+            var (rcx, rcz) = CarKit.WheelCenter(mesh, rw);
+            var (fcx, fcz) = CarKit.WheelCenter(mesh, fw);
+
+            // 1. Stock WheelRig hubs match CarKit.WheelCenter concentrically
+            var (_, hx0, _, hz0) = CarRaster3D.InspectWheelRig(model, mesh, fit);
+            double stockErr = Math.Max(
+                Math.Max(Math.Abs(hx0[1] - rcx), Math.Abs(hz0[1] - rcz)),
+                Math.Max(Math.Abs(hx0[4] - fcx), Math.Abs(hz0[4] - fcz)));
+            if (stockErr > 0.05)
+                failures.Add($"{spec.Id}: stock hub mismatch {stockErr:F3}");
+
+            // 2. Aftermarket rim composite: flush lip (<= Face + 0.35), concentric WheelRig hub, and safe stock culling
+            var (cMesh, cModel) = CarKit.Resolve(mesh, model, rimLook);
+            double pad = (cModel.Sx - cModel.Spec.Sx) * 0.5;
+            double midX = 0.5 * (rw.X + fw.X);
+            var cv = cMesh.Vertices;
+            double maxOver = double.NegativeInfinity;
+            for (int i = mesh.Vertices.Length; i < cv.Length; i += 13)
+            {
+                if (((int)cv[i + 9] & CarKit.WheelMaterial) == 0) continue;
+                var w = (cv[i] - pad) >= midX ? fw : rw;
+                double over = Math.Abs(cv[i + 1] - pad - w.CenterY) - w.Face;
+                if (over > maxOver) maxOver = over;
+            }
+            if (maxOver > 0.35)
+                failures.Add($"{spec.Id}: aftermarket rim protrudes {maxOver:+0.00} past w.Face");
+
+            var (_, hx1, _, hz1) = CarRaster3D.InspectWheelRig(cModel, cMesh, fit);
+            double customErr = Math.Max(
+                Math.Max(Math.Abs(hx1[1] - (rcx + pad)), Math.Abs(hz1[1] - rcz)),
+                Math.Max(Math.Abs(hx1[4] - (fcx + pad)), Math.Abs(hz1[4] - fcz)));
+            if (customErr > 0.05)
+                failures.Add($"{spec.Id}: custom hub mismatch {customErr:F3}");
+
+            // 3. HideReplacedStockRims never culls a stock triangle with any vertex outside replacement rim coverage
+            var mv = mesh.Vertices;
+            double rRim0 = Math.Clamp(rw.Rim, rw.R * 0.55, rw.R * 0.77);
+            double fRim0 = Math.Clamp(fw.Rim, fw.R * 0.55, fw.R * 0.77);
+            double rCover2 = Math.Pow(Math.Clamp(Math.Max(rw.Rim * 1.05, rRim0), rRim0, rw.R * 0.995), 2) * 1.02;
+            double fCover2 = Math.Pow(Math.Clamp(Math.Max(fw.Rim * 1.05, fRim0), fRim0, fw.R * 0.995), 2) * 1.02;
+            for (int t = 0; t < mesh.Indices.Length; t += 3)
+            {
+                if (cMesh.Indices[t] != cMesh.Indices[t + 1]) continue; // not culled
+                int ia = mesh.Indices[t], ib = mesh.Indices[t + 1], ic = mesh.Indices[t + 2];
+                if (ia == ib || ib == ic) continue; // already degenerate in source
+                int a = ia * 13, b = ib * 13, c = ic * 13;
+                bool front = (mv[a] + mv[b] + mv[c]) / 3 >= midX;
+                var (wx, wz, cov2) = front ? (fcx, fcz, fCover2) : (rcx, rcz, rCover2);
+                double r2a = (mv[a] - wx) * (mv[a] - wx) + (mv[a + 2] - wz) * (mv[a + 2] - wz);
+                double r2b = (mv[b] - wx) * (mv[b] - wx) + (mv[b + 2] - wz) * (mv[b + 2] - wz);
+                double r2c = (mv[c] - wx) * (mv[c] - wx) + (mv[c + 2] - wz) * (mv[c + 2] - wz);
+                if (Math.Max(r2a, Math.Max(r2b, r2c)) > cov2)
+                {
+                    failures.Add($"{spec.Id}: culled sidewall tri ({ia},{ib},{ic}) outside replacement coverage");
+                    break;
+                }
+            }
+            Interlocked.Increment(ref checkedCars);
+        });
+
+        Assert.True(checkedCars >= 1200, $"Expected >=1200 wheeled catalog cars checked, got {checkedCars}");
+        Assert.True(failures.IsEmpty, $"Wheel invariants failed on {failures.Count} cars:\n" + string.Join("\n", failures.Take(20)));
+    }
 }
