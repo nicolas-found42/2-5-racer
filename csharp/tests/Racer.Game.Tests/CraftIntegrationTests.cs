@@ -387,4 +387,53 @@ public class CraftIntegrationTests
         Assert.True(found >= 20, $"Expected >=20 UI keyboard code references, found {found}");
         Assert.Empty(missing);
     }
+
+    [Fact]
+    public void DealerSortCacheTracksCareerTuningAndIsolatesFreeRoam()
+    {
+        using var g = new Scripted();
+        const string carId = "mc3_vp_350z_04";
+        g.Save.D.Owned[carId] = 1;
+        g.App.Ui.Enter(Street.Shops[1]);
+        g.Frames(2);
+        // Dealer sorts: price -> high -> fast
+        g.Click("dsort");
+        g.Click("dsort");
+        int stockRank = g.App.Ui.DealerCars().FindIndex(c => c.Id == carId);
+        Assert.True(stockRank > 0);
+
+        // Apply career boost + power upgrade in D.Shop.Cars without manual cache reset
+        var sheet = g.Save.D.Shop.Read(carId);
+        sheet.Tune[4] = 2200; // max boost
+        sheet.Parts["intake"] = new Component("intake", "Race intake", Power: 25);
+        g.Save.D.Shop.Cars[carId] = sheet;
+        int tunedRank = g.App.Ui.DealerCars().FindIndex(c => c.Id == carId);
+        Assert.True(tunedRank < stockRank, $"Tuned Dealer rank ({tunedRank}) should beat stock rank ({stockRank}) without manual cache clearing");
+
+        // Switch to Free Roam and sort by Fastest: career tuning must NOT leak into Free Roam ordering
+        g.App.Ui.OpenFreeRoam();
+        g.Frames(2);
+        g.Click("dsort"); // Free Roam sorts: name -> fast
+        int freeRoamRank = g.App.Ui.DealerCars().FindIndex(c => c.Id == carId);
+        Assert.Equal(stockRank, freeRoamRank);
+
+        // Warmed-up Dealer cache hits must allocate zero managed bytes even with 10 owned Workshop builds
+        int added = 0;
+        foreach (var c in Catalog.Cars)
+        {
+            if (added >= 10) break;
+            if (!Workshop.Supported(c.Id)) continue;
+            g.Save.D.Owned[c.Id] = 1;
+            g.Save.D.Shop.Cars[c.Id] = Workshop.Factory();
+            added++;
+        }
+        g.App.Ui.Enter(Street.Shops[1]);
+        g.Frames(1);
+        _ = g.App.Ui.DealerCars(); // warm cache
+        long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+            _ = g.App.Ui.DealerCars();
+        long allocAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, allocAfter - allocBefore);
+    }
 }
