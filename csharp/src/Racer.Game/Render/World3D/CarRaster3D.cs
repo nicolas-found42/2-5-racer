@@ -63,7 +63,9 @@ public sealed class CarRaster3D
 
                 var rw = rear.Value;
                 var fw = front.Value;
-                double midX = 0.5 * (rw.X + fw.X);
+                var rm = CarKit.MeasureWheel(mesh, rw, pad);
+                var fm = CarKit.MeasureWheel(mesh, fw, pad);
+                double midX = 0.5 * (rm.X + fm.X);
 
                 // Detect any aftermarket stance push/width offset from WheelMaterial vertices so widened builds stay 100% tagged
                 Span<double> extraOutY = stackalloc double[2];
@@ -132,8 +134,8 @@ public sealed class CarRaster3D
                     if (vy > cMaxY[root]) cMaxY[root] = vy;
                     if (vz < cMinZ[root]) cMinZ[root] = vz;
                     if (vz > cMaxZ[root]) cMaxZ[root] = vz;
-                    double r2f = (vx - fw.X) * (vx - fw.X) + (vz - fw.Z) * (vz - fw.Z);
-                    double r2r = (vx - rw.X) * (vx - rw.X) + (vz - rw.Z) * (vz - rw.Z);
+                    double r2f = (vx - fm.X) * (vx - fm.X) + (vz - fm.Z) * (vz - fm.Z);
+                    double r2r = (vx - rm.X) * (vx - rm.X) + (vz - rm.Z) * (vz - rm.Z);
                     if (r2f > cMaxR2Front[root]) cMaxR2Front[root] = r2f;
                     if (r2r > cMaxR2Rear[root]) cMaxR2Rear[root] = r2r;
                     cFlags[root] |= fl;
@@ -141,7 +143,7 @@ public sealed class CarRaster3D
                 }
 
                 // Classify any discrete component whose entire geometry fits strictly inside one corner's circular wheel cylinder
-                // (circular check guarantees upper-corner headlight/bumper pieces can NEVER be grabbed!).
+                // centered on the measured axle hub (circular check guarantees upper-corner headlight/bumper/arch pieces can NEVER be grabbed!).
                 var compCorner = new byte[nVerts];
                 Span<int> stockByCorner = stackalloc int[5];
                 for (int root = 0; root < nVerts; root++)
@@ -150,16 +152,21 @@ public sealed class CarRaster3D
                     double cxm = 0.5 * (cMinX[root] + cMaxX[root]);
                     int axle = cxm >= midX ? 1 : 0;
                     var w = axle == 0 ? rw : fw;
+                    var mw = axle == 0 ? rm : fm;
                     bool paintable = (cFlags[root] & 128) != 0;
-                    double rLimit = paintable ? Math.Max(0.5, w.R - 0.55) : w.R + 1.15;
+                    double wheelR = mw.FromTire ? mw.R : w.R;
+                    double rLimit = paintable ? Math.Max(0.5, wheelR - 0.55) : (mw.FromTire ? wheelR + 0.65 : w.R + 1.15);
                     double maxR2 = axle == 1 ? cMaxR2Front[root] : cMaxR2Rear[root];
                     if (maxR2 > rLimit * rLimit) continue;
                     if (cMinZ[root] < -0.6) continue;
                     // Reject components crossing the car centerline or extending outside the tyre's lateral band (e.g., wheel-well arch liners).
-                    // Discrete stock spoke/hubcap components strictly inside the rim circle (maxR <= w.Rim + 0.6) can safely extend up to Face + 1.45
-                    // (e.g. deep-dish/knock-off classic wheels like mc3_vp_corvette_68) without ever touching fender arch liners.
-                    double innerLim = w.Inner <= 1.2 ? -0.1 : w.Inner - 2.6;
-                    bool insideRim = !paintable && maxR2 <= (w.Rim + 0.6) * (w.Rim + 0.6);
+                    // Discrete stock spoke/hubcap components strictly inside the rim circle can safely extend up to Face + 1.45
+                    // (e.g. deep-dish/knock-off classic wheels like mc3_vp_corvette_68 and belair_55) without ever touching fender arch liners.
+                    double innerLim = w.Inner <= 1.2 ? -0.1 : Math.Min(w.Inner - 2.6, mw.Inner - 0.6);
+                    double rimLim = mw.FromTire
+                        ? Math.Min(wheelR * 0.94, Math.Max(w.Rim + 0.6, wheelR * 0.90))
+                        : Math.Max(w.Rim + 0.6, wheelR * 0.90);
+                    bool insideRim = !paintable && maxR2 <= rimLim * rimLim;
                     double outerPad = paintable ? 0.25 : insideRim ? 1.45 : 0.45;
                     double outerLim = w.Face + extraOutY[axle] + outerPad;
                     bool allRight = cMinY[root] >= w.CenterY + innerLim && cMaxY[root] <= w.CenterY + outerLim;
@@ -190,15 +197,17 @@ public sealed class CarRaster3D
                         double vx = v[i] - pad, vy = v[i + 1] - pad, vz = v[i + 2];
                         int axle = vx >= midX ? 1 : 0;
                         var w = axle == 0 ? rw : fw;
+                        var mw = axle == 0 ? rm : fm;
                         bool isRight = vy >= w.CenterY;
                         int c = axle == 1 ? (isRight ? 4 : 3) : (isRight ? 2 : 1);
                         if (stockByCorner[c] >= 8) continue;
                         bool paintable = (flags & 128) != 0;
                         double ay = Math.Abs(vy - w.CenterY);
-                        double innerLim = w.Inner <= 1.2 ? -0.1 : w.Inner - 2.6;
+                        double innerLim = w.Inner <= 1.2 ? -0.1 : Math.Min(w.Inner - 2.6, mw.Inner - 0.6);
                         if (ay <= innerLim || ay > w.Face + extraOutY[axle] + 0.45) continue;
-                        double dx = vx - w.X, dz = vz - w.Z;
-                        double rLimit = paintable ? Math.Max(0.5, w.R - 0.65) : w.R + 0.65;
+                        double dx = vx - mw.X, dz = vz - mw.Z;
+                        double wheelR = mw.FromTire ? mw.R : w.R;
+                        double rLimit = paintable ? Math.Max(0.5, wheelR - 0.65) : wheelR + 0.65;
                         if (dx * dx + dz * dz <= rLimit * rLimit)
                         {
                             cand[vi] = (byte)c;
