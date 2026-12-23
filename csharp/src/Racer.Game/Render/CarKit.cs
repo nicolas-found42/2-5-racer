@@ -214,11 +214,11 @@ public static partial class CarKit
                 vertices[i + c] = (float)Math.Min(255, vertices[i + c] * (1 + weight * (exposure - 1)));
         }
         wheels.Vertices.CopyTo(vertices, mesh.Vertices.Length + parts.Vertices.Count);
-        for (int i = 0; i < vertices.Length; i += 13) { vertices[i] += Pad; vertices[i + 1] += Pad; }
         var indices = new int[mesh.Indices.Length + parts.Indices.Count + wheels.Indices.Count];
         Array.Copy(mesh.Indices, indices, mesh.Indices.Length);
         if (look.Build != null) HideDetachedWheels(indices, mesh, fit, look.Build);
-        HideReplacedStockRims(indices, mesh, fit, look);
+        HideReplacedStockRims(indices, vertices, mesh, fit, look, stance);
+        for (int i = 0; i < vertices.Length; i += 13) { vertices[i] += Pad; vertices[i + 1] += Pad; }
         for (int i = 0; i < parts.Indices.Count; i++) indices[mesh.Indices.Length + i] = parts.Indices[i] + count;
         for (int i = 0; i < wheels.Indices.Count; i++) indices[mesh.Indices.Length + parts.Indices.Count + i] = wheels.Indices[i] + count + partCount;
 

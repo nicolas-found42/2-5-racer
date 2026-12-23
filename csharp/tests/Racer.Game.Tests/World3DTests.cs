@@ -249,13 +249,36 @@ public class World3DTests
             var (rcx, rcz) = CarKit.WheelCenter(mesh, rw);
             var (fcx, fcz) = CarKit.WheelCenter(mesh, fw);
 
-            // 1. Stock WheelRig hubs match CarKit.WheelCenter concentrically
-            var (_, hx0, _, hz0) = CarRaster3D.InspectWheelRig(model, mesh, fit);
+            // 1. Stock WheelRig hubs match CarKit.WheelCenter concentrically, and every discrete circular tire/rim barrel is tagged
+            var (corner0, hx0, _, hz0) = CarRaster3D.InspectWheelRig(model, mesh, fit);
             double stockErr = Math.Max(
                 Math.Max(Math.Abs(hx0[1] - rcx), Math.Abs(hz0[1] - rcz)),
                 Math.Max(Math.Abs(hx0[4] - fcx), Math.Abs(hz0[4] - fcz)));
             if (stockErr > 0.05)
                 failures.Add($"{spec.Id}: stock hub mismatch {stockErr:F3}");
+
+            double midX0 = 0.5 * (rcx + fcx);
+            foreach (var sc in CarKit.GetStockComponents(mesh))
+            {
+                if (sc.Count < 30 || corner0[sc.SampleVert] != 0) continue;
+                double dx = sc.MaxX - sc.MinX, dz = sc.MaxZ - sc.MinZ;
+                double maxD = Math.Max(dx, dz), compR = 0.5 * maxD;
+                if (dx <= 10.0 || dz <= 10.0 || Math.Abs(dx - dz) > 0.08 * maxD) continue;
+                if (sc.OwnMaxR2 > compR * compR * (1.08 * 1.08)) continue;
+                if (sc.MinZ < -0.6 || sc.MinZ > 3.0) continue;
+                double cx = 0.5 * (sc.MinX + sc.MaxX), cz = 0.5 * (sc.MinZ + sc.MaxZ);
+                bool front = cx >= midX0;
+                var w = front ? fw : rw;
+                var (wx, wz) = front ? (fcx, fcz) : (rcx, rcz);
+                if (Math.Abs(cx - wx) > 2.5 || Math.Abs(cz - wz) > 2.5) continue;
+                bool onOneSide = (sc.MinY > w.CenterY + 2.0 && sc.MaxY <= w.CenterY + w.Face + 1.0)
+                    || (sc.MaxY < w.CenterY - 2.0 && sc.MinY >= w.CenterY - (w.Face + 1.0));
+                if (onOneSide && compR <= w.R + 2.5)
+                {
+                    failures.Add($"{spec.Id}: untagged discrete {(front ? "front" : "rear")} tire/rim component ({sc.Count}v, R={compR:F2})");
+                    break;
+                }
+            }
 
             // 2. Aftermarket rim composite: flush lip (<= Face + 0.35), concentric WheelRig hub, and safe stock culling
             var (cMesh, cModel) = CarKit.Resolve(mesh, model, rimLook);
@@ -308,5 +331,38 @@ public class World3DTests
 
         Assert.True(checkedCars >= 1200, $"Expected >=1200 wheeled catalog cars checked, got {checkedCars}");
         Assert.True(failures.IsEmpty, $"Wheel invariants failed on {failures.Count} cars:\n" + string.Join("\n", failures.Take(20)));
+    }
+
+    [Fact]
+    public void OffCenterHubsTagEntireTireBarrelWithoutGrabbingWheelArchLiners()
+    {
+        string dataDir = Paths.DataDir();
+
+        // 1. Nissan 240SX '98: fit.json front hub is shifted 2.53 voxels from the real wheel.
+        //    Measured center must lock onto (128.62, 11.68), tag the 480v front tire+barrel,
+        //    and leave the rear arch-backing quads at X ~ 114.6 untagged (no stray 9 o'clock sliver).
+        var s240 = Catalog.ById["mcla_vp_nsn_240sx_98"];
+        var fit240 = CarFit.For(s240.Id)!;
+        var mesh240 = CarMeshData.Load(dataDir, s240.Id, s240.Version);
+        var (corner240, hx240, _, hz240) = CarRaster3D.InspectWheelRig(CarModel.Get(s240.Id, 0), mesh240, fit240);
+        Assert.InRange(hx240[4], 128.4, 128.8);
+        Assert.InRange(hz240[4], 11.5, 11.9);
+        var v240 = mesh240.Vertices;
+        int taggedRearArchQuads = 0;
+        for (int vi = 0, i = 0; vi < corner240.Length; vi++, i += 13)
+            if (corner240[vi] == 4 && v240[i] < 115.5f) taggedRearArchQuads++;
+        Assert.Equal(0, taggedRearArchQuads);
+        Assert.Contains(CarKit.GetStockComponents(mesh240), sc => sc.Count == 480 && sc.MinX > 116 && corner240[sc.SampleVert] == 4);
+
+        // 2. Mitsubishi Evo X '08: high circular wheel-arch liner (Z=[7.7..27.7]) must never be tagged as a wheel.
+        var evo = Catalog.ById["mcla_vpd_mit_evox_08"];
+        var fitEvo = CarFit.For(evo.Id)!;
+        var meshEvo = CarMeshData.Load(dataDir, evo.Id, evo.Version);
+        var (cornerEvo, _, _, _) = CarRaster3D.InspectWheelRig(CarModel.Get(evo.Id, 0), meshEvo, fitEvo);
+        var vEvo = meshEvo.Vertices;
+        int taggedHighArchVerts = 0;
+        for (int vi = 0, i = 0; vi < cornerEvo.Length; vi++, i += 13)
+            if (cornerEvo[vi] is 3 or 4 && vEvo[i + 2] > 26.0f) taggedHighArchVerts++;
+        Assert.Equal(0, taggedHighArchVerts);
     }
 }

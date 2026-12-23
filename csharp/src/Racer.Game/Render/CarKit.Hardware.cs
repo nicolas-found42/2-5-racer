@@ -30,7 +30,7 @@ public static partial class CarKit
 
     // Cull stock inner-rim triangles when an aftermarket rim replaces them so stock spokes never poke
     // through the recessed aftermarket barrel/rotor while preserving 100% of the stock tyre and inner backing.
-    private static void HideReplacedStockRims(int[] indices, CarMeshData source, CarFit f, CarLook look)
+    private static void HideReplacedStockRims(int[] indices, float[] vertices, CarMeshData source, CarFit f, CarLook look, Stance stance)
     {
         if (!f.HasWheels || f.IsBike) return;
         int frontFamily = Pick(look, "rims");
@@ -48,14 +48,22 @@ public static partial class CarKit
             if (fam == 0) continue;
 
             var w = f.WheelAt(axle)!.Value;
-            var (wx, wz) = WheelCenter(source, w);
+            var mw = MeasureWheel(source, w);
+            double wx = mw.X, wz = mw.Z;
+            double wheelR = mw.FromTire ? Math.Min(w.R, mw.R) : w.R;
             int axleSize = Math.Clamp(axle == 0 && rearSize > 0 ? rearSize : size, 0, 4);
-            double rim0 = Math.Clamp(w.Rim, w.R * 0.55, w.R * 0.77);
-            double rim = rim0 + (w.R * 0.83 - rim0) * axleSize / 4;
+            double rim0 = Math.Clamp(w.Rim, wheelR * 0.55, wheelR * 0.77);
+            double rim = rim0 + (wheelR * 0.83 - rim0) * axleSize / 4;
             if (assembly is { Diameter: > 0 }) rim = assembly.Diameter * .0254 * 18;
-            double cover = Math.Clamp(Math.Max(w.Rim * 1.05, rim), rim, w.R * 0.995);
+            double maxSafeR = Math.Min(wheelR * 0.995, Math.Max(rim, wz - 0.42));
+            double cover = Math.Clamp(Math.Max(w.Rim * 1.05, rim), rim, maxSafeR);
             double cullR2 = cover * cover * 1.01;
             double midY = w.Inner + Math.Max(0.8, (w.Face - w.Inner) * 0.36);
+            double flange = Math.Clamp(.18 * rim, .84, 1.9);
+            double recess = Math.Min(flange * 0.94, Math.Max(0.4, (w.Face - w.Inner) * 0.42));
+            double faceY = w.Face + stance.Push + AxleOffset(look.Build, axle, w) + stance.Width;
+            double backY = Math.Max(midY, faceY - recess - 0.05);
+            double tuckR2 = (rim * 0.92) * (rim * 0.92);
 
             for (int i = 0; i < source.Indices.Length; i += 3)
             {
@@ -72,6 +80,20 @@ public static partial class CarKit
                 double dxc = v[c] - wx, dzc = v[c + 2] - wz;
                 if (dxa * dxa + dza * dza < cullR2 && dxb * dxb + dzb * dzb < cullR2 && dxc * dxc + dzc * dzc < cullR2)
                     indices[i + 1] = indices[i + 2] = indices[i];
+            }
+
+            // Tuck any remaining stock inner-sidewall vertices inside the open rim window (e.g. flat GT4
+            // sidewall rings spanning r_inner < rim to r_outer > cover) behind the recessed aftermarket bowl
+            // so they never occlude the rotor or painted brake caliper.
+            for (int i = 0; i < v.Length; i += 13)
+            {
+                if (((int)v[i + 9] & 128) != 0) continue;
+                double dx = v[i] - wx, dz = v[i + 2] - wz;
+                if (dx * dx + dz * dz >= tuckR2) continue;
+                double dy = vertices[i + 1] - w.CenterY;
+                double ay = Math.Abs(dy);
+                if (ay > backY && ay <= faceY + 0.5)
+                    vertices[i + 1] = (float)(w.CenterY + Math.Sign(dy) * backY);
             }
         }
     }

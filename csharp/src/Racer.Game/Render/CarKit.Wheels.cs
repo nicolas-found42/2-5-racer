@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Racer.Core;
 
 namespace Racer.Game.Render;
@@ -83,12 +84,157 @@ public static partial class CarKit
         return width == 0 ? 0 : (width * 1.27 - (rim?.Offset ?? 0)) / 28 - (w.Face - w.Inner) / 2;
     }
 
-    /// <summary>Refines a wheel's (X, Z) center from the stock tyre vertices when available, so aftermarket rims and 3D spin hubs share one concentric center.</summary>
-    internal static (double X, double Z) WheelCenter(CarMeshData? source, Wheel w, double pad = 0)
+    internal readonly record struct MeasuredWheel(double X, double Z, double R, double Inner, bool FromTire);
+
+    internal readonly record struct StockComp(
+        double MinX, double MaxX, double MinY, double MaxY, double MinZ, double MaxZ,
+        double OwnMaxR2, int Flags, int Count, int SampleVert);
+
+    private static readonly ConditionalWeakTable<CarMeshData, StockComp[]> StockCompCache = [];
+
+    internal static StockComp[] GetStockComponents(CarMeshData source)
     {
-        if (source == null) return (w.X, w.Z);
+        if (StockCompCache.TryGetValue(source, out var cached)) return cached;
         var v = source.Vertices;
-        double minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+        int nVerts = v.Length / 13;
+        if (nVerts == 0) return [];
+
+        var parent = new int[nVerts];
+        for (int vi = 0; vi < nVerts; vi++) parent[vi] = vi;
+        static int Find(int[] p, int x)
+        {
+            while (p[x] != x) { p[x] = p[p[x]]; x = p[x]; }
+            return x;
+        }
+        var indices = source.Indices;
+        for (int tri = 0; tri < indices.Length; tri += 3)
+        {
+            int ia = indices[tri], ib = indices[tri + 1], ic = indices[tri + 2];
+            if (ia == ib || ib == ic) continue;
+            if ((((int)v[ia * 13 + 9] | (int)v[ib * 13 + 9] | (int)v[ic * 13 + 9]) & WheelMaterial) != 0) continue;
+            int ra = Find(parent, ia), rb = Find(parent, ib), rc = Find(parent, ic);
+            if (ra != rb) parent[rb] = ra;
+            ra = Find(parent, ia);
+            if (ra != rc) parent[rc] = ra;
+        }
+
+        var cMinX = new double[nVerts]; var cMaxX = new double[nVerts];
+        var cMinY = new double[nVerts]; var cMaxY = new double[nVerts];
+        var cMinZ = new double[nVerts]; var cMaxZ = new double[nVerts];
+        var cFlags = new int[nVerts]; var cCnt = new int[nVerts];
+        Array.Fill(cMinX, 1e9); Array.Fill(cMaxX, -1e9);
+        Array.Fill(cMinY, 1e9); Array.Fill(cMaxY, -1e9);
+        Array.Fill(cMinZ, 1e9); Array.Fill(cMaxZ, -1e9);
+        for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
+        {
+            int fl = (int)v[i + 9];
+            if ((fl & WheelMaterial) != 0) continue;
+            int root = Find(parent, vi);
+            double vx = v[i], vy = v[i + 1], vz = v[i + 2];
+            if (vx < cMinX[root]) cMinX[root] = vx;
+            if (vx > cMaxX[root]) cMaxX[root] = vx;
+            if (vy < cMinY[root]) cMinY[root] = vy;
+            if (vy > cMaxY[root]) cMaxY[root] = vy;
+            if (vz < cMinZ[root]) cMinZ[root] = vz;
+            if (vz > cMaxZ[root]) cMaxZ[root] = vz;
+            cFlags[root] |= fl;
+            cCnt[root]++;
+        }
+
+        var cOwnMaxR2 = new double[nVerts];
+        for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
+        {
+            int fl = (int)v[i + 9];
+            if ((fl & WheelMaterial) != 0) continue;
+            int root = Find(parent, vi);
+            if (cCnt[root] < 16 || (cFlags[root] & (128 | 256)) != 0) continue;
+            double dx = v[i] - 0.5 * (cMinX[root] + cMaxX[root]);
+            double dz = v[i + 2] - 0.5 * (cMinZ[root] + cMaxZ[root]);
+            double r2 = dx * dx + dz * dz;
+            if (r2 > cOwnMaxR2[root]) cOwnMaxR2[root] = r2;
+        }
+
+        var list = new List<StockComp>();
+        for (int root = 0; root < nVerts; root++)
+        {
+            if (cCnt[root] < 16 || (cFlags[root] & (128 | 256)) != 0) continue;
+            list.Add(new StockComp(
+                cMinX[root], cMaxX[root], cMinY[root], cMaxY[root], cMinZ[root], cMaxZ[root],
+                cOwnMaxR2[root], cFlags[root], cCnt[root], root));
+        }
+        var result = list.ToArray();
+        StockCompCache.AddOrUpdate(source, result);
+        return result;
+    }
+
+    /// <summary>
+    /// Measures a wheel axle's true concentric center, outer radius, and inner tread boundary directly from
+    /// discrete circular stock tire components (falling back to vertex-annulus refinement on welded meshes).
+    /// Shared by aftermarket rim construction, stock rim culling, and 3D WheelRig animation.
+    /// </summary>
+    internal static MeasuredWheel MeasureWheel(CarMeshData? source, Wheel w, double pad = 0)
+    {
+        if (source == null) return new MeasuredWheel(w.X, w.Z, w.R, w.Inner, false);
+        var comps = GetStockComponents(source);
+        double minSide = w.Inner <= 1.2 ? -0.1 : 1.5;
+        double maxSide = w.Face + 0.55;
+        double bestR = -1;
+
+        for (int ci = 0; ci < comps.Length; ci++)
+        {
+            ref readonly var c = ref comps[ci];
+            double minX = c.MinX - pad, maxX = c.MaxX - pad;
+            double minY = c.MinY - pad, maxY = c.MaxY - pad;
+            double dx = maxX - minX, dz = c.MaxZ - c.MinZ;
+            double maxD = Math.Max(dx, dz);
+            double compR = 0.5 * maxD;
+            if (dx <= 6.0 || dz <= 6.0 || Math.Abs(dx - dz) > 0.06 * maxD) continue;
+            // True inscribed-circle guard: rejects squares (sqrt(2)) and partial 270-deg arcs (~1.2-1.35)
+            if (c.OwnMaxR2 > compR * compR * (1.06 * 1.06)) continue;
+            if (c.MinZ < -0.6 || c.MinZ > 3.0) continue;
+            double cx = 0.5 * (minX + maxX), cz = 0.5 * (c.MinZ + c.MaxZ);
+            if (Math.Abs(cx - w.X) > 3.0 || Math.Abs(cz - w.Z) > 2.8) continue;
+            if (compR < w.R * 0.78 || compR > w.R + 2.0) continue;
+            bool allR = minY >= w.CenterY + minSide && maxY <= w.CenterY + maxSide;
+            bool allL = maxY <= w.CenterY - minSide && minY >= w.CenterY - maxSide;
+            if (!allR && !allL) continue;
+            if (compR > bestR) bestR = compR;
+        }
+
+        if (bestR > 0)
+        {
+            double sx = 0, sz = 0, sw = 0, minIn = w.Inner;
+            for (int ci = 0; ci < comps.Length; ci++)
+            {
+                ref readonly var c = ref comps[ci];
+                double minX = c.MinX - pad, maxX = c.MaxX - pad;
+                double minY = c.MinY - pad, maxY = c.MaxY - pad;
+                double dx = maxX - minX, dz = c.MaxZ - c.MinZ;
+                double maxD = Math.Max(dx, dz);
+                double compR = 0.5 * maxD;
+                if (compR < bestR - 0.5) continue;
+                if (dx <= 6.0 || dz <= 6.0 || Math.Abs(dx - dz) > 0.06 * maxD) continue;
+                if (c.OwnMaxR2 > compR * compR * (1.06 * 1.06)) continue;
+                if (c.MinZ < -0.6 || c.MinZ > 3.0) continue;
+                double cx = 0.5 * (minX + maxX), cz = 0.5 * (c.MinZ + c.MaxZ);
+                if (Math.Abs(cx - w.X) > 3.0 || Math.Abs(cz - w.Z) > 2.8) continue;
+                if (compR < w.R * 0.78 || compR > w.R + 2.0) continue;
+                bool allR = minY >= w.CenterY + minSide && maxY <= w.CenterY + maxSide;
+                bool allL = maxY <= w.CenterY - minSide && minY >= w.CenterY - maxSide;
+                if (!allR && !allL) continue;
+                double minAy = allR ? minY - w.CenterY : w.CenterY - maxY;
+                if (minAy < minIn) minIn = minAy;
+                double wt = c.Count;
+                sx += cx * wt;
+                sz += cz * wt;
+                sw += wt;
+            }
+            if (sw > 0) return new MeasuredWheel(sx / sw, sz / sw, bestR, minIn, true);
+        }
+
+        // Welded-mesh fallback: refine (X, Z) from stock tyre annulus vertices around CarFit's nominal hub
+        var v = source.Vertices;
+        double vMinX = 1e9, vMaxX = -1e9, vMinZ = 1e9, vMaxZ = -1e9;
         int cnt = 0;
         double innerLim = w.Inner <= 1.2 ? -0.1 : w.Inner - 2.2;
         double outerLim = w.Face + 0.35;
@@ -102,18 +248,28 @@ public static partial class CarKit
             double dx = vx - w.X, dz = vz - w.Z;
             double r2 = dx * dx + dz * dz;
             if (r2 < rLo || r2 > rHi) continue;
-            if (vx < minX) minX = vx;
-            if (vx > maxX) maxX = vx;
-            if (vz < minZ) minZ = vz;
-            if (vz > maxZ) maxZ = vz;
+            if (vx < vMinX) vMinX = vx;
+            if (vx > vMaxX) vMaxX = vx;
+            if (vz < vMinZ) vMinZ = vz;
+            if (vz > vMaxZ) vMaxZ = vz;
             cnt++;
         }
-        if (cnt < 24) return (w.X, w.Z);
-        double cx = 0.5 * (minX + maxX), cz = 0.5 * (minZ + maxZ);
-        double rx = 0.5 * (maxX - minX), rz = 0.5 * (maxZ - minZ);
-        if (Math.Abs(cx - w.X) > 1.2 || Math.Abs(cz - w.Z) > 1.2) return (w.X, w.Z);
-        if (Math.Abs(rx - w.R) > 1.4 || Math.Abs(rz - w.R) > 1.4 || Math.Abs(rx - rz) > 1.0) return (w.X, w.Z);
-        return (cx, cz);
+        if (cnt >= 24)
+        {
+            double cx = 0.5 * (vMinX + vMaxX), cz = 0.5 * (vMinZ + vMaxZ);
+            double rx = 0.5 * (vMaxX - vMinX), rz = 0.5 * (vMaxZ - vMinZ);
+            if (Math.Abs(cx - w.X) <= 1.2 && Math.Abs(cz - w.Z) <= 1.2
+                && Math.Abs(rx - w.R) <= 1.4 && Math.Abs(rz - w.R) <= 1.4 && Math.Abs(rx - rz) <= 1.0)
+                return new MeasuredWheel(cx, cz, w.R, w.Inner, false);
+        }
+        return new MeasuredWheel(w.X, w.Z, w.R, w.Inner, false);
+    }
+
+    /// <summary>Refines a wheel's (X, Z) center from the stock tyre vertices when available, so aftermarket rims and 3D spin hubs share one concentric center.</summary>
+    internal static (double X, double Z) WheelCenter(CarMeshData? source, Wheel w, double pad = 0)
+    {
+        var m = MeasureWheel(source, w, pad);
+        return (m.X, m.Z);
     }
 
     /// <summary>Aftermarket wheels, tyre sidewalls, brakes and wheel details on all four corners. Empty for stock.</summary>
@@ -149,24 +305,27 @@ public static partial class CarKit
             int rubber = look.Build?.At(prefix + "t") is { Diameter: > 0 } && tyres == 0 ? 1 : tyres;
             if (look.Build != null && look.Build.At(prefix + "t") == null) rubber = 0;
             if (fam == 0 && rubber == 0) continue;
+            var mw = MeasureWheel(source, w);
+            double wx = mw.X, wz = mw.Z;
+            double wheelR = mw.FromTire ? Math.Min(w.R, mw.R) : w.R;
             int axleSize = Math.Clamp(axle == 0 && rearSize > 0 ? rearSize : size, 0, 4);
             // Aftermarket rims start at the stock size (kept between 55 and 77 % of the tyre so sports cars keep their
             // true low-profile wheel proportion instead of shrinking into a balloon sidewall) and plus-size cleanly to 83 %.
-            double rim0 = Math.Clamp(w.Rim, w.R * 0.55, w.R * 0.77);
-            double rim = fam > 0 ? rim0 + (w.R * 0.83 - rim0) * axleSize / 4 : w.Rim;
+            double rim0 = Math.Clamp(w.Rim, wheelR * 0.55, wheelR * 0.77);
+            double rim = fam > 0 ? rim0 + (wheelR * 0.83 - rim0) * axleSize / 4 : Math.Min(w.Rim, wheelR * 0.92);
             double offset = AxleOffset(look.Build, axle, w);
             if (assembly is { Diameter: > 0 })
             {
                 rim = assembly.Diameter * .0254 * 18;
 
             }
-            double cover = Math.Clamp(Math.Max(w.Rim * 1.05, rim), rim, w.R * 0.995);
+            double maxSafeR = Math.Min(wheelR * 0.995, Math.Max(rim, wz - 0.42));
+            double cover = Math.Clamp(Math.Max(w.Rim * 1.05, rim), rim, maxSafeR);
             double flange = Clamp(.18 * rim, .84, 1.9);
             // Seat the aftermarket rim barrel inside the tyre so its outer lip finishes flush with the tyre sidewall
             // instead of protruding +1.7 voxels past w.Face!
             double recess = fam > 0 ? Math.Min(flange * 0.94, Math.Max(0.4, (w.Face - w.Inner) * 0.42)) : 0;
             double faceY = w.Face + stance.Push + offset + extraWidth;
-            var (wx, wz) = WheelCenter(source, w);
             double cCos = Math.Cos(camberAngle), cSin = Math.Sin(camberAngle);
             foreach (int side in new[] { -1, 1 })
             {
@@ -175,13 +334,16 @@ public static partial class CarKit
                 var cRim = new V3(wx, cWall.Y - side * cCos * recess, cWall.Z - cSin * recess);
                 var wall = new Corner(b, cWall, side, camberAngle, rim);
                 var wheel = new Corner(b, cRim, side, camberAngle, rim);
-                if (fam > 0 && rubber == 0 && rim < w.R * .92)
+                if (fam > 0 && rubber == 0 && rim < wheelR * .92)
                 {
-                    double shoulder = rim + (w.R - rim) * .34;
-                    wall.Turn(rim * .98, .02, shoulder, .10, 0x191a1e, 20);
-                    wall.Turn(shoulder, .10, shoulder + .06 * w.R, .0, 0x101114, 12);
+                    double shoulder = Math.Min(maxSafeR - 0.06 * wheelR, rim + (wheelR - rim) * .34);
+                    if (shoulder > rim)
+                    {
+                        wall.Turn(rim * .98, .02, shoulder, .10, 0x191a1e, 20);
+                        wall.Turn(shoulder, .10, shoulder + .06 * wheelR, .0, 0x101114, 12);
+                    }
                 }
-                if (rubber > 0) Sidewall(wall, rubber, rim, w.R);
+                if (rubber > 0) Sidewall(wall, rubber, rim, Math.Min(wheelR, Math.Max(rim + 0.5, wz - 0.42)));
                 if (fam > 0) Rim(wheel, fam, rim, cover, rimRgb, brake is { Color: > 0 } ? brake.Color : caliper, chrome, trim, extraWidth);
             }
         }
