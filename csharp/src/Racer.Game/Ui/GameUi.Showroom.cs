@@ -21,7 +21,7 @@ public sealed partial class GameUi
             ("Top speed", (c, s) => ForzaPhysics.TopSpeedUnits(c, s) / ForzaPhysics.MphToUnitsPerSec, 110, 255),
             ("Power", (c, s) => ForzaPhysics.For(c).EffectivePeakKw(s) * 1.341022, 90, 850),
             ("Grip", (c, s) => ForzaPhysics.For(c).SimLat60G * s.Grip, .72, 1.35),
-            ("Steering", (c, _) => c.Steer, .99, 1.08),
+            ("Steering", (c, _) => ForzaPhysics.For(c).SteerFiltDeg, 12, 35),
         ];
         const float name = 92; float value = 84, track = width - name - value;
         foreach (var (label, get, lo, hi) in rows)
@@ -41,7 +41,7 @@ public sealed partial class GameUi
                 "Top speed" => $"{Speed(ForzaPhysics.TopSpeedUnits(car, a))} {SpeedUnit}",
                 "Power" => $"{get(car, a):0} hp",
                 "Grip" => $"{get(car, a):0.00} g",
-                _ => $"{get(car, a) * 100:0}",
+                _ => $"{get(car, a):0}\u00b0",
             };
             p.Mid(figure, x + width, cy, Face.Body600, Unit.Body, Col.Paint, Align.Right);
             y += 30;
@@ -107,7 +107,13 @@ public sealed partial class GameUi
         else Foot(Hint(Cue.Select, "Select", "focus"), Hint(Cue.Back, "Leave", "leave"));
     }
 
-    private static string Drive(CarSpec car) => car.Drive.ToUpperInvariant() switch { "RWD" => "rear-wheel drive", "FWD" => "front-wheel drive", "AWD" or "4WD" => "all-wheel drive", _ => car.Drive };
+    private static string Drive(CarSpec car) => ForzaPhysics.For(car).Drive switch
+    {
+        ForzaDrive.Rwd => "rear-wheel drive",
+        ForzaDrive.Fwd => "front-wheel drive",
+        ForzaDrive.Awd => "all-wheel drive",
+        _ => "rear-wheel drive",
+    };
 
     /// <summary>A value between two arrows at the right end of a row. Clicking an arrow is the same as pressing left or right.</summary>
     private void Stepper(SKRect r, string value, bool on, string action, SKColor? swatch = null, string? back = null)
@@ -139,28 +145,51 @@ public sealed partial class GameUi
     private static readonly (string Id, string Label)[] Sorts = [("price", "Price, low first"), ("high", "Price, high first"), ("fast", "Fastest"), ("name", "Name")];
     private static readonly (string Id, string Label)[] FrSorts = [("name", "Name"), ("fast", "Fastest"), ("power", "Power"), ("grip", "Grip")];
     private int _sort, _frSort;
-    private (string Cat, string Query, string SortId)? _dealerKey;
+    private (bool StockOnly, int CareerSig, string Cat, string Query, string SortId)? _dealerKey;
     private List<CarSpec> _dealerList = [];
 
     private (string Id, string Label) ActiveSort => _screen == "freeroam" ? FrSorts[_frSort] : Sorts[_sort];
 
-    private List<CarSpec> DealerCars()
+    private int CareerSortSignature()
     {
+        var h = new HashCode();
+        h.Add(D.Owned.Count);
+        h.Add(D.Shop.Labor);
+        foreach (var (id, sheet) in D.Shop.Cars)
+        {
+            if (D.Owned.GetValueOrDefault(id) == 0 || !Workshop.Supported(id)) continue;
+            h.Add(id, StringComparer.Ordinal);
+            h.Add(sheet.Profile());
+        }
+        return h.ToHashCode();
+    }
+
+    internal List<CarSpec> DealerCars()
+    {
+        bool stockOnly = _screen == "freeroam";
+        int careerSig = stockOnly ? 0 : CareerSortSignature();
         string q = _dealerQuery.Trim();
         string sortId = ActiveSort.Id;
-        if (_dealerKey == (_dealerCat, q, sortId)) return _dealerList;
+        var key = (stockOnly, careerSig, _dealerCat, q, sortId);
+        if (_dealerKey == key) return _dealerList;
+        _dealerList = RebuildDealerCars(stockOnly, q, sortId);
+        _dealerKey = key;
+        return _dealerList;
+    }
+
+    private List<CarSpec> RebuildDealerCars(bool stockOnly, string q, string sortId)
+    {
         var found = Cars.Where(c => (_dealerCat == "" || c.Category == _dealerCat) && CraftSearch.Matches(c, q));
-        _dealerList = [.. (sortId switch
+        Dynamics SortSetup(CarSpec c) => !stockOnly && D.Owned.GetValueOrDefault(c.Id) != 0 && Workshop.Supported(c.Id) ? D.Shop.Read(c.Id).Profile() : Dynamics.Standard;
+        return [.. (sortId switch
         {
             "high" => found.OrderByDescending(Street.Price),
-            "fast" => found.OrderByDescending(c => ForzaPhysics.TopSpeedUnits(c, Dynamics.Standard)),
-            "power" => found.OrderByDescending(c => ForzaPhysics.For(c).SimPeakKw),
-            "grip" => found.OrderByDescending(c => ForzaPhysics.For(c).SimLat60G),
+            "fast" => found.OrderByDescending(c => ForzaPhysics.TopSpeedUnits(c, SortSetup(c))),
+            "power" => found.OrderByDescending(c => ForzaPhysics.For(c).EffectivePeakKw(SortSetup(c))),
+            "grip" => found.OrderByDescending(c => ForzaPhysics.For(c).SimLat60G * SortSetup(c).Grip),
             "name" => found.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase),
             _ => found.OrderBy(Street.Price),
         }).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
-        _dealerKey = (_dealerCat, q, sortId);
-        return _dealerList;
     }
 
     private CarSpec FirstForSale() => DealerCars().FirstOrDefault(c => D.Owned.GetValueOrDefault(c.Id) == 0) ?? Cars[0];

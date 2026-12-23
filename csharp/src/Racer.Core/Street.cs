@@ -173,9 +173,7 @@ public static class Street
         else { px = Shops[0].X; py = Shops[0].Y; pa = Shops[0].A; }
         car.X = px; car.Y = py; car.A = pa;
         if (run.World.SanDiego is { } sdReset) { car.GroundZ = sdReset.HeightAt(px, py); car.Z = 0; }
-        car.Vx = 0; car.Vy = 0; car.Speed = 0; car.Vf = 0; car.Vl = 0; car.W = 0; car.Steer = 0; car.Lerp = false;
-        car.SteerAngle = 0; car.WheelSteer = 0; car.Ax = 0; car.Ay = 0; car.Gear = 1; car.ShiftCutT = 0;
-        Array.Clear(car.WheelOmega);
+        car.ResetPhysicsState();
     }
 
     private static readonly Dictionary<Place, List<Pt>[]> RaceLegCache = [];

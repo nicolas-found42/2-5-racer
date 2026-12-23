@@ -14,9 +14,10 @@ public sealed partial class GameUi
         area.Inflate(-24, 0);
         area.Top = Math.Max(area.Top, area.Bottom - area.Width);
         _p.Box(area, Col.Rail.A(.96));
-        // what the change does, in numbers (matching Sim.StepCar effective Forza 4 top speed & power!)
+        // what the change does, in numbers (matching Sim.StepCar effective Forza 4 top speed & wheel pull!)
         double topNow = ForzaPhysics.TopSpeedUnits(car, a), topNew = ForzaPhysics.TopSpeedUnits(car, b);
-        (string, string, double)[] facts = [("Pull", $"{b.Power * 100:0}%", b.Power - a.Power), ("Grip", $"{b.Grip * 100:0}%", b.Grip - a.Grip), ("Top speed", $"{Speed(topNew)} {SpeedUnit}", topNew - topNow)];
+        double pullNow = a.Power * a.FinalDriveScale, pullNew = b.Power * b.FinalDriveScale;
+        (string, string, double)[] facts = [("Pull", $"{pullNew * 100:0}%", pullNew - pullNow), ("Grip", $"{b.Grip * 100:0}%", b.Grip - a.Grip), ("Top speed", $"{Speed(topNew)} {SpeedUnit}", topNew - topNow)];
         for (int i = 0; i < 3; i++)
         {
             float fx = area.Left + 24 + i * (area.Width - 48) / 3;
@@ -27,8 +28,19 @@ public sealed partial class GameUi
         using var ink = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1, Color = Col.Line };
         for (int i = 0; i <= 4; i++) c.DrawLine(x, y - h * i / 4, x + w, y - h * i / 4, ink);
         double vmax = Math.Max(topNow, topNew);
-        double Peak(Dynamics setup) => Math.Max(1.0, Sim.DriveForce(car, setup, 0) * ForzaPhysics.TopSpeedUnits(car, setup) / 3.2);
-        double peak = Math.Max(Peak(a), Peak(b)) * 1.12;
+        double SamplePeak(Dynamics setup)
+        {
+            double lim = ForzaPhysics.TopSpeedUnits(car, setup);
+            double best = 1.0;
+            for (int i = 1; i <= 100; i++)
+            {
+                double v = lim * i / 100;
+                double p = v * Sim.DriveForce(car, setup, v);
+                if (p > best) best = p;
+            }
+            return best;
+        }
+        double peak = Math.Max(SamplePeak(a), SamplePeak(b)) * 1.12;
         void Curve(Dynamics setup, SKColor color)
         {
             double lim = ForzaPhysics.TopSpeedUnits(car, setup);
@@ -43,7 +55,7 @@ public sealed partial class GameUi
         }
         Curve(a, Col.Faint); Curve(b, Col.Paint);
         float cy = area.Top + 98;
-        _p.Mid("Engine power", x, cy, Face.Body700, Unit.Body, Col.Paint);
+        _p.Mid("Wheel power", x, cy, Face.Body700, Unit.Body, Col.Paint);
         void Key(string text, float right, SKColor col)
         {
             _p.Mid(text, right, cy, Face.Body600, Unit.Body, Col.Dim, Align.Right);

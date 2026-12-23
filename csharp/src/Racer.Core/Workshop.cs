@@ -14,9 +14,9 @@ public record AssemblyItem(Component Root, List<Component> Children)
     public IEnumerable<Component> Parts() => Children.Prepend(Root);
 }
 public record Dial(string Name, int Min, int Max, int Step, int Stock, string Unit);
-public readonly record struct Dynamics(double Power, double Limit, double Grip, double Spring, double Rebound)
+public readonly record struct Dynamics(double Power, double Limit, double Grip, double Spring, double Rebound, double FinalDriveScale = 1.0)
 {
-    public static Dynamics Standard => new(1, 1, 1, 1, 1);
+    public static Dynamics Standard => new(1, 1, 1, 1, 1, 1);
 }
 
 public sealed class BuildSheet
@@ -25,14 +25,23 @@ public sealed class BuildSheet
     public int[] Tune { get; set; } = Workshop.Dials.Select(d => d.Stock).ToArray();
     public Component? At(string slot) => Parts.GetValueOrDefault(slot);
     public string? Blocker() => Workshop.Sockets.FirstOrDefault(s => s.Required && !Parts.ContainsKey(s.Id))?.Name;
-    public int MassDelta() => Parts.Values.Sum(p => p.Grams);
+    public int MassDelta()
+    {
+        int total = 0;
+        foreach (var p in Parts.Values) total += p.Grams;
+        return total;
+    }
+
     public Dynamics Profile(int[]? draft = null)
     {
         var t = draft ?? Tune;
         double gearing = t[3] / 3730.0;
-        double power = 1 + Parts.Values.Sum(p => p.Power) / 100.0 + (t[4] - 850) * .00012;
-        return new(power * gearing / (1 + MassDelta() / 1400000.0), 1 / gearing,
-            1 - Math.Abs(t[5] - 32000) * .00001, t[0] / 68000.0, t[1] / 650.0);
+        int partPower = 0, massDelta = 0;
+        foreach (var p in Parts.Values) { partPower += p.Power; massDelta += p.Grams; }
+        double power = (1 + partPower / 100.0 + (t[4] - 850) * .00012)
+                       / (1 + massDelta / 1400000.0);
+        return new(power, 1 / gearing,
+            1 - Math.Abs(t[5] - 32000) * .00001, t[0] / 68000.0, t[1] / 650.0, gearing);
     }
 
     public BuildSheet Copy() => new() { Parts = new(Parts), Tune = (int[])Tune.Clone() };

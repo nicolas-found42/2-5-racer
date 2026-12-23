@@ -152,7 +152,7 @@ public sealed partial class GameUi
     {
         _app.State = GameState.Paused;
         _ang = .48;
-        _dealerCat = ""; _dealerQuery = "";
+        _dealerCat = ""; _dealerQuery = ""; _dealerKey = null;
         _selected = place == Street.Shops[0] ? Catalog.ById[D.Car] : FirstForSale();
         Show(place.Id);
     }
@@ -162,7 +162,7 @@ public sealed partial class GameUi
         _openedFrom = from;
         if (from != "title") _app.State = GameState.Paused;
         _ang = .48;
-        _dealerCat = ""; _dealerQuery = "";
+        _dealerCat = ""; _dealerQuery = ""; _dealerKey = null;
         _selected = from != "title" && Run?.FreeRoam == true ? Run.Car.Spec : Catalog.ById[D.Car];
         Show("freeroam");
     }
