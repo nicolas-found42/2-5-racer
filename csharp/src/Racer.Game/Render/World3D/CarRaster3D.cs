@@ -268,17 +268,25 @@ public sealed class CarRaster3D
                     }
                 }
             }
-            if (!fit.IsBike)
+            if (!fit.IsBike && fit.HasWheels && fit.WheelAt(0) is { } rw0 && fit.WheelAt(1) is { } fw0)
             {
                 for (int c = 1; c <= 4; c++)
                 {
                     if (tCnt[c] < 16) continue;
-                    double mx = 0.5 * (tMinX[c] + tMaxX[c]);
-                    double my = 0.5 * (tMinY[c] + tMaxY[c]);
-                    double mz = 0.5 * (tMinZ[c] + tMaxZ[c]);
-                    if (Math.Abs(mx - HubX[c]) <= 2.0) HubX[c] = mx;
-                    HubY[c] = my;
-                    if (Math.Abs(mz - HubZ[c]) <= 2.0) HubZ[c] = mz;
+                    var w = c >= 3 ? fw0 : rw0;
+                    double rx = 0.5 * (tMaxX[c] - tMinX[c]);
+                    double rz = 0.5 * (tMaxZ[c] - tMinZ[c]);
+                    // Only refine (HubX, HubZ) when the tagged stock vertices form a complete circular tyre envelope;
+                    // partial/clipped wheel meshes (e.g. ex rear tyre) retain their fitted CarFit hub with zero eccentric shift.
+                    if (Math.Abs(rx - w.R) <= 1.4 && Math.Abs(rz - w.R) <= 1.4 && Math.Abs(rx - rz) <= 1.0)
+                    {
+                        double mx = 0.5 * (tMinX[c] + tMaxX[c]);
+                        double mz = 0.5 * (tMinZ[c] + tMaxZ[c]);
+                        if (Math.Abs(mx - HubX[c]) <= 1.5) HubX[c] = mx;
+                        if (Math.Abs(mz - HubZ[c]) <= 1.5) HubZ[c] = mz;
+                    }
+                    if (tMaxY[c] - tMinY[c] >= Math.Max(1.0, (w.Face - w.Inner) * 0.55))
+                        HubY[c] = 0.5 * (tMinY[c] + tMaxY[c]);
                 }
             }
             HasWheels = kept > 0;
