@@ -83,8 +83,39 @@ public static partial class CarKit
         return width == 0 ? 0 : (width * 1.27 - (rim?.Offset ?? 0)) / 28 - (w.Face - w.Inner) / 2;
     }
 
+    /// <summary>Refines a wheel's (X, Z) center from the stock tyre vertices when available, so aftermarket rims sit concentrically inside the tyre.</summary>
+    internal static (double X, double Z) WheelCenter(CarMeshData? source, Wheel w)
+    {
+        if (source == null) return (w.X, w.Z);
+        var v = source.Vertices;
+        double minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+        int cnt = 0;
+        double innerLim = w.Inner <= 1.2 ? -0.1 : w.Inner - 2.2;
+        double outerLim = w.Face + 0.35;
+        double rHi = (w.R + 1.1) * (w.R + 1.1), rLo = (w.R * 0.72) * (w.R * 0.72);
+        for (int i = 0; i < v.Length; i += 13)
+        {
+            if (((int)v[i + 9] & 128) != 0) continue;
+            double ay = Math.Abs(v[i + 1] - w.CenterY);
+            if (ay <= innerLim || ay > outerLim) continue;
+            double dx = v[i] - w.X, dz = v[i + 2] - w.Z;
+            double r2 = dx * dx + dz * dz;
+            if (r2 < rLo || r2 > rHi) continue;
+            if (v[i] < minX) minX = v[i];
+            if (v[i] > maxX) maxX = v[i];
+            if (v[i + 2] < minZ) minZ = v[i + 2];
+            if (v[i + 2] > maxZ) maxZ = v[i + 2];
+            cnt++;
+        }
+        if (cnt < 24) return (w.X, w.Z);
+        double cx = 0.5 * (minX + maxX), cz = 0.5 * (minZ + maxZ);
+        if (Math.Abs(cx - w.X) > 1.2 || Math.Abs(cz - w.Z) > 1.2) return (w.X, w.Z);
+        if (Math.Abs(0.5 * (maxX - minX) - w.R) > 1.4 || Math.Abs(0.5 * (maxZ - minZ) - w.R) > 1.4) return (w.X, w.Z);
+        return (cx, cz);
+    }
+
     /// <summary>Aftermarket wheels, tyre sidewalls, brakes and wheel details on all four corners. Empty for stock.</summary>
-    public static Builder BuildWheels(CarFit fit, CarLook look, int body, Stance stance)
+    public static Builder BuildWheels(CarFit fit, CarLook look, int body, Stance stance, CarMeshData? source = null)
     {
         var b = new Builder { Gloss = 60, Flags = WheelMaterial };
         if (!fit.HasWheels || fit.IsBike) return b;
@@ -117,10 +148,10 @@ public static partial class CarKit
             if (look.Build != null && look.Build.At(prefix + "t") == null) rubber = 0;
             if (fam == 0 && rubber == 0) continue;
             int axleSize = Math.Clamp(axle == 0 && rearSize > 0 ? rearSize : size, 0, 4);
-            // Aftermarket rims start at the stock size (kept between 55 and 72 % of the tyre so there is sidewall to
-            // spare) and each plus size takes an even share of what is left up to a 81 % low-profile tyre.
-            double rim0 = Math.Clamp(w.Rim, w.R * 0.55, w.R * 0.72);
-            double rim = fam > 0 ? rim0 + (w.R * 0.81 - rim0) * axleSize / 4 : w.Rim;
+            // Aftermarket rims start at the stock size (kept between 55 and 77 % of the tyre so sports cars keep their
+            // true low-profile wheel proportion instead of shrinking into a balloon sidewall) and plus-size cleanly to 83 %.
+            double rim0 = Math.Clamp(w.Rim, w.R * 0.55, w.R * 0.77);
+            double rim = fam > 0 ? rim0 + (w.R * 0.83 - rim0) * axleSize / 4 : w.Rim;
             double offset = AxleOffset(look.Build, axle, w);
             if (assembly is { Diameter: > 0 })
             {
@@ -128,17 +159,25 @@ public static partial class CarKit
 
             }
             double cover = Math.Clamp(Math.Max(w.Rim * 1.05, rim), rim, w.R * 0.995);
+            double flange = Clamp(.18 * rim, .84, 1.9);
+            // Seat the aftermarket rim barrel inside the tyre so its outer lip finishes flush with the tyre sidewall
+            // instead of protruding +1.7 voxels past w.Face!
+            double recess = fam > 0 ? Math.Min(flange * 0.94, Math.Max(0.4, (w.Face - w.Inner) * 0.42)) : 0;
+            double faceY = w.Face + stance.Push + offset + extraWidth;
+            var (wx, wz) = WheelCenter(source, w);
             foreach (int side in new[] { -1, 1 })
             {
-                var c = new V3(w.X, w.CenterY + side * (w.Face + stance.Push + offset + extraWidth), w.Z);
-                var wheel = new Corner(b, c, side, camberAngle, rim);
+                var cWall = new V3(wx, w.CenterY + side * faceY, wz);
+                var cRim = new V3(wx, w.CenterY + side * (faceY - recess), wz);
+                var wall = new Corner(b, cWall, side, camberAngle, rim);
+                var wheel = new Corner(b, cRim, side, camberAngle, rim);
                 if (fam > 0 && rubber == 0 && rim < w.R * .92)
                 {
                     double shoulder = rim + (w.R - rim) * .34;
-                    wheel.Turn(rim * .98, .08, shoulder, .23, 0x191a1e, 20);
-                    wheel.Turn(shoulder, .23, shoulder + .06 * w.R, .01, 0x101114, 12);
+                    wall.Turn(rim * .98, .02, shoulder, .10, 0x191a1e, 20);
+                    wall.Turn(shoulder, .10, shoulder + .06 * w.R, .0, 0x101114, 12);
                 }
-                if (rubber > 0) Sidewall(wheel, rubber, rim, w.R);
+                if (rubber > 0) Sidewall(wall, rubber, rim, w.R);
                 if (fam > 0) Rim(wheel, fam, rim, cover, rimRgb, brake is { Color: > 0 } ? brake.Color : caliper, chrome, trim, extraWidth);
             }
         }
@@ -212,10 +251,10 @@ public static partial class CarKit
         {
             if (bevel) steps = Math.Max(steps, 3);
             double r = Radius, lip = Flange;
-            // The spoke face rises from the lug seat, crests just inside
-            // the flange and folds back down into the barrel.
-            double Face(double radius) => depth + lip * (.48 * Smooth((radius / r - .21) / .52)
-                - .23 * Smooth((radius / r - .72) / .18));
+            // The spoke face rises from the recessed lug seat, crests cleanly inside
+            // the outer flange lip (never protruding past it) and folds back into the barrel.
+            double Face(double radius) => depth + lip * (.36 * Smooth((radius / r - .21) / .52)
+                - .18 * Smooth((radius / r - .72) / .18));
             for (int i = 0; i < steps; i++)
             {
                 double t0 = (double)i / steps, t1 = (double)(i + 1) / steps;
@@ -291,7 +330,7 @@ public static partial class CarKit
     {
         int gloss = chrome ? 183 : 112, dark = 0x15171b, shade = Shade(rgb, 0.78);
         var (lip, lipGloss, lipInner) = LipLook(trim, rgb);
-        double face = w.Flange, spoke = face * (family is 9 or 10 ? .47 : .56);
+        double face = w.Flange, spoke = face * (family is 9 or 10 ? .36 : .44);
         // Hide the stock rim, then the brake, then the face. A dark bowl behind the spokes keeps the
         // negative space reading clearly from a distance so the wheel never flattens into a grey disc.
         w.Disc(cover, 0.06, dark, 10);

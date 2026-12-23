@@ -64,51 +64,152 @@ public sealed class CarRaster3D
                 var rw = rear.Value;
                 var fw = front.Value;
                 double midX = 0.5 * (rw.X + fw.X);
+
+                // Detect any aftermarket stance push/width offset from WheelMaterial vertices so widened builds stay 100% tagged
+                Span<double> extraOutY = stackalloc double[2];
+                for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
+                {
+                    if (((int)v[i + 9] & CarKit.WheelMaterial) == 0) continue;
+                    double vx = v[i] - pad, vy = v[i + 1] - pad;
+                    int axle = vx >= midX ? 1 : 0;
+                    var w = axle == 0 ? rw : fw;
+                    double over = Math.Abs(vy - w.CenterY) - w.Face;
+                    if (over > extraOutY[axle]) extraOutY[axle] = over;
+                }
+                extraOutY[0] = Math.Clamp(extraOutY[0], 0, 6.0);
+                extraOutY[1] = Math.Clamp(extraOutY[1], 0, 6.0);
+
+                // Tag all aftermarket WheelMaterial vertices immediately by quadrant
+                for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
+                {
+                    if (((int)v[i + 9] & CarKit.WheelMaterial) == 0) continue;
+                    double vx = v[i] - pad, vy = v[i + 1] - pad;
+                    bool isFront = vx >= midX;
+                    var w = isFront ? fw : rw;
+                    bool isRight = vy >= w.CenterY;
+                    cand[vi] = (byte)(isFront ? (isRight ? 4 : 3) : (isRight ? 2 : 1));
+                    tagged++;
+                }
+
+                // Step 1: Union-Find over stock mesh triangles so entire discrete tire/rim components stay 100% intact
+                // (prevents partial inner-tread drops & warping when steering on slightly off-center CarFit hubs!).
+                var parent = new int[nVerts];
+                for (int vi = 0; vi < nVerts; vi++) parent[vi] = vi;
+                static int Find(int[] p, int x)
+                {
+                    while (p[x] != x) { p[x] = p[p[x]]; x = p[x]; }
+                    return x;
+                }
+                var indices0 = mesh.Indices;
+                for (int tri = 0; tri < indices0.Length; tri += 3)
+                {
+                    int ia = indices0[tri], ib = indices0[tri + 1], id = indices0[tri + 2];
+                    if ((((int)v[ia * 13 + 9] | (int)v[ib * 13 + 9] | (int)v[id * 13 + 9]) & CarKit.WheelMaterial) != 0) continue;
+                    int ra = Find(parent, ia), rb = Find(parent, ib), rd = Find(parent, id);
+                    if (ra != rb) parent[rb] = ra;
+                    ra = Find(parent, ia);
+                    if (ra != rd) parent[rd] = ra;
+                }
+
+                // Measure bounding box, circular wheel radius, and flags of each connected component
+                var cMinX = new double[nVerts]; var cMaxX = new double[nVerts];
+                var cMinY = new double[nVerts]; var cMaxY = new double[nVerts];
+                var cMinZ = new double[nVerts]; var cMaxZ = new double[nVerts];
+                var cMaxR2Front = new double[nVerts]; var cMaxR2Rear = new double[nVerts];
+                var cFlags = new int[nVerts]; var cCnt = new int[nVerts];
+                Array.Fill(cMinX, 1e9); Array.Fill(cMaxX, -1e9);
+                Array.Fill(cMinY, 1e9); Array.Fill(cMaxY, -1e9);
+                Array.Fill(cMinZ, 1e9); Array.Fill(cMaxZ, -1e9);
+                for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
+                {
+                    int fl = (int)v[i + 9];
+                    if ((fl & CarKit.WheelMaterial) != 0) continue;
+                    int root = Find(parent, vi);
+                    double vx = v[i] - pad, vy = v[i + 1] - pad, vz = v[i + 2];
+                    if (vx < cMinX[root]) cMinX[root] = vx;
+                    if (vx > cMaxX[root]) cMaxX[root] = vx;
+                    if (vy < cMinY[root]) cMinY[root] = vy;
+                    if (vy > cMaxY[root]) cMaxY[root] = vy;
+                    if (vz < cMinZ[root]) cMinZ[root] = vz;
+                    if (vz > cMaxZ[root]) cMaxZ[root] = vz;
+                    double r2f = (vx - fw.X) * (vx - fw.X) + (vz - fw.Z) * (vz - fw.Z);
+                    double r2r = (vx - rw.X) * (vx - rw.X) + (vz - rw.Z) * (vz - rw.Z);
+                    if (r2f > cMaxR2Front[root]) cMaxR2Front[root] = r2f;
+                    if (r2r > cMaxR2Rear[root]) cMaxR2Rear[root] = r2r;
+                    cFlags[root] |= fl;
+                    cCnt[root]++;
+                }
+
+                // Classify any discrete component whose entire geometry fits strictly inside one corner's circular wheel cylinder
+                // (circular check guarantees upper-corner headlight/bumper pieces can NEVER be grabbed!).
+                var compCorner = new byte[nVerts];
+                Span<int> stockByCorner = stackalloc int[5];
+                for (int root = 0; root < nVerts; root++)
+                {
+                    if (cCnt[root] == 0 || (cFlags[root] & 256) != 0) continue;
+                    double cxm = 0.5 * (cMinX[root] + cMaxX[root]);
+                    int axle = cxm >= midX ? 1 : 0;
+                    var w = axle == 0 ? rw : fw;
+                    bool paintable = (cFlags[root] & 128) != 0;
+                    double rLimit = paintable ? Math.Max(0.5, w.R - 0.55) : w.R + 1.15;
+                    double maxR2 = axle == 1 ? cMaxR2Front[root] : cMaxR2Rear[root];
+                    if (maxR2 > rLimit * rLimit) continue;
+                    if (cMinZ[root] < -0.6 || cMinZ[root] > w.Z + w.R * 0.85) continue;
+                    // Reject components crossing the car centerline or extending outside the tyre's lateral band (e.g., wheel-well arch liners)
+                    double innerLim = w.Inner <= 1.2 ? -0.1 : w.Inner - 2.6;
+                    double outerLim = w.Face + extraOutY[axle] + (paintable ? 0.25 : 0.45);
+                    bool allRight = cMinY[root] >= w.CenterY + innerLim && cMaxY[root] <= w.CenterY + outerLim;
+                    bool allLeft = cMaxY[root] <= w.CenterY - innerLim && cMinY[root] >= w.CenterY - outerLim;
+                    if (!allRight && !allLeft) continue;
+                    byte corner = (byte)(axle == 1 ? (allRight ? 4 : 3) : (allRight ? 2 : 1));
+                    compCorner[root] = corner;
+                    stockByCorner[corner] += cCnt[root];
+                }
+
+                // Apply whole-component wheel tags
+                for (int vi = 0; vi < nVerts; vi++)
+                {
+                    if (cand[vi] != 0) continue;
+                    byte c = compCorner[Find(parent, vi)];
+                    if (c != 0) { cand[vi] = c; tagged++; }
+                }
+
+                // Fallback for welded-mesh cars (where tires share triangles with the body shell) on any corner without discrete wheel components
+                bool anyWelded = stockByCorner[1] < 8 || stockByCorner[2] < 8 || stockByCorner[3] < 8 || stockByCorner[4] < 8;
+                if (anyWelded)
+                {
+                    for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
+                    {
+                        if (cand[vi] != 0) continue;
+                        int flags = (int)v[i + 9];
+                        if ((flags & (256 | CarKit.WheelMaterial)) != 0) continue;
+                        double vx = v[i] - pad, vy = v[i + 1] - pad, vz = v[i + 2];
+                        int axle = vx >= midX ? 1 : 0;
+                        var w = axle == 0 ? rw : fw;
+                        bool isRight = vy >= w.CenterY;
+                        int c = axle == 1 ? (isRight ? 4 : 3) : (isRight ? 2 : 1);
+                        if (stockByCorner[c] >= 8) continue;
+                        bool paintable = (flags & 128) != 0;
+                        double ay = Math.Abs(vy - w.CenterY);
+                        double innerLim = w.Inner <= 1.2 ? -0.1 : w.Inner - 2.6;
+                        if (ay <= innerLim || ay > w.Face + extraOutY[axle] + 0.45) continue;
+                        double dx = vx - w.X, dz = vz - w.Z;
+                        double rLimit = paintable ? Math.Max(0.5, w.R - 0.65) : w.R + 0.65;
+                        if (dx * dx + dz * dz <= rLimit * rLimit)
+                        {
+                            cand[vi] = (byte)c;
+                            tagged++;
+                        }
+                    }
+                }
+
+                // Default hubs (refined below from actual tagged stock tire bounds!)
                 double rearMidY = 0.5 * (rw.Inner + rw.Face);
                 double frontMidY = 0.5 * (fw.Inner + fw.Face);
-
-                // Corner 1=RL (-Y), 2=RR (+Y), 3=FL (-Y), 4=FR (+Y) in padded mesh coordinates
                 HubX[1] = rw.X + pad; HubY[1] = rw.CenterY + pad - rearMidY; HubZ[1] = rw.Z;
                 HubX[2] = rw.X + pad; HubY[2] = rw.CenterY + pad + rearMidY; HubZ[2] = rw.Z;
                 HubX[3] = fw.X + pad; HubY[3] = fw.CenterY + pad - frontMidY; HubZ[3] = fw.Z;
                 HubX[4] = fw.X + pad; HubY[4] = fw.CenterY + pad + frontMidY; HubZ[4] = fw.Z;
-
-                // Pass 1: tag candidate wheel vertices (aftermarket WheelMaterial OR stock tire/rim inside wheel cylinder)
-                for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
-                {
-                    int flags = (int)v[i + 9];
-                    double vx = v[i] - pad, vy = v[i + 1] - pad, vz = v[i + 2];
-                    if ((flags & CarKit.WheelMaterial) != 0)
-                    {
-                        bool isFront = vx >= midX;
-                        var w = isFront ? fw : rw;
-                        bool isRight = vy >= w.CenterY;
-                        cand[vi] = (byte)(isFront ? (isRight ? 4 : 3) : (isRight ? 2 : 1));
-                        tagged++;
-                        continue;
-                    }
-                    if ((flags & 256) != 0) continue; // non-wheel aftermarket part (spoiler, diffuser, etc.)
-
-                    bool paintableBody = (flags & 128) != 0;
-                    for (int axle = 0; axle < 2; axle++)
-                    {
-                        var w = axle == 0 ? rw : fw;
-                        double dx = vx - w.X, dz = vz - w.Z;
-                        double ay = Math.Abs(vy - w.CenterY);
-                        double innerLim = w.Inner <= 1.2 ? -0.1 : w.Inner - 2.6;
-                        if (ay <= innerLim || ay > w.Face + 1.2) continue;
-                        double r2 = dx * dx + dz * dz;
-                        // Non-paintable tire rubber & rim extend out to w.R + 0.55; painted body fender arch stops strictly outside w.R - 0.65!
-                        double rLimit = paintableBody ? Math.Max(0.5, w.R - 0.65) : w.R + 0.55;
-                        if (r2 <= rLimit * rLimit)
-                        {
-                            bool isRight = vy >= w.CenterY;
-                            cand[vi] = (byte)(axle == 1 ? (isRight ? 4 : 3) : (isRight ? 2 : 1));
-                            tagged++;
-                            break;
-                        }
-                    }
-                }
             }
 
             if (tagged == 0) return;
@@ -136,10 +237,45 @@ public sealed class CarRaster3D
                 if (!changed) break;
             }
 
+            // Refine HubX, HubY, HubZ on non-bike wheels directly from the actual tagged stock tire bounds
+            // so spinning is 100% concentric (zero wobble) and steering pivots dead-center on the tire contact patch!
+            Span<double> tMinX = [1e9, 1e9, 1e9, 1e9, 1e9], tMaxX = [-1e9, -1e9, -1e9, -1e9, -1e9];
+            Span<double> tMinY = [1e9, 1e9, 1e9, 1e9, 1e9], tMaxY = [-1e9, -1e9, -1e9, -1e9, -1e9];
+            Span<double> tMinZ = [1e9, 1e9, 1e9, 1e9, 1e9], tMaxZ = [-1e9, -1e9, -1e9, -1e9, -1e9];
+            Span<int> tCnt = stackalloc int[5];
             int kept = 0;
-            for (int vi = 0; vi < nVerts; vi++)
+            for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
             {
-                if (cand[vi] != 0) { Corner[vi] = cand[vi]; kept++; }
+                byte c = cand[vi];
+                if (c != 0)
+                {
+                    Corner[vi] = c;
+                    kept++;
+                    if (!fit.IsBike && ((int)v[i + 9] & CarKit.WheelMaterial) == 0)
+                    {
+                        double x = v[i], y = v[i + 1], z = v[i + 2];
+                        if (x < tMinX[c]) tMinX[c] = x;
+                        if (x > tMaxX[c]) tMaxX[c] = x;
+                        if (y < tMinY[c]) tMinY[c] = y;
+                        if (y > tMaxY[c]) tMaxY[c] = y;
+                        if (z < tMinZ[c]) tMinZ[c] = z;
+                        if (z > tMaxZ[c]) tMaxZ[c] = z;
+                        tCnt[c]++;
+                    }
+                }
+            }
+            if (!fit.IsBike)
+            {
+                for (int c = 1; c <= 4; c++)
+                {
+                    if (tCnt[c] < 16) continue;
+                    double mx = 0.5 * (tMinX[c] + tMaxX[c]);
+                    double my = 0.5 * (tMinY[c] + tMaxY[c]);
+                    double mz = 0.5 * (tMinZ[c] + tMaxZ[c]);
+                    if (Math.Abs(mx - HubX[c]) <= 2.0) HubX[c] = mx;
+                    HubY[c] = my;
+                    if (Math.Abs(mz - HubZ[c]) <= 2.0) HubZ[c] = mz;
+                }
             }
             HasWheels = kept > 0;
         }

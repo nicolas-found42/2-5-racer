@@ -28,6 +28,50 @@ public static partial class CarKit
         }
     }
 
+    // Cull stock inner-rim triangles when an aftermarket rim replaces them so stock spokes never poke
+    // through the recessed aftermarket barrel/rotor while preserving 100% of the stock tyre and inner backing.
+    private static void HideReplacedStockRims(int[] indices, CarMeshData source, CarFit f, CarLook look)
+    {
+        if (!f.HasWheels || f.IsBike) return;
+        int frontFamily = Pick(look, "rims");
+        int rearFamily = Pick(look, "rearrims") is int rf && rf > 0 ? rf : frontFamily;
+        int size = Pick(look, "rimsize"), rearSize = Pick(look, "rearsize");
+        var v = source.Vertices;
+        for (int axle = 0; axle < 2; axle++)
+        {
+            int fam = axle == 0 ? rearFamily : frontFamily;
+            string prefix = axle == 0 ? "r" : "f";
+            var assembly = look.Build?.At(prefix + "w");
+            if (look.Build != null && assembly == null) continue;
+            var brake = look.Build?.At(prefix + "b");
+            if ((assembly is { Diameter: > 0 } || brake is { Color: > 0 }) && fam == 0) fam = 1;
+            if (fam == 0) continue;
+
+            var w = f.WheelAt(axle)!.Value;
+            var (wx, wz) = WheelCenter(source, w);
+            int axleSize = Math.Clamp(axle == 0 && rearSize > 0 ? rearSize : size, 0, 4);
+            double rim0 = Math.Clamp(w.Rim, w.R * 0.55, w.R * 0.77);
+            double rim = rim0 + (w.R * 0.83 - rim0) * axleSize / 4;
+            if (assembly is { Diameter: > 0 }) rim = assembly.Diameter * .0254 * 18;
+            double cover = Math.Clamp(Math.Max(w.Rim * 1.05, rim), rim, w.R * 0.995);
+            double cullR2 = cover * cover * 0.98;
+            double midY = w.Inner + Math.Max(0.8, (w.Face - w.Inner) * 0.36);
+
+            for (int i = 0; i < source.Indices.Length; i += 3)
+            {
+                int ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+                if (ia == ib || ib == ic) continue;
+                int a = ia * 13, b = ib * 13, c = ic * 13;
+                if ((((int)v[a + 9] | (int)v[b + 9] | (int)v[c + 9]) & 128) != 0) continue;
+                double ay = Math.Abs((v[a + 1] + v[b + 1] + v[c + 1]) / 3 - w.CenterY);
+                if (ay <= midY || ay > w.Face + 0.5) continue;
+                double dx = (v[a] + v[b] + v[c]) / 3 - wx, dz = (v[a + 2] + v[b + 2] + v[c + 2]) / 3 - wz;
+                if (dx * dx + dz * dz < cullR2)
+                    indices[i + 1] = indices[i + 2] = indices[i];
+            }
+        }
+    }
+
     // Socket locations are fractions of the measured sill, front contour and cabin.
     private static void Hardware(Builder b, CarFit f, BuildSheet sheet)
     {
