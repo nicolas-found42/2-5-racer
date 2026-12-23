@@ -41,10 +41,13 @@ uv run --quiet --no-project --with-requirements tools/requirements.txt python -c
   'from PIL import Image; Image.open("dist/icon.png").convert("RGBA").save("dist/Racer.icns")'
 
 echo "== bundle"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/data"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/data" "$app/Contents/Resources/licenses"
 cp -R dist/publish/. "$app/Contents/MacOS/"
 cp dist/Racer.icns "$app/Contents/Resources/Racer.icns"
 cp -R data/cars "$app/Contents/Resources/data/cars"
+cp ATTRIBUTION.md "$app/Contents/Resources/licenses/ATTRIBUTION.md"
+cp csharp/src/Racer.Game/Assets/fonts/LiberationMono-OFL.txt "$app/Contents/Resources/licenses/LiberationMono-OFL.txt"
+cp csharp/src/Racer.Game/Assets/textures/LICENSE_BLUE_NOISE.txt "$app/Contents/Resources/licenses/LICENSE_BLUE_NOISE.txt"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

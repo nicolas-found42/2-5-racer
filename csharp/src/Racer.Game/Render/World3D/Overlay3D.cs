@@ -25,8 +25,8 @@ public sealed class Overlay3D
         // 1. Depth-tested San Diego streetlamp bloom halos (warm sodium + cool harbor halide)
         DrawStreetlampHalos(ctx, pixelW, pixelH, raster, cam, mesh3d.VisibleLamps);
 
-        // 2. Iconic MC3 35m tall golden-yellow checkpoint light columns & shop street beacons
-        if (!attract) DrawBeacons(ctx, pixelW, pixelH, raster, cam, run, time);
+        // 2. Iconic MC3 35m tall golden-yellow checkpoint light columns & shop street beacons (hidden in pure Free Roam)
+        if (!attract && !run.FreeRoam) DrawBeacons(ctx, pixelW, pixelH, raster, cam, run, time);
 
         // 3. Depth-tested 3D tire smoke & wall-scrape spark particles
         DrawParticles3D(ctx, pixelW, pixelH, raster, cam, particles);

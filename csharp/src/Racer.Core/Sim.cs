@@ -40,6 +40,7 @@ public sealed class Car
     // 4-wheel Forza Motorsport 4 dynamics & 3D animation state (0=RL, 1=RR, 2=FL, 3=FR)
     public readonly double[] WheelOmega = new double[4];
     public readonly double[] WheelSpin = new double[4];
+    public readonly double[] WheelSlip = new double[4]; // per-wheel longitudinal slip ratio |kappa| from tire frame
     public double WheelSteer;      // visual front-wheel steer angle (rad, smoothed at FM4 265 deg/s)
     public double SteerAngle;      // physical front-wheel steer angle (rad, FM4 Normal Steering)
     public double EngineRpm = 900; // true engine RPM from 32-point torque curve & transmission
@@ -137,8 +138,8 @@ public static class Sim
         double vy = vyW * ca - vxW * sa;
         double w = car.W;
 
-        // Nitrous reserve (clean Forza-compatible extra torque & headroom; does not alter non-nitro FM4 handling!)
-        bool wantNitro = input.Nitro && rawThr > 0.1 && vx > 4.0 && !rawHb && rawBrk < 0.2;
+        // Nitrous reserve (disabled in pure stock Free Roam so every car is tested strictly stock!)
+        bool wantNitro = !run.FreeRoam && input.Nitro && rawThr > 0.1 && vx > 4.0 && !rawHb && rawBrk < 0.2;
         if (wantNitro && (car.NitroOn ? car.Nitro > 0.01 : car.Nitro > 0.18))
         {
             car.NitroOn = true;
@@ -411,6 +412,7 @@ public static class Sim
                 // Regularized slip ratio & slip angle (unconditionally stable down to v = 0 m/s!)
                 double vDenomLon = Math.Max(Math.Abs(vLong), 1.8);
                 double kappa = Clamp((vWheel - vLong) / vDenomLon, -comp.MaxSlipLon, comp.MaxSlipLon);
+                car.WheelSlip[i] = Math.Abs(kappa);
                 double vDenomLat = Math.Max(Math.Abs(vLong), 1.5);
                 double alphaDeg = Math.Atan2(vLat, vDenomLat) * (180.0 / Math.PI);
                 // Smooth low-speed lateral fade to prevent micro-jitter at rest

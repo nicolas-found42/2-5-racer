@@ -17,6 +17,8 @@ public static unsafe class Window
     private static SDL_Gamepad* _pad;
     private static bool _fullscreen, _uiStale;
 
+    public static bool TryMapScancode(SDL_Scancode scancode, out string code) => Codes.TryGetValue(scancode, out code!);
+
     private static readonly Dictionary<SDL_Scancode, string> Codes = new()
     {
         [SDL_Scancode.SDL_SCANCODE_ESCAPE] = "Escape", [SDL_Scancode.SDL_SCANCODE_P] = "KeyP", [SDL_Scancode.SDL_SCANCODE_M] = "KeyM",
@@ -26,7 +28,7 @@ public static unsafe class Window
         [SDL_Scancode.SDL_SCANCODE_LEFT] = "ArrowLeft", [SDL_Scancode.SDL_SCANCODE_RIGHT] = "ArrowRight",
         [SDL_Scancode.SDL_SCANCODE_UP] = "ArrowUp", [SDL_Scancode.SDL_SCANCODE_DOWN] = "ArrowDown",
         [SDL_Scancode.SDL_SCANCODE_W] = "KeyW", [SDL_Scancode.SDL_SCANCODE_A] = "KeyA", [SDL_Scancode.SDL_SCANCODE_S] = "KeyS", [SDL_Scancode.SDL_SCANCODE_D] = "KeyD",
-        [SDL_Scancode.SDL_SCANCODE_Q] = "KeyQ", [SDL_Scancode.SDL_SCANCODE_B] = "KeyB", [SDL_Scancode.SDL_SCANCODE_V] = "KeyV", [SDL_Scancode.SDL_SCANCODE_F] = "KeyF", [SDL_Scancode.SDL_SCANCODE_N] = "KeyN", [SDL_Scancode.SDL_SCANCODE_SLASH] = "Slash",
+        [SDL_Scancode.SDL_SCANCODE_Q] = "KeyQ", [SDL_Scancode.SDL_SCANCODE_B] = "KeyB", [SDL_Scancode.SDL_SCANCODE_V] = "KeyV", [SDL_Scancode.SDL_SCANCODE_F] = "KeyF", [SDL_Scancode.SDL_SCANCODE_T] = "KeyT", [SDL_Scancode.SDL_SCANCODE_N] = "KeyN", [SDL_Scancode.SDL_SCANCODE_SLASH] = "Slash",
     };
 
     /// <param name="maxFrames">Exit after this many frames (0 runs until closed); used to smoke-test with SDL's dummy drivers.</param>

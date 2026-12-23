@@ -14,12 +14,14 @@ public sealed partial class GameUi
     private float Bars(CarSpec car, CarSpec? other, float x, float y, float width)
     {
         var p = _p;
-        Dynamics Setup(CarSpec c) => D.Owned.GetValueOrDefault(c.Id) != 0 && Workshop.Supported(c.Id) ? D.Shop.Read(c.Id).Profile() : Dynamics.Standard;
+        Dynamics Setup(CarSpec c) => _screen != "freeroam" && D.Owned.GetValueOrDefault(c.Id) != 0 && Workshop.Supported(c.Id) ? D.Shop.Read(c.Id).Profile() : Dynamics.Standard;
         var a = Setup(car); var b = other == null ? a : Setup(other);
         (string, Func<CarSpec, Dynamics, double>, double, double)[] rows =
         [
-            ("Top speed", (c, s) => ForzaPhysics.TopSpeedUnits(c, s) / ForzaPhysics.MphToUnitsPerSec, 110, 255), ("Power", (c, s) => c.Power * s.Power, .84, 1.24),
-            ("Grip", (c, s) => c.Grip * s.Grip, .95, 1.1), ("Steering", (c, _) => c.Steer, .99, 1.08),
+            ("Top speed", (c, s) => ForzaPhysics.TopSpeedUnits(c, s) / ForzaPhysics.MphToUnitsPerSec, 110, 255),
+            ("Power", (c, s) => ForzaPhysics.For(c).EffectivePeakKw(s) * 1.341022, 90, 850),
+            ("Grip", (c, s) => ForzaPhysics.For(c).SimLat60G * s.Grip, .72, 1.35),
+            ("Steering", (c, _) => c.Steer, .99, 1.08),
         ];
         const float name = 92; float value = 84, track = width - name - value;
         foreach (var (label, get, lo, hi) in rows)
@@ -34,7 +36,13 @@ public sealed partial class GameUi
                 float tick = x + name + At(other, b);
                 p.Box(SKRect.Create(tick - 3, cy - 10, 6, 20), Col.Rail); p.Box(SKRect.Create(tick - 1.5f, cy - 9, 3, 18), Col.Good);
             }
-            string figure = label == "Top speed" ? $"{Speed(ForzaPhysics.TopSpeedUnits(car, a))} {SpeedUnit}" : $"{get(car, a) * 100:0}";
+            string figure = label switch
+            {
+                "Top speed" => $"{Speed(ForzaPhysics.TopSpeedUnits(car, a))} {SpeedUnit}",
+                "Power" => $"{get(car, a):0} hp",
+                "Grip" => $"{get(car, a):0.00} g",
+                _ => $"{get(car, a) * 100:0}",
+            };
             p.Mid(figure, x + width, cy, Face.Body600, Unit.Body, Col.Paint, Align.Right);
             y += 30;
         }
@@ -127,24 +135,31 @@ public sealed partial class GameUi
         p.AddHit(new SKRect(right - 22, r.Top, right + 4, r.Bottom), back ?? action, "-1");
     }
 
-    // ----- dealer -----
+    // ----- dealer & free roam catalog helpers -----
     private static readonly (string Id, string Label)[] Sorts = [("price", "Price, low first"), ("high", "Price, high first"), ("fast", "Fastest"), ("name", "Name")];
-    private int _sort;
-    private (string Cat, string Query, int Sort)? _dealerKey;
+    private static readonly (string Id, string Label)[] FrSorts = [("name", "Name"), ("fast", "Fastest"), ("power", "Power"), ("grip", "Grip")];
+    private int _sort, _frSort;
+    private (string Cat, string Query, string SortId)? _dealerKey;
     private List<CarSpec> _dealerList = [];
+
+    private (string Id, string Label) ActiveSort => _screen == "freeroam" ? FrSorts[_frSort] : Sorts[_sort];
 
     private List<CarSpec> DealerCars()
     {
-        string q = _dealerQuery.Trim().ToLowerInvariant();
-        if (_dealerKey == (_dealerCat, q, _sort)) return _dealerList;
-        var found = Cars.Where(c => (_dealerCat == "" || c.Category == _dealerCat)
-            && (q == "" || c.Name.ToLowerInvariant().Contains(q) || c.Category.Contains(q)));
-        _dealerList = [.. (Sorts[_sort].Id switch
+        string q = _dealerQuery.Trim();
+        string sortId = ActiveSort.Id;
+        if (_dealerKey == (_dealerCat, q, sortId)) return _dealerList;
+        var found = Cars.Where(c => (_dealerCat == "" || c.Category == _dealerCat) && CraftSearch.Matches(c, q));
+        _dealerList = [.. (sortId switch
         {
-            "high" => found.OrderByDescending(Street.Price), "fast" => found.OrderByDescending(c => ForzaPhysics.TopSpeedUnits(c, Dynamics.Standard)), "name" => found.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase),
+            "high" => found.OrderByDescending(Street.Price),
+            "fast" => found.OrderByDescending(c => ForzaPhysics.TopSpeedUnits(c, Dynamics.Standard)),
+            "power" => found.OrderByDescending(c => ForzaPhysics.For(c).SimPeakKw),
+            "grip" => found.OrderByDescending(c => ForzaPhysics.For(c).SimLat60G),
+            "name" => found.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase),
             _ => found.OrderBy(Street.Price),
         }).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
-        _dealerKey = (_dealerCat, q, _sort);
+        _dealerKey = (_dealerCat, q, sortId);
         return _dealerList;
     }
 
@@ -156,13 +171,21 @@ public sealed partial class GameUi
         {
             case "dcat": _dealerCat = v ?? ""; break;
             case "dtab": _dealerCat = Categories[Wrap(Array.FindIndex(Categories, c => c.Cat == _dealerCat) + int.Parse(v!), Categories.Length)].Cat; break;
-            case "dsort": _sort = (_sort + 1) % Sorts.Length; _selected = DealerCars().FirstOrDefault(); return;
-            case "dclear": _dealerCat = ""; _dealerQuery = ""; _selected = FirstForSale(); return;
+            case "dsort":
+                if (_screen == "freeroam") _frSort = (_frSort + 1) % FrSorts.Length;
+                else _sort = (_sort + 1) % Sorts.Length;
+                _selected = DealerCars().FirstOrDefault();
+                return;
+            case "dclear": _dealerCat = ""; _dealerQuery = ""; _selected = _screen == "freeroam" ? DealerCars().FirstOrDefault() : FirstForSale(); return;
         }
         var list = DealerCars();
         if (list.Count == 0) return;
         int at = Math.Max(0, _selected == null ? 0 : list.IndexOf(_selected));
-        if (a == "drow") { if (int.Parse(v!) == at) AskBuy(); else _selected = list[int.Parse(v!)]; }
+        if (a == "drow")
+        {
+            if (int.Parse(v!) == at) { if (_screen == "freeroam") Act("fr-drive", null); else AskBuy(); }
+            else _selected = list[int.Parse(v!)];
+        }
         else if (a == "dskip") { int by = int.Parse(v!); _selected = list[Math.Abs(by) == 1 ? Wrap(at + by, list.Count) : Math.Clamp(at + by, 0, list.Count - 1)]; }
         else if (_selected == null || !list.Contains(_selected)) _selected = list[0];
     }
@@ -201,7 +224,8 @@ public sealed partial class GameUi
         p.Mid(typed, input.Left + 42, input.MidY, Face.Body600, Unit.Body, empty && !_searchFocus ? Col.Dim : ink);
         if (_searchFocus && (int)(_clock * 2) % 2 == 0) p.Box(SKRect.Create(input.Left + 44 + Text.Measure(typed, Face.Body600, Unit.Body), input.MidY - 11, 2, 22), ink);
         p.AddHit(input, "search");
-        if (!p.PadPrompts && !_searchFocus && empty) { Glyphs.Caps(p.C, Cue.Find.Key, false, input.Right - 36, input.MidY, Col.Dim); p.Cues.Add((Cue.Find, "search", null)); }
+        if (!_searchFocus) p.Cues.Add((Cue.Find, "search", null));
+        if (!p.PadPrompts && !_searchFocus && empty) Glyphs.Caps(p.C, Cue.Find.Key, false, input.Right - 36, input.MidY, Col.Dim);
         else if (!empty && car != null) p.Button(new SKRect(input.Right - 66, input.Top + 5, input.Right - 5, input.Bottom - 5), "Clear", "dclear", nav: false);
         y += 50;
         Tabs(y, Categories, _dealerCat, "dcat", "dtab");
@@ -245,5 +269,71 @@ public sealed partial class GameUi
             p.Mid("Your " + mine.Name, plate.Left + 28, under + 14, Face.Body500, Unit.Body, Col.Dim, Align.Left, plate.Width - 44);
         }
         Foot(Hint(Cue.Back, "Leave", "leave"), Hint(Cue.Turn, "Skip 10", ""), Hint(Cue.Alt, "Sort: " + Sorts[_sort].Label, "dsort"));
+    }
+
+    // ----- free roam car picker (pure stock test drive, all 1,262 cars, no mods or races) -----
+    private void DrawFreeRoam()
+    {
+        var p = _p;
+        var cars = DealerCars();
+        if (cars.Count > 0 && (_selected == null || !cars.Contains(_selected))) _selected = cars[0];
+        var car = cars.Count == 0 ? null : _selected;
+        Studio();
+        if (car != null) DrawShopCar(car, null, Stage, true);
+        float y = Panel("Free roam", "Pick any stock car · no mods or races", dimWorld: false) - 4;
+
+        const float left = Unit.Edge - Unit.Pad, right = Unit.Panel - Unit.Edge + Unit.Pad;
+        var input = new SKRect(left, y, right, y + 42);
+        p.Box(input, _searchFocus ? Col.Paint : Col.Raised);
+        var ink = _searchFocus ? Col.OnLane : Col.Paint;
+        p.Icon(Glyph.Search, input.Left + 22, input.MidY, 18, _searchFocus ? ink : Col.Dim);
+        bool empty = _dealerQuery.Length == 0;
+        string typed = empty && !_searchFocus ? $"Search {Cars.Count:N0} cars" : _dealerQuery;
+        while (Text.Measure(typed, Face.Body600, Unit.Body) > input.Width - 100) typed = typed[(char.IsHighSurrogate(typed[0]) ? 2 : 1)..];
+        p.Mid(typed, input.Left + 42, input.MidY, Face.Body600, Unit.Body, empty && !_searchFocus ? Col.Dim : ink);
+        if (_searchFocus && (int)(_clock * 2) % 2 == 0) p.Box(SKRect.Create(input.Left + 44 + Text.Measure(typed, Face.Body600, Unit.Body), input.MidY - 11, 2, 22), ink);
+        p.AddHit(input, "search");
+        if (!_searchFocus) p.Cues.Add((Cue.Find, "search", null));
+        if (!p.PadPrompts && !_searchFocus && empty) Glyphs.Caps(p.C, Cue.Find.Key, false, input.Right - 36, input.MidY, Col.Dim);
+        else if (!empty && car != null) p.Button(new SKRect(input.Right - 66, input.Top + 5, input.Right - 5, input.Bottom - 5), "Clear", "dclear", nav: false);
+        y += 50;
+        Tabs(y, Categories, _dealerCat, "dcat", "dtab");
+        y += 52;
+        var area = new SKRect(left, y, right, Bottom - 10);
+        if (car == null)
+        {
+            p.Mid("No cars match", Unit.Edge, y + 26, Face.Body700, Unit.Lead, Col.Paint);
+            p.Button(SKRect.Create(Unit.Edge, y + 52, 180, 46), "Clear search", "dclear");
+            p.DefaultFocus("dclear");
+            Foot(Hint(Cue.Select, "Clear search", "dclear"), Hint(Cue.Back, "Back", "fr-back"));
+            return;
+        }
+        int at = cars.IndexOf(car);
+        List(area, "freeroam", cars.Count, at, 40, (i, r) =>
+        {
+            var c = cars[i];
+            r.Bottom -= 2;
+            var (main, soft) = p.RowFill(r, i == at, p.Hovered("drow", i.ToString()));
+            p.Mid(CategoryLabel(c.Category), r.Right - Unit.Pad, r.MidY, Face.Body600, Unit.Small + 1, i == at ? main : soft, Align.Right);
+            p.Mid(c.Name, r.Left + Unit.Pad, r.MidY, Face.Body600, Unit.Body, main, Align.Left, r.Width - 96);
+            p.AddHit(r, "drow", i.ToString());
+        });
+
+        var stage = Stage;
+        float x = stage.Left + Unit.Edge;
+        Heading(car.Name, x, 74, stage.Width - 2 * Unit.Edge);
+        var fm = ForzaPhysics.For(car);
+        p.Label($"{CategoryLabel(car.Category)}, {Drive(car)} · {fm.MassKg:0} kg · Stock", x, 102, Face.Body600, Unit.Body, Col.Dim);
+        float button = Primary("Drive", "fr-drive");
+        var current = Run is { FreeRoam: true } fr && fr.Car.Spec != car ? fr.Car.Spec : null;
+        var plate = new SKRect(stage.Left + 24, Bottom - 24 - (current == null ? 138 : 164), stage.Left + 24 + Math.Min(390, stage.Width - button - Unit.Edge - 24 - 16), Bottom - 24);
+        p.Box(plate, Col.Rail.A(.92));
+        float under = Bars(car, current, plate.Left + 16, plate.Top + 10, plate.Width - 32);
+        if (current != null)
+        {
+            p.Box(SKRect.Create(plate.Left + 16, under + 5, 3, 18), Col.Good);
+            p.Mid("Current: " + current.Name, plate.Left + 28, under + 14, Face.Body500, Unit.Body, Col.Dim, Align.Left, plate.Width - 44);
+        }
+        Foot(Hint(Cue.Back, "Back", "fr-back"), Hint(Cue.Turn, "Skip 10", ""), Hint(Cue.Alt, "Sort: " + ActiveSort.Label, "dsort"));
     }
 }

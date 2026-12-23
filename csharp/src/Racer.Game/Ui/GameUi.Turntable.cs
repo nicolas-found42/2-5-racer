@@ -28,7 +28,8 @@ public sealed partial class GameUi
             if (_clock - _shopSince > .4) p.Mid("Loading", stage.MidX, (top + bottom) / 2, Face.Body600, Unit.Lead, Col.Dim, Align.Center);
             return;
         }
-        var stock = CarModel.Get(car.Id, D.Paint.GetValueOrDefault(car.Id));
+        int paint = _screen == "freeroam" ? 0 : D.Paint.GetValueOrDefault(car.Id);
+        var stock = CarModel.Get(car.Id, paint);
         var look = dealer ? null : ShownLook(car);
         var (mesh, model) = CarKit.Resolve(source, stock, look);
         var focus = cat?.Focus ?? ModFocus.Three;

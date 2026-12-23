@@ -16,6 +16,7 @@ public sealed class WorldRenderer3D : IDisposable
     public readonly WorldMesh3D Mesh3D = new();
     public readonly CarRaster3D Car3D = new();
     public readonly Overlay3D Overlay = new();
+    public readonly LightCraftFilm Film = new();
 
     private SKBitmap? _bufBmp;
     private int _bufW, _bufH;
@@ -107,9 +108,9 @@ public sealed class WorldRenderer3D : IDisposable
                 wheelSpin: car.WheelSpin, wheelSteer: car.WheelSteer);
         }
 
-        // 4. Copy software color buffer into SKBitmap and upscale cleanly to physical Frame
+        // 4. Copy software color buffer into SKBitmap (applying active LightCraft film grade + MaterialCraft blue-noise dither)
         var dstSpan = MemoryMarshal.Cast<byte, uint>(_bufBmp.GetPixelSpan());
-        Raster.Color.AsSpan().CopyTo(dstSpan);
+        Film.CopyAndGrade(Raster.Color, dstSpan, _bufW, _bufH);
 
         targetCtx.ResetMatrix();
         using (var img = SKImage.FromPixels(_bufBmp.PeekPixels(), (_, _) => { }))

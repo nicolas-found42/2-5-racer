@@ -45,6 +45,7 @@ public sealed class Run
     public WorldData World = null!;
     public Car Car = null!;
     public RunState State = RunState.Free;
+    public bool FreeRoam;
     public double T, Count;
     public int Hits, Gate;
     public Place Target = null!;
@@ -131,6 +132,17 @@ public static class Street
         return new Run { World = w, Car = car, State = RunState.Free, Target = NextRace(data) };
     }
 
+    /// <summary>Pure stock free-roam session for testing any catalog car with no modifications and no races.</summary>
+    public static Run FreeRoam(WorldData w, string carId, Place? location = null)
+    {
+        location ??= Shops[0];
+        var car = Car.Make(carId, 0);
+        car.Setup = Dynamics.Standard;
+        car.X = location.X; car.Y = location.Y; car.A = location.A;
+        if (w.SanDiego is { } sd) car.GroundZ = sd.HeightAt(car.X, car.Y);
+        return new Run { World = w, Car = car, State = RunState.Free, FreeRoam = true, Target = Shops[0] };
+    }
+
     public static Place? Nearby(Car car) => Places.FirstOrDefault(p => Distance(car, p) < (p.IsRace ? 135 : 115));
 
     public static Place? InBay(Car car)
@@ -160,6 +172,7 @@ public static class Street
         }
         else { px = Shops[0].X; py = Shops[0].Y; pa = Shops[0].A; }
         car.X = px; car.Y = py; car.A = pa;
+        if (run.World.SanDiego is { } sdReset) { car.GroundZ = sdReset.HeightAt(px, py); car.Z = 0; }
         car.Vx = 0; car.Vy = 0; car.Speed = 0; car.Vf = 0; car.Vl = 0; car.W = 0; car.Steer = 0; car.Lerp = false;
         car.SteerAngle = 0; car.WheelSteer = 0; car.Ax = 0; car.Ay = 0; car.Gear = 1; car.ShiftCutT = 0;
         Array.Clear(car.WheelOmega);

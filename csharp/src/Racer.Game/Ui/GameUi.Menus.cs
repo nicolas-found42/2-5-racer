@@ -50,6 +50,7 @@ public sealed partial class GameUi
             case "results": DrawResults(); break;
             case "garage": DrawGarage(); break;
             case "dealer": DrawDealer(); break;
+            case "freeroam": DrawFreeRoam(); break;
             case "custom": DrawCustom(); break;
             case "settings": DrawSettings(); break;
         }
@@ -65,7 +66,7 @@ public sealed partial class GameUi
         var p = _p;
         if (dimWorld) p.Box(new SKRect(width, 0, p.W, p.H), Col.Night.A(.5));
         p.Box(new SKRect(0, 0, width, p.H), Col.Rail.A(dimWorld ? .96 : 1));
-        if (over != null) p.Label(over, Unit.Edge, 42, Face.Body600, Unit.Body, Col.Dim);
+        if (over != null) p.Label(Text.Fit(over, Face.Body600, Unit.Body, width - 2 * Unit.Edge), Unit.Edge, 42, Face.Body600, Unit.Body, Col.Dim);
         Heading(title, Unit.Edge, over != null ? 86 : 74, width - 2 * Unit.Edge);
         return 112;
     }
@@ -189,7 +190,7 @@ public sealed partial class GameUi
     {
         if (_toastA <= 0 || _toast.Length == 0) return;
         var p = _p;
-        bool shop = _screen is "garage" or "dealer" or "custom";
+        bool shop = _screen is "garage" or "dealer" or "custom" or "freeroam";
         float w = Text.Measure(_toast, Face.Body700, Unit.Lead) + 48, mid = shop ? Stage.MidX : p.W / 2, x = mid - w / 2;
         p.Alpha = (float)_toastA;
         p.Box(SKRect.Create(x, 128, w, 48), Col.Paint);
@@ -224,10 +225,10 @@ public sealed partial class GameUi
         float size = Math.Min(136, p.H * .19f), top = 56 + size * .72f;
         Wordmark(p.C, Unit.Edge, top, size);
 
-        const float rowH = 54;
+        const float rowH = 52;
         (string Label, string Action, string? Value)[] rows =
         [
-            (D.Intro ? "Drive" : "Start", "drive", null), ("Controls", "help", null), ("Settings", "settings", null), ("Quit", "exit", null),
+            (D.Intro ? "Drive" : "Start", "drive", null), ("Free roam", "freeroam", null), ("Controls", "help", null), ("Settings", "settings", null), ("Quit", "exit", null),
         ];
         float y = Bottom - 20 - rows.Length * rowH, facts = y - 112;
         var next = Street.NextRace(D);
@@ -253,11 +254,19 @@ public sealed partial class GameUi
         ("Nitrous boost", "Shift N", "RB"), ("Start a race, enter a shop", "E", "LB"), ("Put the car back on the road", "R", "Y"), ("City map", "M", "Back"), ("Change camera", "C", ""), ("Menu", "Esc", "Start"),
     ];
 
+    private static readonly (string What, string Keys, string Pad)[] FreeRoamControls =
+    [
+        ("Steer", "A D ← →", "Left stick"), ("Accelerate", "W ↑", "RT A"), ("Brake and reverse", "S ↓", "LT X"), ("Handbrake", "Space", "B"),
+        ("Switch car", "E", "LB"), ("Put the car back on the road", "R", "Y"), ("Change camera", "C", ""), ("Film look", "F", ""), ("Telemetry HUD", "T", "—"), ("Menu", "Esc", "Start"),
+    ];
+
     private void DrawHelp()
     {
         var p = _p;
-        bool first = !D.Intro;
-        float y = Panel(first ? "How to play" : "Controls", null, Unit.Wide), left = Unit.Edge, col1 = 360, col2 = 530;
+        bool inFreeRoam = Run?.FreeRoam == true && _openedFrom == "pause";
+        bool first = !D.Intro && !inFreeRoam && _openedFrom == "title";
+        var list = inFreeRoam ? FreeRoamControls : Controls;
+        float y = Panel(first ? "How to play" : "Controls", inFreeRoam ? "Free roam · Stock test drive" : null, Unit.Wide), left = Unit.Edge, col1 = 360, col2 = 530;
         if (first)
         {
             foreach (string line in Text.Wrap("Follow the yellow arrow to a race. Finish first to open the next one. Every finish pays, and the money buys cars and parts.", Face.Body500, Unit.Lead, Unit.Wide - 2 * Unit.Edge))
@@ -267,13 +276,14 @@ public sealed partial class GameUi
         p.Mid("Keyboard", col1, y + 8, Face.Body600, Unit.Small, Col.Dim);
         p.Mid("Controller", col2, y + 8, Face.Body600, Unit.Small, Col.Dim);
         y += 24;
-        float pitch = Math.Min(42, (Bottom - 20 - y) / Controls.Length);
-        foreach (var (what, keys, pad) in Controls)
+        float pitch = Math.Min(42, (Bottom - 20 - y) / list.Length);
+        foreach (var (what, keys, pad) in list)
         {
             p.Rule(left, y, Unit.Wide - Unit.Edge, y, Col.Line);
             p.Mid(what, left, y + pitch / 2, Face.Body600, Unit.Body, Col.Paint);
             Glyphs.Caps(p.C, keys, false, col1, y + pitch / 2, Col.Paint);
             if (pad.Contains("stick")) p.Mid(pad, col2, y + pitch / 2, Face.Body600, Unit.Body, Col.Paint);
+            else if (pad == "—") p.Mid("Keyboard only", col2, y + pitch / 2, Face.Body500, Unit.Body, Col.Dim);
             else if (pad.Length > 0) Glyphs.Caps(p.C, pad, true, col2, y + pitch / 2, Col.Paint);
             else p.Mid("In settings", col2, y + pitch / 2, Face.Body500, Unit.Body, Col.Dim);
             y += pitch;
@@ -286,9 +296,10 @@ public sealed partial class GameUi
     private void DrawPause()
     {
         var p = _p; var run = Run!;
-        float y = Panel("Paused", run.Event?.Name ?? "Free roam");
+        float y = Panel("Paused", run.Event?.Name ?? (run.FreeRoam ? "Free roam · " + run.Car.Spec.Name : "Free roam"));
         var rows = new List<(string, string, string?)> { ("Resume", "resume", null) };
         if (run.Event != null) { rows.Add(("Restart race", "restart", null)); rows.Add(("Leave race", "quit", null)); }
+        else if (run.FreeRoam) rows.Add(("Switch car", "freeroam", null));
         else rows.Add(("City map", "map", null));
         rows.Add(("Controls", "help", null)); rows.Add(("Settings", "settings", null)); rows.Add(("Main menu", "title", null));
         foreach (var (label, action, value) in rows) { p.Row(RowAt(y, h: 50), label, action, null, value, large: true); y += 54; }
@@ -366,6 +377,8 @@ public sealed partial class GameUi
         ("vib", "Vibration", "The controller shakes when you hit something.", [("1", "On"), ("0", "Off")]),
         ("gfx", "Shadows", "Turn these off if the game runs slowly.", [("1", "On"), ("0", "Off")]),
         ("full", "Full screen", "F11 does the same.", [("1", "On"), ("0", "Off")]),
+        ("theme", "Theme", "Craft UI palette tokens verified to WCAG AA contrast.", [("classic", "Classic"), ("artcraft", "ArtCraft"), ("soundcraft", "Sound"), ("tokyo-night", "Tokyo"), ("nord", "Nord")]),
+        ("film", "Film look", "LightCraft display tone curve & color grade (press F on the road).", [.. Racer.Game.Render.World3D.LightCraftFilm.Presets.Select(pr => (pr.Id, pr.ShortLabel))]),
     ];
 
     private string SettingValue(string name) => name switch
@@ -377,6 +390,8 @@ public sealed partial class GameUi
         "vib" => Set.Vib.ToString(),
         "gfx" => Set.Gfx.ToString(),
         "full" => IsFullscreen?.Invoke() == true ? "1" : "0",
+        "theme" => Set.Theme,
+        "film" => Set.Film,
         _ => "",
     };
 

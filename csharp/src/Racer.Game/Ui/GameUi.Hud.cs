@@ -43,9 +43,10 @@ public sealed partial class GameUi
         _app.R.Plates.Clear();
         var p = _p; var run = Run!; var ev = run.Event; var car = run.Car;
         if (ev != null) DrawPlace(run);
-        DrawGuide(run);
+        if (!run.FreeRoam) DrawGuide(run);
+        else DrawTelemetry(run);
 
-        // top right: the clock in a race, your cash in the city
+        // top right: the clock in a race, stock car badge in Free Roam, your cash in career city
         if (ev != null)
         {
             D.Street.TryGetValue(ev.Id, out var best);
@@ -55,6 +56,15 @@ public sealed partial class GameUi
             p.Figures(time, p.W - Rim - 16, Rim + 43, Face.Disp800, 42, Col.Paint, Align.Right);
             p.Label(under, p.W - Rim - 16, Rim + 66, Face.Body600, Unit.Body, Col.Dim, Align.Right);
         }
+        else if (run.FreeRoam)
+        {
+            string name = Text.Fit(car.Spec.Name, Face.Body700, Unit.Lead, 340);
+            const string tag = "Free roam · Stock";
+            float w = Math.Max(Text.Measure(name, Face.Body700, Unit.Lead), Text.Measure(tag, Face.Body600, Unit.Small + 1)) + 32;
+            Plate(new SKRect(p.W - Rim - w, Rim, p.W - Rim, Rim + 64));
+            p.Label(name, p.W - Rim - 16, Rim + 28, Face.Body700, Unit.Lead, Col.Paint, Align.Right);
+            p.Label(tag, p.W - Rim - 16, Rim + 50, Face.Body600, Unit.Small + 1, Col.Dim, Align.Right);
+        }
         else
         {
             string cash = Cash(D.Credits);
@@ -63,15 +73,17 @@ public sealed partial class GameUi
             p.Figures(cash, p.W - Rim - 16, Rim + 38, Face.Disp800, 34, Col.Paint, Align.Right);
         }
 
-        // bottom left: the streets around you, with the two keys that open a screen
+        // bottom left: the streets around you, with quick keys
         var map = SKRect.Create(Rim, p.H - Rim - MapSide - 40, MapSide, MapSide);
         // controller button names are longer than keys, so the strip may need more room than the map
-        float strip = p.PromptWidth(Cue.Menu, "Menu") + (ev == null ? p.PromptWidth(Cue.Map, "Map") + 22 : 0) + 28;
+        float leftPrompt = run.FreeRoam ? p.PromptWidth(Cue.Use, "Cars") + 22 : (ev == null ? p.PromptWidth(Cue.Map, "Map") + 22 : 0);
+        float strip = p.PromptWidth(Cue.Menu, "Menu") + leftPrompt + 28;
         map.Right = map.Left + Math.Max(MapSide, strip);
         Plate(new SKRect(map.Left, map.Top, map.Right, map.Bottom + 40));
         DrawMinimap(map, run);
         float x = map.Left + 14, cy = map.Bottom + 20;
-        if (ev == null) x += p.Prompt(x, cy, Cue.Map, "Map", "hud-map") + 22;
+        if (run.FreeRoam) x += p.Prompt(x, cy, Cue.Use, "Cars", "hud-freeroam") + 22;
+        else if (ev == null) x += p.Prompt(x, cy, Cue.Map, "Map", "hud-map") + 22;
         p.Prompt(x, cy, Cue.Menu, "Menu", "hud-pause");
 
         DrawSpeed(car);
@@ -148,11 +160,20 @@ public sealed partial class GameUi
         int lit = (int)Math.Round(Clamp((car.Rpm - .2) / .8, 0, 1) * bars);
         for (int i = 0; i < bars; i++)
             p.Box(SKRect.Create(r.Left + 16 + i * pitch, r.Top + 14, pitch - 2, 16), i >= lit ? Col.Line : i >= bars - 3 ? Col.Bad : Col.Paint);
-        // Midnight Club nitrous bar directly beneath the tach
+        // Nitrous bar in career; clean stock throttle/load bar in pure stock Free Roam
         float nw = w - 32;
         p.Box(SKRect.Create(r.Left + 16, r.Top + 36, nw, 6), Col.Line);
-        var nitroCol = car.NitroOn ? new SKColor(0x52, 0xe4, 0xff) : new SKColor(0x3a, 0x9c, 0xf6);
-        p.Box(SKRect.Create(r.Left + 16, r.Top + 36, (float)(nw * Clamp(car.Nitro, 0, 1)), 6), nitroCol);
+        if (Run?.FreeRoam == true)
+        {
+            double load = car.Brk > 0.05 ? car.Brk : car.Thr;
+            var loadCol = car.Brk > 0.05 ? Col.Bad : Col.Instrument;
+            p.Box(SKRect.Create(r.Left + 16, r.Top + 36, (float)(nw * Clamp(load, 0, 1)), 6), loadCol);
+        }
+        else
+        {
+            var nitroCol = car.NitroOn ? new SKColor(0x52, 0xe4, 0xff) : new SKColor(0x3a, 0x9c, 0xf6);
+            p.Box(SKRect.Create(r.Left + 16, r.Top + 36, (float)(nw * Clamp(car.Nitro, 0, 1)), 6), nitroCol);
+        }
         string gear = car.Vf < -1 ? "R" : car.Gear.ToString();
         p.Label("Gear", r.Left + 16, r.Bottom - 56, Face.Body600, Unit.Small, Col.Dim);
         p.Figures(gear, r.Left + 16, r.Bottom - 16, Face.Disp800, 44, Col.Paint);
@@ -166,9 +187,9 @@ public sealed partial class GameUi
     private void DrawOffer(Run run)
     {
         var p = _p;
-        var near = run.Event == null ? Street.Nearby(run.Car) : null;
+        var near = !run.FreeRoam && run.Event == null ? Street.Nearby(run.Car) : null;
         Cue cue = Cue.Use; string text, more = "", action = "hud-action"; bool open = true;
-        if (_stuck > 1.5) { cue = Cue.Reset; text = "Put the car back on the road"; action = "hud-reset"; more = run.Event != null ? "+1 s" : "At the garage"; }
+        if (_stuck > 1.5) { cue = Cue.Reset; text = "Put the car back on the road"; action = "hud-reset"; more = run.Event != null ? "+1 s" : run.FreeRoam ? "Boulevard" : "At the garage"; }
         else if (near == null) return;
         else if (!Street.Unlocked(D, near)) { open = false; text = $"Win {Street.Races[Array.IndexOf(Street.Races, near) - 1].Name} to open {near.Name}"; }
         else if (near.IsRace) { text = "Start " + near.Name; more = Cash(near.Prize) + " to win"; }

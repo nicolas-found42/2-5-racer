@@ -38,7 +38,7 @@ public sealed partial class GameUi
         }
         if (AutoAccel && brk == 0 && !hb) thr = 1;
         if (AutoAccel && hb) thr = Math.Max(thr, .6);
-        inp.Steer = steer; inp.Thr = thr; inp.Brk = brk; inp.Hb = hb; inp.Nitro = nitro;
+        inp.Steer = steer; inp.Thr = thr; inp.Brk = brk; inp.Hb = hb; inp.Nitro = Run?.FreeRoam != true && nitro;
     }
 
     // ----- keyboard -----
@@ -77,11 +77,25 @@ public sealed partial class GameUi
         {
             case "Escape": case "KeyP": Pause(); break;
             case "KeyM": OpenMap(); break;
-            case "KeyE": case "Enter": Interact(); break;
+            case "KeyE": Interact(); break;
+            case "Enter": if (Run?.FreeRoam != true) Interact(); break;
             case "KeyR": Recover(); break;
+            case "KeyF":
+            {
+                var presets = Racer.Game.Render.World3D.LightCraftFilm.Presets;
+                int cur = Array.FindIndex(presets, pr => pr.Id == Set.Film);
+                var next = presets[(cur + 1) % presets.Length];
+                Set.Film = next.Id;
+                StoreIfCareer(); ApplySettings();
+                Toast("Film · " + next.Label);
+                break;
+            }
+            case "KeyT":
+                if (Run?.FreeRoam == true) { _showTelemetry = !_showTelemetry; Toast(_showTelemetry ? "Telemetry on" : "Telemetry hidden"); }
+                break;
             case "KeyC":
                 Set.Cam = Set.Cam switch { "fixed" => "chase", "chase" => "tight", "tight" => "fixed", _ => "chase" };
-                _app.Save.Store(); ApplySettings();
+                StoreIfCareer(); ApplySettings();
                 Toast(Set.Cam switch { "chase" => "Chase camera", "tight" => "Close chase camera", _ => "Wide chase camera" });
                 break;
         }
@@ -117,7 +131,7 @@ public sealed partial class GameUi
     private void MenuArrow(int dx, int dy)
     {
         if (_ask == null && _screen == "custom") { if (_bench) Act(dy < 0 ? "bup" : dy > 0 ? "bdown" : dx < 0 ? "bminus" : "bplus", null); else Act(dy < 0 ? "cprev" : dy > 0 ? "cnext" : "cturn", dx.ToString()); return; }
-        if (_ask == null && _screen == "dealer") { Act("dskip", (dy + dx * 10).ToString()); return; }
+        if (_ask == null && _screen is "dealer" or "freeroam") { Act("dskip", (dy + dx * 10).ToString()); return; }
         var at = _p.Active.FirstOrDefault(h => h.Nav && h.Key == _p.FocusKey);
         if (dx != 0 && at?.Step is { } step) { _app.Audio.Click(); step(dx); return; }
         if (_p.Toward(dx, dy) is not { } next || next.Key == _p.FocusKey) return;
@@ -127,7 +141,7 @@ public sealed partial class GameUi
     private void NudgeVolume(double d)
     {
         Set.Vol = Math.Round(Math.Clamp(Set.Vol + d, 0, 1) * 20) / 20;
-        _app.Audio.SetVolume(Set.Vol); _app.Save.Store();
+        _app.Audio.SetVolume(Set.Vol); StoreIfCareer();
     }
 
     private void Press(Hit h)
@@ -138,6 +152,7 @@ public sealed partial class GameUi
             case "focus": Do("focus", null); break;
             case "hud-pause": _app.Audio.Click(); Pause(); break;
             case "hud-map": OpenMap(); break;
+            case "hud-freeroam": OpenFreeRoam("road"); break;
             case "hud-action": Interact(); break;
             case "hud-reset": Recover(); break;
             case "search": _searchFocus = true; TextInputWanted?.Invoke(true); break;
@@ -204,7 +219,7 @@ public sealed partial class GameUi
         string? pressed = _p.PressKey;
         _p.PressKey = null;
         bool wasDrag = _dragVol; _dragVol = false;
-        if (wasDrag) { _app.Save.Store(); return; }
+        if (wasDrag) { StoreIfCareer(); return; }
         if (h == null || h.Key != pressed) return;
         if (h.Action == "bpick") { PickPaint(x, y); return; }
         if (h.Nav) _p.FocusKey = h.Key;

@@ -3,19 +3,27 @@ using SkiaSharp;
 namespace Racer.Game.Ui;
 
 /// <summary>
-/// The palette: road paint on asphalt. Surfaces and ink are neutral so the city and the cars carry the colour.
-/// Lane yellow marks one thing at a time: what Enter will do in a menu, where to go on the road.
+/// Semantic UI colors resolved live from <see cref="CraftTheme"/> (defaulting to road paint on asphalt).
+/// Lane color marks one thing at a time: what Enter will do in a menu, where to go on the road.
 /// </summary>
 public static class Col
 {
-    // surfaces, darkest first
-    public static readonly SKColor Night = new(0x0b, 0x0c, 0x0e), Rail = new(0x13, 0x15, 0x18), Raised = new(0x23, 0x26, 0x2b), Line = new(0x3a, 0x3f, 0x45);
+    public static SKColor Night => CraftTheme.Current.Night;
+    public static SKColor Rail => CraftTheme.Current.Rail;
+    public static SKColor Raised => CraftTheme.Current.Raised;
+    public static SKColor Line => CraftTheme.Current.Line;
     /// <summary>HUD backing over the moving city.</summary>
-    public static readonly SKColor Plate = new(0x0f, 0x11, 0x13, 0xe6);
-    // ink
-    public static readonly SKColor Paint = new(0xf5, 0xf3, 0xed), Dim = new(0xb1, 0xb5, 0xba), Faint = new(0x90, 0x95, 0x9c);
-    // signals
-    public static readonly SKColor Lane = new(0xff, 0xd2, 0x3f), OnLane = new(0x15, 0x14, 0x0f), Good = new(0x6b, 0xd9, 0x96), Bad = new(0xff, 0x71, 0x63);
+    public static SKColor Plate => CraftTheme.Current.Plate;
+    public static SKColor Paint => CraftTheme.Current.Paint;
+    public static SKColor Dim => CraftTheme.Current.Dim;
+    public static SKColor Faint => CraftTheme.Current.Faint;
+    public static SKColor Lane => CraftTheme.Current.Lane;
+    public static SKColor OnLane => CraftTheme.Current.OnLane;
+    public static SKColor Good => CraftTheme.Current.Good;
+    public static SKColor Bad => CraftTheme.Current.Bad;
+    /// <summary>SoundCraft instrument phosphor highlight for live Free Roam telemetry figures.</summary>
+    public static SKColor Instrument => CraftTheme.Current.Instrument;
+
     public static SKColor A(this SKColor c, double a) => c.WithAlpha((byte)Math.Round(c.Alpha * a));
 }
 

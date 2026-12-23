@@ -385,10 +385,10 @@ public sealed class Raster3D
         float absU = MathF.Abs(uAcross);
         float edge = halfW - absU;
 
-        // Dark damp San Diego midnight asphalt with fine micro-grain (~9cm aggregate)
-        int gx = (int)MathF.Floor(wx * 1.4f), gy = (int)MathF.Floor(wy * 1.4f);
-        int h = (gx * 374761393 + gy * 668265263) & 15;
-        float grain = (h - 7.5f) * 0.36f;
+        // Dark damp San Diego midnight asphalt with TextureCraft PCG3D periodic micro-grain LUT (~9cm aggregate)
+        int gx = ((int)MathF.Floor(wx * 1.4f)) & MaterialNoise.TileMask;
+        int gy = ((int)MathF.Floor(wy * 1.4f)) & MaterialNoise.TileMask;
+        float grain = MaterialNoise.AsphaltGrain[(gy << 7) | gx] * 0.42f;
         r = 28f + grain; g = 30f + grain; b = 38f + grain;
 
         // Wet road sheen (mc3.iso m_roadShiniess = 0.61): glossy twilight reflection along tire tracks & grazing horizon

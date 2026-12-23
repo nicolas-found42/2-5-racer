@@ -14,6 +14,8 @@ internal sealed class EngineBed
     Param _f1 = new(440), _f2 = new(440), _f3 = new(440); // oscillators default to 440 Hz
     double _p1, _p2, _p3, _lfoPhase;
     readonly Biquad _eng = new(), _skid = new(), _roll = new(), _amb = new(), _crowd = new();
+    PinkNoise _pink;
+    Saturator _sat;
     Param _engFreq = new(500), _engGain = new(0);
     Param _skidFreq = new(1000), _skidGain = new(0);
     double _skidQ = 5;
@@ -65,9 +67,11 @@ internal sealed class EngineBed
         double e = Oscillator.Next(Wave.Sawtooth, ref _p1, _f1.Next(), _sr) * 0.5
                  + Oscillator.Next(Wave.Square, ref _p2, _f2.Next(), _sr) * 0.35
                  + Oscillator.Next(Wave.Sawtooth, ref _p3, _f3.Next(), _sr) * 0.3;
-        double sum = _eng.Process(e) * _engGain.Next();
+        double engG = _engGain.Next();
+        double shaped = e * 0.80 + _sat.Process(e, 1.45 + engG * 1.1, 0.025) * 0.20;
+        double sum = _eng.Process(shaped) * engG;
         sum += _skid.Process(noise) * _skidGain.Next();
-        sum += _roll.Process(noise) * _rollGain.Next();
+        sum += _roll.Process(_pink.Process(noise)) * _rollGain.Next();
         sum += _amb.Process(noise) * _ambGain.Next();
         sum += _crowd.Process(noise) * _crowdGain.Next();
 
