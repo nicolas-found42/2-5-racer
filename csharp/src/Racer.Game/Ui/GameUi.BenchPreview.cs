@@ -14,8 +14,8 @@ public sealed partial class GameUi
         area.Inflate(-24, 0);
         area.Top = Math.Max(area.Top, area.Bottom - area.Width);
         _p.Box(area, Col.Rail.A(.96));
-        // what the change does, in numbers (matching Sim.StepCar effective MC3 top speed & force!)
-        double topNow = Mc3Handling.TopSpeedUnits(car, a), topNew = Mc3Handling.TopSpeedUnits(car, b);
+        // what the change does, in numbers (matching Sim.StepCar effective Forza 4 top speed & power!)
+        double topNow = ForzaPhysics.TopSpeedUnits(car, a), topNew = ForzaPhysics.TopSpeedUnits(car, b);
         (string, string, double)[] facts = [("Pull", $"{b.Power * 100:0}%", b.Power - a.Power), ("Grip", $"{b.Grip * 100:0}%", b.Grip - a.Grip), ("Top speed", $"{Speed(topNew)} {SpeedUnit}", topNew - topNow)];
         for (int i = 0; i < 3; i++)
         {
@@ -27,11 +27,11 @@ public sealed partial class GameUi
         using var ink = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1, Color = Col.Line };
         for (int i = 0; i <= 4; i++) c.DrawLine(x, y - h * i / 4, x + w, y - h * i / 4, ink);
         double vmax = Math.Max(topNow, topNew);
-        double Peak(Dynamics setup) => Sim.DriveForce(car, setup, 0) * Mc3Handling.TopSpeedUnits(car, setup) / 2.8;
+        double Peak(Dynamics setup) => Math.Max(1.0, Sim.DriveForce(car, setup, 0) * ForzaPhysics.TopSpeedUnits(car, setup) / 3.2);
         double peak = Math.Max(Peak(a), Peak(b)) * 1.12;
         void Curve(Dynamics setup, SKColor color)
         {
-            double lim = Mc3Handling.TopSpeedUnits(car, setup);
+            double lim = ForzaPhysics.TopSpeedUnits(car, setup);
             using var path = new SKPath();
             path.MoveTo(x, y);
             for (int i = 1; i <= 100; i++)

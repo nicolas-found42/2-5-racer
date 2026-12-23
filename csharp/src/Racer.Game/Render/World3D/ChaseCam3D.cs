@@ -37,7 +37,7 @@ public sealed class ChaseCam3D
     {
         Aspect = Math.Max(0.4, (double)viewW / Math.Max(1, viewH));
         var car = run.Car;
-        const double U = Mc3Handling.UnitsPerMeter; // 7.5 u/m
+        const double U = ForzaPhysics.UnitsPerMeter; // 7.5 u/m
 
         if (attract)
         {

@@ -20,6 +20,7 @@ public enum RunState { Free, Count, Run, Done }
 public sealed class Rival
 {
     public double X, Y, A, Travel, Speed, Pace;
+    public double WheelSpin, WheelSteer;
     public int Segment, Gate;
     public bool Finished;
     /// <summary>The race clock when this rival crossed the line.</summary>
@@ -160,6 +161,8 @@ public static class Street
         else { px = Shops[0].X; py = Shops[0].Y; pa = Shops[0].A; }
         car.X = px; car.Y = py; car.A = pa;
         car.Vx = 0; car.Vy = 0; car.Speed = 0; car.Vf = 0; car.Vl = 0; car.W = 0; car.Steer = 0; car.Lerp = false;
+        car.SteerAngle = 0; car.WheelSteer = 0; car.Ax = 0; car.Ay = 0; car.Gear = 1; car.ShiftCutT = 0;
+        Array.Clear(car.WheelOmega);
     }
 
     private static readonly Dictionary<Place, List<Pt>[]> RaceLegCache = [];
@@ -281,9 +284,14 @@ public static class Street
         var p = path[r.Segment - 1]; var q = path[r.Segment];
         double segLen = Math.Max(0.001, q.Length - p.Length);
         double t = Clamp((r.Travel - p.Length) / segLen, 0, 1);
+        double prevA = r.A;
         r.X = p.X + t * (q.X - p.X);
         r.Y = p.Y + t * (q.Y - p.Y);
         r.A = Angle(p.X, p.Y, q.X, q.Y);
+        // Animate rival wheel spin (world speed / ~2.55u radius) & front wheel steering from road curvature
+        r.WheelSpin = (r.WheelSpin + (r.Speed / 2.55) * Sim.Dt) % Math.Tau;
+        double targetSteer = Clamp(AngDiff(r.A, prevA) * 28.0, -0.52, 0.52);
+        r.WheelSteer += (targetSteer - r.WheelSteer) * Math.Min(1.0, Sim.Dt * 10.0);
         if (Inside(r.X, r.Y, gates[r.Gate])) r.Finished = ++r.Gate == gates.Length;
         else if (r.Segment >= path.Count - 1 && t >= 0.999) { r.Gate = gates.Length; r.Finished = true; }
     }

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Racer.Core;
 using static Racer.Core.Mathx;
 
@@ -5,14 +6,128 @@ namespace Racer.Game.Render.World3D;
 
 /// <summary>
 /// True 3D perspective CAR3 triangle rasterizer writing directly into <see cref="Raster3D"/>'s unified
-/// color + depth buffer. Reuses CarMeshData vertices/normals/atlas/palette, CarShade paint/livery,
-/// CarFit factory alloy wheel highlights, and MC3 streetlamp sheen — zero orthographic sprite cheating.
+/// color + depth buffer. Supports real-time 3D spinning wheels (4 independent corners) and front-wheel
+/// steering around each corner's measured CarFit axle hub, reusing CarMeshData vertices/normals/atlas/palette.
 /// </summary>
 public sealed class CarRaster3D
 {
     private float[] _camVerts = [];
     private readonly byte[] _tmpPx = new byte[4];
     private const int Stride = 12;
+
+    /// <summary>Cached per-mesh wheel vertex classification (0=body, 1=RL, 2=RR, 3=FL, 4=FR) and axle hubs.</summary>
+    private sealed class WheelRig
+    {
+        public readonly byte[] Corner; // 0=body, 1=RL, 2=RR, 3=FL, 4=FR
+        public readonly double[] HubX = new double[5];
+        public readonly double[] HubY = new double[5];
+        public readonly double[] HubZ = new double[5];
+        public readonly bool HasWheels;
+
+        public WheelRig(CarModel m, CarMeshData mesh, CarFit? fit)
+        {
+            var v = mesh.Vertices;
+            int nVerts = v.Length / 13;
+            Corner = new byte[nVerts];
+            if (fit == null || !fit.HasWheels || fit.IsBike) return;
+            var rear = fit.WheelAt(0);
+            var front = fit.WheelAt(1);
+            if (rear == null || front == null) return;
+
+            double pad = (m.Sx - m.Spec.Sx) * 0.5;
+            var rw = rear.Value;
+            var fw = front.Value;
+            double midX = 0.5 * (rw.X + fw.X);
+            double rearMidY = 0.5 * (rw.Inner + rw.Face);
+            double frontMidY = 0.5 * (fw.Inner + fw.Face);
+
+            // Corner 1=RL (-Y), 2=RR (+Y), 3=FL (-Y), 4=FR (+Y) in padded mesh coordinates
+            HubX[1] = rw.X + pad; HubY[1] = rw.CenterY + pad - rearMidY; HubZ[1] = rw.Z;
+            HubX[2] = rw.X + pad; HubY[2] = rw.CenterY + pad + rearMidY; HubZ[2] = rw.Z;
+            HubX[3] = fw.X + pad; HubY[3] = fw.CenterY + pad - frontMidY; HubZ[3] = fw.Z;
+            HubX[4] = fw.X + pad; HubY[4] = fw.CenterY + pad + frontMidY; HubZ[4] = fw.Z;
+
+            // Pass 1: tag candidate wheel vertices (aftermarket WheelMaterial OR stock tire/rim inside wheel cylinder)
+            var cand = new byte[nVerts];
+            int tagged = 0;
+            for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
+            {
+                int flags = (int)v[i + 9];
+                double vx = v[i] - pad, vy = v[i + 1] - pad, vz = v[i + 2];
+                if ((flags & CarKit.WheelMaterial) != 0)
+                {
+                    bool isFront = vx >= midX;
+                    var w = isFront ? fw : rw;
+                    bool isRight = vy >= w.CenterY;
+                    cand[vi] = (byte)(isFront ? (isRight ? 4 : 3) : (isRight ? 2 : 1));
+                    tagged++;
+                    continue;
+                }
+                if ((flags & 256) != 0) continue; // non-wheel aftermarket part (spoiler, diffuser, etc.)
+
+                bool paintableBody = (flags & 128) != 0;
+                for (int axle = 0; axle < 2; axle++)
+                {
+                    var w = axle == 0 ? rw : fw;
+                    double dx = vx - w.X, dz = vz - w.Z;
+                    double ay = Math.Abs(vy - w.CenterY);
+                    if (ay <= w.Inner - 2.6 || ay > w.Face + 1.2) continue;
+                    double r2 = dx * dx + dz * dz;
+                    // Non-paintable tire rubber & rim extend out to w.R + 0.55; painted body fender arch stops strictly outside w.R - 0.65!
+                    double rLimit = paintableBody ? Math.Max(0.5, w.R - 0.65) : w.R + 0.55;
+                    if (r2 <= rLimit * rLimit)
+                    {
+                        bool isRight = vy >= w.CenterY;
+                        cand[vi] = (byte)(axle == 1 ? (isRight ? 4 : 3) : (isRight ? 2 : 1));
+                        tagged++;
+                        break;
+                    }
+                }
+            }
+
+            if (tagged == 0) return;
+
+            // Pass 2: strict triangle-consistency guard — any stock triangle bridging wheel & body is pinned
+            // identically on all 3 vertices so zero chord-stretching artifacts can EVER occur at 90/180 deg spin!
+            var indices = mesh.Indices;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                bool changed = false;
+                for (int tri = 0; tri < indices.Length; tri += 3)
+                {
+                    int ia = indices[tri], ib = indices[tri + 1], id = indices[tri + 2];
+                    int fa = (int)v[ia * 13 + 9];
+                    if ((fa & CarKit.WheelMaterial) != 0) continue;
+                    byte ca = cand[ia], cb = cand[ib], cd = cand[id];
+                    if (ca == cb && cb == cd) continue;
+                    if (ca == 0 || cb == 0 || cd == 0)
+                    {
+                        if (ca != 0) { cand[ia] = 0; changed = true; }
+                        if (cb != 0) { cand[ib] = 0; changed = true; }
+                        if (cd != 0) { cand[id] = 0; changed = true; }
+                    }
+                }
+                if (!changed) break;
+            }
+
+            int kept = 0;
+            for (int vi = 0; vi < nVerts; vi++)
+            {
+                if (cand[vi] != 0) { Corner[vi] = cand[vi]; kept++; }
+            }
+            HasWheels = kept > 0;
+        }
+    }
+
+    private static readonly ConditionalWeakTable<CarMeshData, WheelRig> RigCache = [];
+
+    private static WheelRig GetRig(CarModel m, CarMeshData mesh, CarFit? fit)
+    {
+        if (RigCache.TryGetValue(mesh, out var rig)) return rig;
+        rig = new WheelRig(m, mesh, fit);
+        RigCache.AddOrUpdate(mesh, rig);
+        return rig;
+    }
 
     public void DrawCar(
         Raster3D r, ChaseCam3D cam,
@@ -21,7 +136,8 @@ public sealed class CarRaster3D
         double heading, double pitch, double roll,
         double shadowPitch, double shadowRoll,
         bool hasUnderglow, int neonColor, double time,
-        double dark = 0.22, double streetSheen = 0.55)
+        double dark = 0.22, double streetSheen = 0.55,
+        ReadOnlySpan<double> wheelSpin = default, double wheelSteer = 0.0)
     {
         // Frustum/distance cull before touching 5k-19k vertices
         cam.WorldToCam(worldX, worldY, worldZ + m.Sz * m.WorldScale * 0.5, out float ccx, out _, out float ccz);
@@ -31,7 +147,7 @@ public sealed class CarRaster3D
         // 1. Perspective-correct terrain-aligned grounded contact shadow + neon underglow directly on road plane beneath car
         DrawGroundShadowAndUnderglow(r, cam, m, worldX, worldY, worldZ + 0.14, heading, shadowPitch, shadowRoll, hasUnderglow, neonColor, time);
 
-        // 2. Project all CAR3 vertices into true 3D perspective screen space
+        // 2. Project all CAR3 vertices into true 3D perspective screen space (with per-wheel 3D spin + front steering!)
         var v = mesh.Vertices;
         int nVerts = v.Length / 13;
         if (_camVerts.Length < nVerts * Stride) _camVerts = new float[nVerts * Stride];
@@ -51,15 +167,68 @@ public sealed class CarRaster3D
         var rear = fit?.WheelAt(0);
         double pad = (m.Sx - m.Spec.Sx) * 0.5;
 
+        // Precompute per-corner spin & front-steer trig for 3D wheel animation
+        var rig = GetRig(m, mesh, fit);
+        bool animateWheels = rig.HasWheels && (wheelSpin.Length >= 4 || Math.Abs(wheelSteer) > 1e-4);
+        Span<double> spinCos = stackalloc double[5];
+        Span<double> spinSin = stackalloc double[5];
+        if (animateWheels)
+        {
+            for (int c = 1; c <= 4; c++)
+            {
+                double ang = wheelSpin.Length >= 4 ? wheelSpin[c - 1] : 0.0;
+                spinCos[c] = Math.Cos(ang);
+                spinSin[c] = Math.Sin(ang);
+            }
+        }
+        double stCos = Math.Cos(wheelSteer), stSin = Math.Sin(wheelSteer);
+        bool hasSteer = Math.Abs(wheelSteer) > 1e-4;
+
         // Sun/streetlamp directional light in world space (warm sunset/midnight overhead)
         const double lxDir = 0.42, lyDir = -0.36, lzDir = 0.83;
 
         for (int vi = 0, i = 0, p = 0; vi < nVerts; vi++, i += 13, p += Stride)
         {
-            double lx0 = (v[i] - halfX) * ws;
-            double ly0 = (v[i + 1] - halfY) * ws;
-            double vz = v[i + 2];
-            double lz0 = vz * ws;
+            double mx = v[i], my = v[i + 1], mz = v[i + 2];
+            double n0x = v[i + 10], n0y = v[i + 11], n0z = v[i + 12];
+
+            if (animateWheels)
+            {
+                byte corner = rig.Corner[vi];
+                if (corner != 0)
+                {
+                    // 1. Spin around axle Y-axis (+spin rolls top of tire forward toward +X!)
+                    double hx = rig.HubX[corner], hy = rig.HubY[corner], hz = rig.HubZ[corner];
+                    double rdx = mx - hx, rdy = my - hy, rdz = mz - hz;
+                    double cs = spinCos[corner], sn = spinSin[corner];
+                    double sx = rdx * cs + rdz * sn;
+                    double sz = -rdx * sn + rdz * cs;
+                    double sy = rdy;
+
+                    double nsx = n0x * cs + n0z * sn;
+                    double nsz = -n0x * sn + n0z * cs;
+                    double nsy = n0y;
+
+                    // 2. Steer front wheels (3=FL, 4=FR) around vertical kingpin Z-axis (+steer turns nose right +Y!)
+                    if (corner >= 3 && hasSteer)
+                    {
+                        double tx = sx * stCos - sy * stSin;
+                        double ty = sx * stSin + sy * stCos;
+                        sx = tx; sy = ty;
+
+                        double ntx = nsx * stCos - nsy * stSin;
+                        double nty = nsx * stSin + nsy * stCos;
+                        nsx = ntx; nsy = nty;
+                    }
+
+                    mx = hx + sx; my = hy + sy; mz = hz + sz;
+                    n0x = nsx; n0y = nsy; n0z = nsz;
+                }
+            }
+
+            double lx0 = (mx - halfX) * ws;
+            double ly0 = (my - halfY) * ws;
+            double lz0 = mz * ws;
 
             // True 3D pitch (X-Z) and roll (Y-Z) rotation before heading yaw
             double px = lx0 * cp + lz0 * sp;
@@ -81,7 +250,6 @@ public sealed class CarRaster3D
             pr[p + 2] = iz;
 
             // Rotate normal through the exact same 3D pitch -> roll -> heading transform
-            double n0x = v[i + 10], n0y = v[i + 11], n0z = v[i + 12];
             double npx = n0x * cp + n0z * sp;
             double npz1 = -n0x * sp + n0z * cp;
             double npy = n0y * cr + npz1 * sr;
@@ -115,14 +283,15 @@ public sealed class CarRaster3D
             {
                 double xLoc = v[i] - pad;
                 var wheel = xLoc < (back.X + nose.X) * 0.5 ? back : nose;
-                double wdx = xLoc - wheel.X, wdz = vz - wheel.Z;
+                double wdx = xLoc - wheel.X, wdz = v[i + 2] - wheel.Z;
                 double lat = Math.Abs(v[i + 1] - pad - wheel.CenterY);
                 factory = lat > wheel.Inner && lat < wheel.Face + 0.6 && wdx * wdx + wdz * wdz < wheel.Rim * wheel.Rim;
                 if (factory)
                 {
                     double radial = Math.Sqrt(wdx * wdx + wdz * wdz) / wheel.Rim;
                     double edge = Math.Max(0, 1 - Math.Abs(radial - 0.91) * 9);
-                    satin = (6 + 12 * Math.Max(0, wdz / wheel.Rim) + 22 * edge) * Math.Max(0, eye);
+                    double rotDz = mz - wheel.Z;
+                    satin = (6 + 12 * Math.Max(0, rotDz / wheel.Rim) + 22 * edge) * Math.Max(0, eye);
                 }
             }
             if ((alloy || factory) && eye > 0.08)
@@ -134,8 +303,8 @@ public sealed class CarRaster3D
                 gloss += (1 - dark * 0.75) * (satin + metal * (145 * strip * strip + 80 * bounce * bounce));
             }
 
-            // Midnight Club glossy overhead streetlamp clearcoat sheen
-            double heightF = Clamp(vz / Math.Max(1, m.Spec.Sz), 0, 1);
+            // Glossy overhead streetlamp clearcoat sheen
+            double heightF = Clamp(mz / Math.Max(1, m.Spec.Sz), 0, 1);
             double sStrip = Math.Max(0, 1 - Math.Abs(refZ - 0.40) * 3.2);
             double rimEdge = Math.Max(0, 1 - Math.Abs(eye)) * Math.Max(0, nz + 0.25);
             double spCoat = Math.Min(1, v[i + 8] / 115.0);
@@ -270,7 +439,6 @@ public sealed class CarRaster3D
                             pr[pa + 6] * wa + pr[pb + 6] * wb + pr[pd + 6] * wd, part);
                     }
 
-                    // Streetlamp specular clearcoat reflection (crisp bodywork, no rear-bumper tint bleed)
                     float fill = pr[pa + 7] * wa + pr[pb + 7] * wb + pr[pd + 7] * wd;
                     float refl = pr[pa + 8] * wa + pr[pb + 8] * wb + pr[pd + 8] * wd;
                     float fr = tmpPx[0] * fill + refl * 0.85f;

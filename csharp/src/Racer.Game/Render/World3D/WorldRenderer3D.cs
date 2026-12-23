@@ -77,7 +77,8 @@ public sealed class WorldRenderer3D : IDisposable
         if (carMesh != null) (carMesh, carModel) = CarKit.Resolve(carMesh, carModel, look);
         double time = view.Frame / 60.0;
 
-        // Draw rivals first, then player car (unified terrain pitch/roll sign convention: +pitch tilts nose down, +roll tilts right side down)
+        // Draw rivals first, then player car (unified terrain pitch/roll sign convention + 3D animated wheels!)
+        Span<double> rivalSpin = stackalloc double[4];
         for (int i = 0; i < run.Rivals.Count; i++)
         {
             var rv = run.Rivals[i];
@@ -86,7 +87,9 @@ public sealed class WorldRenderer3D : IDisposable
             var rModel = CarModel.Get(rv.CarId, rv.Paint);
             double rZ = (world.SanDiego is { } sdR ? sdR.HeightAt(rv.X, rv.Y) : 0) + 0.80;
             var (rPitch, rRoll) = world.SanDiego is { } sdS ? sdS.SlopeAt(rv.X, rv.Y, rv.A) : (0.0, 0.0);
-            Car3D.DrawCar(Raster, Cam, rModel, rm, rv.X, rv.Y, rZ, rv.A, rPitch, rRoll, rPitch, rRoll, false, 0, time, dark: 0.22, streetSheen: 0.50);
+            rivalSpin[0] = rivalSpin[1] = rivalSpin[2] = rivalSpin[3] = rv.WheelSpin;
+            Car3D.DrawCar(Raster, Cam, rModel, rm, rv.X, rv.Y, rZ, rv.A, rPitch, rRoll, rPitch, rRoll, false, 0, time,
+                dark: 0.22, streetSheen: 0.50, wheelSpin: rivalSpin, wheelSteer: rv.WheelSteer);
         }
 
         if (carMesh != null && car.Sink < 0.2)
@@ -100,7 +103,8 @@ public sealed class WorldRenderer3D : IDisposable
                 car.A, car.Pitch - car.SlopePitch, car.Roll - car.SlopeRoll,
                 -car.SlopePitch, -car.SlopeRoll,
                 neon >= 0, neon >= 0 ? neon : 0, time,
-                dark: 0.20, streetSheen: 0.62);
+                dark: 0.20, streetSheen: 0.62,
+                wheelSpin: car.WheelSpin, wheelSteer: car.WheelSteer);
         }
 
         // 4. Copy software color buffer into SKBitmap and upscale cleanly to physical Frame
