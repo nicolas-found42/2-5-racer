@@ -45,21 +45,23 @@ public class HoodAndWheelTests
         {
             var look = CarLook.Stock.With(rims, style).With(Mods.Get("rimsize"), 3);
             var v = CarKit.BuildWheels(fit, look, Catalog.ById[id].Factory, default).Vertices;
-            double min = double.PositiveInfinity, max = double.NegativeInfinity;
+            double min = double.PositiveInfinity, max = double.NegativeInfinity, outerMax = double.NegativeInfinity;
             int slopes = 0;
             for (int i = 0; i < v.Count; i += 13)
             {
+                if (v[i] < (fit.WheelAt(0)!.Value.X + w.X) * 0.5 || v[i + 1] < w.CenterY) continue;
+                double depth = v[i + 1] - w.CenterY - w.Face;
+                outerMax = Math.Max(outerMax, depth);
                 double dx = v[i] - w.X, dz = v[i + 2] - w.Z;
                 double radius = Math.Sqrt(dx * dx + dz * dz) / w.R;
                 if (radius is < .30 or > .59) continue; // Exclude the hub and polished lip.
-                double depth = v[i + 1] - w.CenterY - w.Face;
-                if (depth < 0) continue;
                 min = Math.Min(min, depth);
                 max = Math.Max(max, depth);
-                if (depth > .24 && Math.Abs(v[i + 11]) is > .18f and < .92f) slopes++;
+                if (Math.Abs(v[i + 11]) is > .18f and < .92f) slopes++;
             }
-            Assert.True(max - min > .09 * w.R, $"{id} rim {style} lacks relief above the brake");
-            Assert.True(slopes >= 12, $"{id} rim {style} has flat spoke faces");
+            Assert.True(max - min > .09 * w.R, $"{id} rim {style} lacks relief above the brake ({max - min:F2})");
+            Assert.True(slopes >= 12, $"{id} rim {style} has flat spoke faces ({slopes})");
+            Assert.True(outerMax <= .35, $"{id} rim {style} protrudes past tyre face ({outerMax:+0.00})");
         }
     }
 

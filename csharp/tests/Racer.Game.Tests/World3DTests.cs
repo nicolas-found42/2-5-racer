@@ -1,4 +1,5 @@
 using Racer.Core;
+using Racer.Game.Platform;
 using Racer.Game.Render;
 using Racer.Game.Render.World3D;
 using Xunit;
@@ -81,6 +82,8 @@ public class World3DTests
     [Theory]
     [InlineData("mc3_vp_350z_04")]
     [InlineData("mcla_vp_vw_golf_83")]
+    [InlineData("mc3_vp_corvette_68")]
+    [InlineData("ford_gt")]
     public void Rendered3DWheelsVisiblySpinAndSteerWithoutMovingBody(string carId)
     {
         string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
@@ -196,5 +199,34 @@ public class World3DTests
         car3d.DrawCar(raster, gt1Cam, gt1Model, gt1Mesh, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0.2, 0.5, [0, 0, 0, 0], 0.45);
         int wellPixels = raster.Color.Count(c => c == 0xFF1A1B20u);
         Assert.True(wellPixels > 25, $"GT1 car should render dark wheel-well backing behind arch cutouts, got {wellPixels} pixels");
+    }
+
+    [Theory]
+    [InlineData("mc3_vp_350z_04")]
+    [InlineData("mcla_vp_nsn_350z_06")]
+    [InlineData("f350")]
+    [InlineData("ex")]
+    [InlineData("ford_gt")]
+    public void AftermarketRimsStayFlushWithTireFace(string carId)
+    {
+        var spec = Catalog.ById[carId];
+        var fit = CarFit.For(carId)!;
+        var mesh = CarMeshData.Load(Paths.DataDir(), carId, spec.Version);
+        var fw = fit.WheelAt(1)!.Value;
+        var rw = fit.WheelAt(0)!.Value;
+        double midX = 0.5 * (rw.X + fw.X);
+        foreach (int style in new[] { 1, 3, 6, 9, 14 })
+        {
+            var look = CarLook.Stock.With(Mods.Get("rims"), style);
+            using var bw = CarKit.BuildWheels(fit, look, spec.Factory, default, mesh);
+            double maxOver = double.NegativeInfinity;
+            for (int i = 0; i < bw.Vertices.Count; i += 13)
+            {
+                var w = bw.Vertices[i] >= midX ? fw : rw;
+                double over = Math.Abs(bw.Vertices[i + 1] - w.CenterY) - w.Face;
+                if (over > maxOver) maxOver = over;
+            }
+            Assert.True(maxOver <= 0.35, $"{carId} rim {style} protrudes {maxOver:+0.00} voxels past w.Face");
+        }
     }
 }

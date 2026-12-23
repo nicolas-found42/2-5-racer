@@ -198,7 +198,7 @@ public static partial class CarKit
     {
         using var parts = Build(fit, look, body, model.Spec.Factory, mesh);
         var stance = Stance.For(fit, look);
-        using var wheels = BuildWheels(fit, look, body, stance);
+        using var wheels = BuildWheels(fit, look, body, stance, mesh);
         int count = mesh.Vertices.Length / 13, partCount = parts.Vertices.Count / 13;
         var vertices = new float[mesh.Vertices.Length + parts.Vertices.Count + wheels.Vertices.Count];
         Array.Copy(mesh.Vertices, vertices, mesh.Vertices.Length);
@@ -218,6 +218,7 @@ public static partial class CarKit
         var indices = new int[mesh.Indices.Length + parts.Indices.Count + wheels.Indices.Count];
         Array.Copy(mesh.Indices, indices, mesh.Indices.Length);
         if (look.Build != null) HideDetachedWheels(indices, mesh, fit, look.Build);
+        HideReplacedStockRims(indices, mesh, fit, look);
         for (int i = 0; i < parts.Indices.Count; i++) indices[mesh.Indices.Length + i] = parts.Indices[i] + count;
         for (int i = 0; i < wheels.Indices.Count; i++) indices[mesh.Indices.Length + parts.Indices.Count + i] = wheels.Indices[i] + count + partCount;
 
