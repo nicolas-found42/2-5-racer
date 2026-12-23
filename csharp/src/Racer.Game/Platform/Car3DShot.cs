@@ -43,17 +43,7 @@ public static class Car3DShot
         cam.EyeX = cam.LookX + Math.Cos(angle) * dist;
         cam.EyeY = cam.LookY + Math.Sin(angle) * dist;
         cam.EyeZ = carH * 0.68 + dist * 0.16;
-
-        double fx = cam.LookX - cam.EyeX, fy = cam.LookY - cam.EyeY, fz = cam.LookZ - cam.EyeZ;
-        double fl = Math.Sqrt(fx * fx + fy * fy + fz * fz);
-        cam.FwdX = fx / fl; cam.FwdY = fy / fl; cam.FwdZ = fz / fl;
-        double rx = cam.FwdY, ry = -cam.FwdX, rl = Math.Sqrt(rx * rx + ry * ry);
-        cam.RightX = rx / rl; cam.RightY = ry / rl; cam.RightZ = 0;
-        cam.UpX = cam.RightY * cam.FwdZ - cam.RightZ * cam.FwdY;
-        cam.UpY = cam.RightZ * cam.FwdX - cam.RightX * cam.FwdZ;
-        cam.UpZ = cam.RightX * cam.FwdY - cam.RightY * cam.FwdX;
-        cam.TanHalfY = Math.Tan(cam.FovYDeg * Math.PI / 360.0);
-        cam.TanHalfX = cam.TanHalfY * cam.Aspect;
+        cam.BuildOrientation();
 
         int neon = model.Shade is { } sh && sh.Neon >= 0 ? sh.Neon : -1;
         Span<double> spinArr = [spin, spin, spin, spin];
