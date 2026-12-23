@@ -241,12 +241,14 @@ public sealed class CarRaster3D
                 if (!changed) break;
             }
 
-            // Refine HubX, HubY, HubZ on non-bike wheels directly from the actual tagged stock tire bounds
-            // so spinning is 100% concentric (zero wobble) and steering pivots dead-center on the tire contact patch!
-            Span<double> tMinX = [1e9, 1e9, 1e9, 1e9, 1e9], tMaxX = [-1e9, -1e9, -1e9, -1e9, -1e9];
+            // Share the exact same concentric center between CarKit.BuildWheels and WheelRig animation:
+            // use CarKit.WheelCenter for stock tyres (and exact aftermarket WheelMaterial circle bounds when fitted),
+            // and refine HubY from actual tagged stock tyre lateral span so steering pivots dead-center on the contact patch.
             Span<double> tMinY = [1e9, 1e9, 1e9, 1e9, 1e9], tMaxY = [-1e9, -1e9, -1e9, -1e9, -1e9];
-            Span<double> tMinZ = [1e9, 1e9, 1e9, 1e9, 1e9], tMaxZ = [-1e9, -1e9, -1e9, -1e9, -1e9];
             Span<int> tCnt = stackalloc int[5];
+            Span<double> amMinX = [1e9, 1e9, 1e9, 1e9, 1e9], amMaxX = [-1e9, -1e9, -1e9, -1e9, -1e9];
+            Span<double> amMinZ = [1e9, 1e9, 1e9, 1e9, 1e9], amMaxZ = [-1e9, -1e9, -1e9, -1e9, -1e9];
+            Span<int> amCnt = stackalloc int[5];
             int kept = 0;
             for (int vi = 0, i = 0; vi < nVerts; vi++, i += 13)
             {
@@ -255,37 +257,46 @@ public sealed class CarRaster3D
                 {
                     Corner[vi] = c;
                     kept++;
-                    if (!fit.IsBike && ((int)v[i + 9] & CarKit.WheelMaterial) == 0)
+                    if (!fit.IsBike)
                     {
-                        double x = v[i], y = v[i + 1], z = v[i + 2];
-                        if (x < tMinX[c]) tMinX[c] = x;
-                        if (x > tMaxX[c]) tMaxX[c] = x;
-                        if (y < tMinY[c]) tMinY[c] = y;
-                        if (y > tMaxY[c]) tMaxY[c] = y;
-                        if (z < tMinZ[c]) tMinZ[c] = z;
-                        if (z > tMaxZ[c]) tMaxZ[c] = z;
-                        tCnt[c]++;
+                        bool isAftermarket = ((int)v[i + 9] & CarKit.WheelMaterial) != 0;
+                        if (isAftermarket)
+                        {
+                            double x = v[i], z = v[i + 2];
+                            if (x < amMinX[c]) amMinX[c] = x;
+                            if (x > amMaxX[c]) amMaxX[c] = x;
+                            if (z < amMinZ[c]) amMinZ[c] = z;
+                            if (z > amMaxZ[c]) amMaxZ[c] = z;
+                            amCnt[c]++;
+                        }
+                        else
+                        {
+                            double y = v[i + 1];
+                            if (y < tMinY[c]) tMinY[c] = y;
+                            if (y > tMaxY[c]) tMaxY[c] = y;
+                            tCnt[c]++;
+                        }
                     }
                 }
             }
             if (!fit.IsBike && fit.HasWheels && fit.WheelAt(0) is { } rw0 && fit.WheelAt(1) is { } fw0)
             {
+                var (rx0, rz0) = CarKit.WheelCenter(mesh, rw0, pad);
+                var (fx0, fz0) = CarKit.WheelCenter(mesh, fw0, pad);
                 for (int c = 1; c <= 4; c++)
                 {
-                    if (tCnt[c] < 16) continue;
                     var w = c >= 3 ? fw0 : rw0;
-                    double rx = 0.5 * (tMaxX[c] - tMinX[c]);
-                    double rz = 0.5 * (tMaxZ[c] - tMinZ[c]);
-                    // Only refine (HubX, HubZ) when the tagged stock vertices form a complete circular tyre envelope;
-                    // partial/clipped wheel meshes (e.g. ex rear tyre) retain their fitted CarFit hub with zero eccentric shift.
-                    if (Math.Abs(rx - w.R) <= 1.4 && Math.Abs(rz - w.R) <= 1.4 && Math.Abs(rx - rz) <= 1.0)
+                    if (amCnt[c] >= 24)
                     {
-                        double mx = 0.5 * (tMinX[c] + tMaxX[c]);
-                        double mz = 0.5 * (tMinZ[c] + tMaxZ[c]);
-                        if (Math.Abs(mx - HubX[c]) <= 1.5) HubX[c] = mx;
-                        if (Math.Abs(mz - HubZ[c]) <= 1.5) HubZ[c] = mz;
+                        HubX[c] = 0.5 * (amMinX[c] + amMaxX[c]);
+                        HubZ[c] = 0.5 * (amMinZ[c] + amMaxZ[c]);
                     }
-                    if (tMaxY[c] - tMinY[c] >= Math.Max(1.0, (w.Face - w.Inner) * 0.55))
+                    else
+                    {
+                        HubX[c] = (c >= 3 ? fx0 : rx0) + pad;
+                        HubZ[c] = c >= 3 ? fz0 : rz0;
+                    }
+                    if (tCnt[c] >= 16 && tMaxY[c] - tMinY[c] >= Math.Max(1.0, (w.Face - w.Inner) * 0.55))
                         HubY[c] = 0.5 * (tMinY[c] + tMaxY[c]);
                 }
             }

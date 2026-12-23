@@ -83,8 +83,8 @@ public static partial class CarKit
         return width == 0 ? 0 : (width * 1.27 - (rim?.Offset ?? 0)) / 28 - (w.Face - w.Inner) / 2;
     }
 
-    /// <summary>Refines a wheel's (X, Z) center from the stock tyre vertices when available, so aftermarket rims sit concentrically inside the tyre.</summary>
-    internal static (double X, double Z) WheelCenter(CarMeshData? source, Wheel w)
+    /// <summary>Refines a wheel's (X, Z) center from the stock tyre vertices when available, so aftermarket rims and 3D spin hubs share one concentric center.</summary>
+    internal static (double X, double Z) WheelCenter(CarMeshData? source, Wheel w, double pad = 0)
     {
         if (source == null) return (w.X, w.Z);
         var v = source.Vertices;
@@ -95,22 +95,24 @@ public static partial class CarKit
         double rHi = (w.R + 1.1) * (w.R + 1.1), rLo = (w.R * 0.72) * (w.R * 0.72);
         for (int i = 0; i < v.Length; i += 13)
         {
-            if (((int)v[i + 9] & 128) != 0) continue;
-            double ay = Math.Abs(v[i + 1] - w.CenterY);
+            if (((int)v[i + 9] & (128 | 256 | WheelMaterial)) != 0) continue;
+            double vx = v[i] - pad, vy = v[i + 1] - pad, vz = v[i + 2];
+            double ay = Math.Abs(vy - w.CenterY);
             if (ay <= innerLim || ay > outerLim) continue;
-            double dx = v[i] - w.X, dz = v[i + 2] - w.Z;
+            double dx = vx - w.X, dz = vz - w.Z;
             double r2 = dx * dx + dz * dz;
             if (r2 < rLo || r2 > rHi) continue;
-            if (v[i] < minX) minX = v[i];
-            if (v[i] > maxX) maxX = v[i];
-            if (v[i + 2] < minZ) minZ = v[i + 2];
-            if (v[i + 2] > maxZ) maxZ = v[i + 2];
+            if (vx < minX) minX = vx;
+            if (vx > maxX) maxX = vx;
+            if (vz < minZ) minZ = vz;
+            if (vz > maxZ) maxZ = vz;
             cnt++;
         }
         if (cnt < 24) return (w.X, w.Z);
         double cx = 0.5 * (minX + maxX), cz = 0.5 * (minZ + maxZ);
+        double rx = 0.5 * (maxX - minX), rz = 0.5 * (maxZ - minZ);
         if (Math.Abs(cx - w.X) > 1.2 || Math.Abs(cz - w.Z) > 1.2) return (w.X, w.Z);
-        if (Math.Abs(0.5 * (maxX - minX) - w.R) > 1.4 || Math.Abs(0.5 * (maxZ - minZ) - w.R) > 1.4) return (w.X, w.Z);
+        if (Math.Abs(rx - w.R) > 1.4 || Math.Abs(rz - w.R) > 1.4 || Math.Abs(rx - rz) > 1.0) return (w.X, w.Z);
         return (cx, cz);
     }
 
