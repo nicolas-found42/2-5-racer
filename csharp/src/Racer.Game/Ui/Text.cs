@@ -2,8 +2,8 @@ using SkiaSharp;
 
 namespace Racer.Game.Ui;
 
-/// <summary>The two bundled families: Saira Extra Condensed for titles and figures, Barlow Semi Condensed for reading.</summary>
-public enum Face { Disp600, Disp800, Disp900, Body500, Body600, Body700 }
+/// <summary>Bundled families: Saira Extra Condensed (display), Barlow Semi Condensed (UI), and Craft Liberation Mono (telemetry).</summary>
+public enum Face { Disp600, Disp800, Disp900, Body500, Body600, Body700, Mono500, Mono700 }
 
 public enum Align { Left, Center, Right }
 
@@ -23,6 +23,8 @@ public static class Text
         [Face.Body500] = "barlowsemicondensed_BarlowSemiCondensed-Medium.ttf",
         [Face.Body600] = "barlowsemicondensed_BarlowSemiCondensed-SemiBold.ttf",
         [Face.Body700] = "barlowsemicondensed_BarlowSemiCondensed-Bold.ttf",
+        [Face.Mono500] = "LiberationMono-Regular.ttf",
+        [Face.Mono700] = "LiberationMono-Bold.ttf",
     };
 
     public static SKTypeface Typeface(Face f)

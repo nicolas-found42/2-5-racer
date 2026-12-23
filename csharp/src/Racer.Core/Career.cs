@@ -19,6 +19,10 @@ public sealed class Settings
     [JsonPropertyName("vib")] public int Vib { get; set; } = 1;
     [JsonPropertyName("gfx")] public int Gfx { get; set; } = 1;
     [JsonPropertyName("mph")] public int Mph { get; set; }
+    /// <summary>Craft UI theme id: "classic", "artcraft", "soundcraft", "tokyo-night", or "nord".</summary>
+    [JsonPropertyName("theme")] public string Theme { get; set; } = "classic";
+    /// <summary>LightCraft film display grade: "off", "cinematic", "cinestill", "portra", "ektar", "superia", "gold", or "mono".</summary>
+    [JsonPropertyName("film")] public string Film { get; set; } = "off";
 }
 
 /// <summary>Everything that persists between sessions.</summary>

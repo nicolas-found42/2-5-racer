@@ -370,4 +370,99 @@ public class MenuFlowTests
         g.App.Ui.ReadInput(ref inp);
         Assert.Equal(-.7, inp.Steer, 6); Assert.Equal(.5, inp.Thr, 6);
     }
+
+    [Fact]
+    public void FreeRoamStartsAnyStockCarWithNoModsRacesOrSaveChanges()
+    {
+        using var g = new Scripted();
+        // Mutate career car with upgrades/mods & 0 credits to prove Free Roam ignores career mods and ownership
+        g.Save.D.Credits = 0;
+        string careerCar = g.Save.D.Car;
+        g.Save.D.Mods[careerCar] = new Dictionary<string, int> { ["paint"] = 2 };
+
+        Assert.Equal("title", g.Screen);
+        Assert.Null(g.App.Ui.LayoutFault());
+        g.Click("freeroam");
+        g.Frames(2);
+        Assert.Equal("freeroam", g.Screen);
+        Assert.Null(g.App.Ui.LayoutFault());
+
+        // Search and pick an unowned exotic car
+        g.App.Ui.TypeSearch("McLaren F1");
+        g.Frames(2);
+        string chosen = g.App.Ui.SelectedId!;
+        Assert.Contains("McLaren", Catalog.ById[chosen].Name, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, g.Save.D.Owned.GetValueOrDefault(chosen));
+
+        g.Click("fr-drive");
+        g.Until(() => g.App.State == GameState.Race);
+        g.Frames(2);
+        Assert.Equal("", g.Screen);
+        Assert.Null(g.App.Ui.LayoutFault());
+        var run = g.App.Run!;
+        Assert.True(run.FreeRoam);
+        Assert.Null(run.Event);
+        Assert.Equal(chosen, run.Car.Spec.Id);
+        Assert.Equal(Dynamics.Standard, run.Car.Setup);
+        Assert.Null(g.App.R.PlayerLook?.Invoke(chosen));
+        // Career save stays completely untouched
+        Assert.Equal(careerCar, g.Save.D.Car);
+        Assert.Equal(0, g.Save.D.Owned.GetValueOrDefault(chosen));
+        Assert.Equal(0, g.Save.D.Credits);
+    }
+
+    [Fact]
+    public void FreeRoamBlocksRacesShopsAndMapAndSwitchesCarsInPlace()
+    {
+        using var g = new Scripted(800, 520);
+        g.Click("freeroam");
+        g.Frames(2);
+        Assert.Null(g.App.Ui.LayoutFault());
+        g.App.Ui.TypeSearch("350Z");
+        g.Frames(2);
+        string firstCar = g.App.Ui.SelectedId!;
+        g.Click("fr-drive");
+        g.Until(() => g.App.State == GameState.Race);
+
+        // Move directly onto a race start: pressing M does not open map, pressing E opens car picker (NOT race!)
+        var race = Street.Races[0];
+        var car = g.App.Run!.Car;
+        car.X = race.X; car.Y = race.Y;
+        g.Key("KeyM");
+        Assert.Equal("", g.Screen);
+        Assert.Equal(GameState.Race, g.App.State);
+        g.Key("KeyE");
+        Assert.Equal("freeroam", g.Screen);
+        g.Key("Escape");
+        Assert.Equal("", g.Screen);
+        Assert.Equal(GameState.Race, g.App.State);
+
+        // Driving into the garage bay in Free Roam does not pull you into customization/garage
+        var shop = Street.Shops[0];
+        car.X = shop.X - Math.Sin(shop.A) * 82; car.Y = shop.Y + Math.Cos(shop.A) * 82;
+        g.Frames(4);
+        Assert.Equal("", g.Screen);
+        Assert.Equal(GameState.Race, g.App.State);
+
+        // Pause menu offers Switch car, never City map
+        g.Key("Escape");
+        Assert.Equal("pause", g.Screen);
+        Assert.False(g.App.Ui.ClickAction("map"));
+        g.Click("freeroam");
+        Assert.Equal("freeroam", g.Screen);
+
+        // Pick a second stock car and verify it spawns right where we were on the street
+        double savedX = car.X, savedY = car.Y;
+        g.App.Ui.TypeSearch("Ford GT");
+        g.Frames(2);
+        string secondCar = g.App.Ui.SelectedId!;
+        Assert.NotEqual(firstCar, secondCar);
+        g.Click("fr-drive");
+        g.Until(() => g.App.State == GameState.Race);
+        var next = g.App.Run!;
+        Assert.True(next.FreeRoam);
+        Assert.Equal(secondCar, next.Car.Spec.Id);
+        Assert.Equal(Dynamics.Standard, next.Car.Setup);
+        Assert.True(Street.Distance(next.Car.X, next.Car.Y, savedX, savedY) < 1.0);
+    }
 }

@@ -95,12 +95,9 @@ public sealed class ChaseCam3D
         }
         else
         {
-            // MC3 critically-damped yaw spring (BlendTime = 0.33s -> omega ~ 6.4 rad/s)
+            // Craft ease exact analytical critically-damped yaw spring (unconditionally stable across 30/60/120/144 Hz!)
             double omega = legacyCam.Tight ? 7.8 : legacyCam.Fixed ? 5.8 : 6.6;
-            double err = AngDiff(targetYaw, Yaw);
-            double acc = omega * omega * err - 2.0 * omega * _yawVel;
-            _yawVel += acc * dt;
-            Yaw += _yawVel * dt;
+            CraftSpring.Critical(omega).StepAngle(ref Yaw, ref _yawVel, targetYaw, dt);
 
             // Clamp total camera lag relative to actual car heading (keeps lively <=32 deg corner flank reveal without runaway lag)
             double maxCarLag = legacyCam.Tight ? 0.42 : 0.56;

@@ -65,6 +65,20 @@ public sealed partial class GameApp : IEffects
         _pending = (ev, location, title, Task.WhenAll(ids.Select(Meshes.Ensure)));
         _run0 = run;
     }
+    /// <summary>Start pure stock free roam with any catalog car (no modifications, no races, never touches career save).</summary>
+    public void DriveFreeRoam(string carId, Place? location = null)
+    {
+        R.PlayerLook = _ => null;
+        _then = null;
+        State = GameState.Loading;
+        Ui.Loading(true);
+        var run = Street.FreeRoam(World, carId, location);
+        string[] ids = [run.Car.Spec.Id];
+        Meshes.Pin(ids);
+        _pending = (null, location, false, Task.WhenAll(ids.Select(Meshes.Ensure)));
+        _run0 = run;
+    }
+
     private Run? _run0;
     private Action<Run>? _then;
 
@@ -133,8 +147,9 @@ public sealed partial class GameApp : IEffects
             car0.PX = car0.X; car0.PY = car0.Y; car0.PA = car0.A; car0.HasPrev = true;
             Ui.ReadInput(ref Inp);
             Street.StepStreet(run, Inp, this);
+            if (run.FreeRoam) Ui.UpdateTelemetry(run);
             if (run.State == RunState.Done) { Ui.Finish(run); return; }
-            var bay = run.Event == null ? Street.InBay(car0) : null;
+            var bay = !run.FreeRoam && run.Event == null ? Street.InBay(car0) : null;
             if (bay != null) { Ui.Enter(bay); return; }
         }
         if (Run == run && car0.HasPrev)

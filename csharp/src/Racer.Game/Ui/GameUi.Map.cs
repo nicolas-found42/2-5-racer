@@ -125,22 +125,25 @@ public sealed partial class GameUi
         p.Box(box, Col.Rail);
         c.Save();
         c.Translate(cx, cy); c.RotateRadians((float)phi); c.Scale(k); c.Translate(-(float)car.X, -(float)car.Y);
-        var route = Navigation.Route(car, run.Target);
+        var route = run.FreeRoam ? [] : Navigation.Route(car, run.Target);
         IEnumerable<Pt>? upcoming = run.Event is { } ev ? Street.CoursePath(ev, run.Gate + 1) : null;
         Streets(c, k, route, upcoming, MapRoad);
         c.Restore();
         const float inset = 16;
-        if (run.Event == null)
-            foreach (var place in Street.Places)
-            {
-                if (place == run.Target) continue;
-                var (x, y) = At(place.X, place.Y);
-                if (box.Contains(x, y)) Marker(place, x, y, 18, !Street.Unlocked(D, place));
-            }
-        var (tx, ty) = At(run.Target.X, run.Target.Y);
-        tx = Math.Clamp(tx, box.Left + inset, box.Right - inset); ty = Math.Clamp(ty, box.Top + inset, box.Bottom - inset);
-        if (run.Event == null || run.Gate == run.Event.Gates!.Length - 1) Marker(run.Target, tx, ty, 22);
-        else { p.Box(SKRect.Create(tx - 9, ty - 9, 18, 18), Col.Night); p.Box(SKRect.Create(tx - 7, ty - 7, 14, 14), Col.Lane); }
+        if (!run.FreeRoam)
+        {
+            if (run.Event == null)
+                foreach (var place in Street.Places)
+                {
+                    if (place == run.Target) continue;
+                    var (x, y) = At(place.X, place.Y);
+                    if (box.Contains(x, y)) Marker(place, x, y, 18, !Street.Unlocked(D, place));
+                }
+            var (tx, ty) = At(run.Target.X, run.Target.Y);
+            tx = Math.Clamp(tx, box.Left + inset, box.Right - inset); ty = Math.Clamp(ty, box.Top + inset, box.Bottom - inset);
+            if (run.Event == null || run.Gate == run.Event.Gates!.Length - 1) Marker(run.Target, tx, ty, 22);
+            else { p.Box(SKRect.Create(tx - 9, ty - 9, 18, 18), Col.Night); p.Box(SKRect.Create(tx - 7, ty - 7, 14, 14), Col.Lane); }
+        }
         using (var ink = new SKPaint { IsAntialias = true })
             foreach (var r in run.Rivals)
             {

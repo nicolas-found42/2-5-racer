@@ -40,6 +40,8 @@ public sealed partial class GameUi
         }
         Shade(0, floor, new SKColor(0x1b, 0x1d, 0x20), new SKColor(0x3c, 0x40, 0x46));
         Shade(floor, stage.Bottom, new SKColor(0x34, 0x37, 0x3c), new SKColor(0x4b, 0x4f, 0x55));
+        // Subtle TextureCraft procedural concrete aggregate baked once per resize (zero per-frame cost)
+        Racer.Game.Render.World3D.MaterialNoise.DrawStudioConcrete(c, new SKRect(0, floor, stage.Right, stage.Bottom));
         // joints between the wall panels, and the skirting
         ink.Color = new SKColor(0, 0, 0, 46);
         for (int i = -4; i <= 4; i++) c.DrawRect(mid + i * stage.Width * .19f - 1, 0, 2, floor, ink);

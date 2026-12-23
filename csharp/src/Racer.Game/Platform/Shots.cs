@@ -11,7 +11,7 @@ namespace Racer.Game.Platform;
 /// </summary>
 public sealed class Shots : IDisposable
 {
-    public static readonly string[] Scenes = ["menus", "garage", "bench", "dealer", "race"];
+    public static readonly string[] Scenes = ["menus", "garage", "bench", "dealer", "race", "freeroam"];
 
     public static int Run(string outDir, float w, float h, float dpr, string? scene, bool pad)
     {
@@ -26,6 +26,7 @@ public sealed class Shots : IDisposable
                 case "bench": s.Bench(); break;
                 case "dealer": s.Dealer(); break;
                 case "race": s.Race(); break;
+                case "freeroam": s.FreeRoam(); break;
                 default: Console.Error.WriteLine("scenes: " + string.Join(", ", Scenes)); return 2;
             }
         }
@@ -178,5 +179,23 @@ public sealed class Shots : IDisposable
         Drive(Street.Races[0]); run = _app.Run!; run.State = RunState.Done; run.T = 81.02; run.Rivals[0].Finished = true; run.Rivals[0].Time = 79.88;
         _app.Ui.Finish(run); Shot("results-second");
         _app.Drive(null, null); Frames(1); Shot("loading");
+    }
+
+    private void FreeRoam()
+    {
+        Click("freeroam");
+        Until(() => _app.Meshes.Has(_app.Ui.SelectedId!), "freeroam-mesh");
+        Frames(12); Shot("freeroam-picker");
+        Click("search"); foreach (char ch in "zzzzzz") _app.Ui.TextInput(ch.ToString()); Frames(4); Shot("freeroam-empty");
+        Click("dclear");
+        Click("search"); foreach (char ch in "mclaren f1") _app.Ui.TextInput(ch.ToString()); Frames(6);
+        Until(() => _app.Meshes.Has(_app.Ui.SelectedId!), "freeroam-mclaren");
+        Frames(10); Click("fr-drive");
+        Until(() => _app.State == GameState.Race, "freeroam-drive");
+        _app.Keys.Up = true; Frames(40); _app.Keys.Up = false; Frames(4);
+        Shot("freeroam-hud");
+        Key("KeyF"); Key("KeyF"); Frames(4); Shot("freeroam-cinestill");
+        Key("Escape"); Shot("freeroam-pause");
+        Click("help"); Shot("freeroam-controls");
     }
 }

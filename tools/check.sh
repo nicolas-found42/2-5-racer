@@ -53,7 +53,7 @@ draw() {
   for shape in "laptop --size 1440x900" "small-pad --size 800x520 --pad" "wide-pad --size 1920x800 --pad" "tall --size 900x1200"; do
     # One run can draw every scene. Only a machine with cores to spare gains from a run for each.
     if [ "$cores" -lt 8 ]; then echo "$screens/$shape --dpr 1"; continue; fi
-    for scene in race menus garage bench dealer; do echo "$screens/$shape --dpr 1 --scene $scene"; done
+    for scene in race menus garage bench dealer freeroam; do echo "$screens/$shape --dpr 1 --scene $scene"; done
   done | xargs -P "$cores" -L 1 dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll --shots
 }
 

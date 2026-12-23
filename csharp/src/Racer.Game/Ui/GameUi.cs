@@ -40,8 +40,8 @@ public sealed partial class GameUi
     /// <summary>True once per change: the menus only need drawing again after input, a state change or an animation tick.</summary>
     public bool ConsumeDirty() { bool d = _dirty; _dirty = false; return d; }
     public string Screen => _screen;
-    /// <summary>The garage, the dealer and the shops fill the window, so the city behind them need not be drawn.</summary>
-    public bool CoversWorld => _screen is "garage" or "dealer" or "custom";
+    /// <summary>The garage, the dealer, the shops and free-roam car picker fill the window, so the city behind them need not be drawn.</summary>
+    public bool CoversWorld => _screen is "garage" or "dealer" or "custom" or "freeroam";
     /// <summary>The mount chosen in the workbench, for scripted runs.</summary>
     public string BenchSlot => _bench && _page <= BenchPage.Catalog ? Racer.Core.Workshop.Sockets[_row].Id : "";
     /// <summary>The part offered for that mount in the workbench shop, for scripted runs.</summary>
@@ -73,10 +73,13 @@ public sealed partial class GameUi
 
     public void Loading(bool on) { Touch(); _loading = on; if (on) _app.Audio.Silence(); }
 
+    private void StoreIfCareer() { if (Run?.FreeRoam != true) _app.Save.Store(); }
+
     public void Show(string name, string? arg = null)
     {
         Touch();
-        if (_screen is "garage" or "dealer" or "custom" && name is not ("garage" or "dealer" or "custom"))
+        if (_screen == "" && name != "") { _toast = ""; _toastT = 0; _toastA = 0; }
+        if (_screen is "garage" or "dealer" or "custom" or "freeroam" && name is not ("garage" or "dealer" or "custom" or "freeroam"))
         {
             _shopSprite?.Dispose(); _shopSprite = null;
             _bay?.Dispose(); _bay = null;
@@ -85,7 +88,7 @@ public sealed partial class GameUi
         // coming back from a screen puts you on the row that opened it
         string? row = name is "title" or "pause" && _screen is "settings" or "help" ? _screen + "|" : null;
         _screen = name;
-        _scroll = 0; _ask = null; _stuck = 0;
+        _scroll = 0; _listAt = default; _ask = null; _stuck = 0;
         EndSearch();
         if (name is "settings" or "help" && arg != null) _openedFrom = arg;
         if (!_app.Save.Ok) Toast("Progress cannot be saved");
@@ -103,16 +106,18 @@ public sealed partial class GameUi
         var s = Set;
         _app.Audio.SetVolume(s.Vol); _app.Audio.SetMusicEnabled(s.Music != 0);
         _app.R.Cam.Fixed = s.Cam == "fixed"; _app.R.Cam.Tight = s.Cam == "tight"; _app.R.V.Quality = s.Gfx != 0 ? 1 : 0;
+        CraftTheme.Apply(s.Theme);
+        _app.R.World3D.Film.SetPreset(s.Film);
     }
 
     public void Update(double dt)
     {
         _clock += dt;
         // the HUD, the turntable, the fading toast and the blinking caret change every frame; other screens only on input
-        if (_screen is "" or "garage" or "dealer" or "custom" || _toastA > 0 || _toastT > 0 || _searchFocus || _loading) Touch();
+        if (_screen is "" or "garage" or "dealer" or "custom" or "freeroam" || _toastA > 0 || _toastT > 0 || _searchFocus || _loading) Touch();
         if (_toastT > 0) _toastT -= dt;
         _toastA = Math.Clamp(_toastA + (_toastT > 0 ? 1 : -1) * dt * 4, 0, 1);
-        if (_screen is "garage" or "dealer" && _selected != null) _ang += dt * .28;
+        if (_screen is "garage" or "dealer" or "freeroam" && _selected != null) _ang += dt * .28;
         if (_screen == "custom") UpdateCustom(dt);
         UpdateHud(dt);
         RepeatPad();
@@ -152,6 +157,16 @@ public sealed partial class GameUi
         Show(place.Id);
     }
 
+    public void OpenFreeRoam(string from = "title")
+    {
+        _openedFrom = from;
+        if (from != "title") _app.State = GameState.Paused;
+        _ang = .48;
+        _dealerCat = ""; _dealerQuery = "";
+        _selected = from != "title" && Run?.FreeRoam == true ? Run.Car.Spec : Catalog.ById[D.Car];
+        Show("freeroam");
+    }
+
     public void Finish(Run run)
     {
         _oldBest = D.Street.TryGetValue(run.Event!.Id, out var best) ? best.Time : double.PositiveInfinity;
@@ -165,14 +180,16 @@ public sealed partial class GameUi
     {
         var run = Run; if (run == null || run.State == RunState.Count) return;
         Street.ResetStreet(run);
+        if (run.FreeRoam) ResetTelemetry(run);
         _stuck = 0;
-        Toast(run.Event != null ? "Back on the road, 1 second added" : "Back at the garage");
+        Toast(run.Event != null ? "Back on the road, 1 second added" : run.FreeRoam ? "Back on the boulevard" : "Back at the garage");
     }
 
     private void Interact()
     {
         var run = Run;
         if (_app.State != GameState.Race || run == null || run.Event != null) return;
+        if (run.FreeRoam) { OpenFreeRoam("road"); return; }
         var place = Street.Nearby(run.Car);
         if (place == null || !Street.Unlocked(D, place)) return;
         if (place.IsRace) _app.Drive(place, null);
@@ -182,12 +199,12 @@ public sealed partial class GameUi
     private void OpenMap()
     {
         var run = Run;
-        if (run == null || run.Event != null || (_app.State != GameState.Race && _screen != "pause")) return;
+        if (run == null || run.Event != null || run.FreeRoam || (_app.State != GameState.Race && _screen != "pause")) return;
         _app.State = GameState.Paused;
         Show("map");
     }
 
-    private static Place At(Car c) => new() { X = c.X, Y = c.Y, A = c.A };
+    private static Place At(Car c) => c.Lerp && c.HasPrev ? new() { X = c.RX, Y = c.RY, A = c.RA } : new() { X = c.X, Y = c.Y, A = c.A };
 
     private void Act(string a, string? v)
     {
@@ -200,8 +217,15 @@ public sealed partial class GameUi
             case "title-menu": Show("title"); break;
             case "exit": Exit?.Invoke(); break;
             case "drive": if (!d.Intro) Show("help", _screen); else _app.Drive(null, null); break;
+            case "freeroam": OpenFreeRoam(_screen == "pause" ? "pause" : "title"); break;
+            case "fr-drive": if (_selected != null) _app.DriveFreeRoam(_selected.Id, _openedFrom is "road" or "pause" && Run?.FreeRoam == true ? At(Run.Car) : null); break;
+            case "fr-back":
+                if (_openedFrom == "road" && Run?.FreeRoam == true) Resume();
+                else if (_openedFrom == "pause") Show("pause");
+                else Show("title");
+                break;
             case "help": Show("help", _screen); break;
-            case "go": d.Intro = true; _app.Save.Store(); _app.Drive(null, null); break;
+            case "go": if (_openedFrom == "title" && Run?.FreeRoam != true) { d.Intro = true; _app.Save.Store(); _app.Drive(null, null); } break;
             case "resume": Resume(); break;
             case "pause": Show("pause"); break;
             case "map": OpenMap(); break;
@@ -226,7 +250,7 @@ public sealed partial class GameUi
             {
                 var kv = v!.Split('=');
                 SetSetting(kv[0], kv[1]);
-                _app.Save.Store(); ApplySettings();
+                StoreIfCareer(); ApplySettings();
                 break;
             }
             case "askerase":
@@ -247,6 +271,8 @@ public sealed partial class GameUi
             case "mph": s.Mph = int.Parse(val); break;
             case "vib": s.Vib = int.Parse(val); break;
             case "gfx": s.Gfx = int.Parse(val); break;
+            case "theme": s.Theme = val; break;
+            case "film": s.Film = val; break;
             case "full": if (val != SettingValue("full")) ToggleFullscreen?.Invoke(); break;
         }
     }
