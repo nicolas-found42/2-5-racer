@@ -167,10 +167,12 @@ public static partial class CarKit
             double recess = fam > 0 ? Math.Min(flange * 0.94, Math.Max(0.4, (w.Face - w.Inner) * 0.42)) : 0;
             double faceY = w.Face + stance.Push + offset + extraWidth;
             var (wx, wz) = WheelCenter(source, w);
+            double cCos = Math.Cos(camberAngle), cSin = Math.Sin(camberAngle);
             foreach (int side in new[] { -1, 1 })
             {
                 var cWall = new V3(wx, w.CenterY + side * faceY, wz);
-                var cRim = new V3(wx, w.CenterY + side * (faceY - recess), wz);
+                // Recess strictly along the cambered wheel axle (-Out) so rim and sidewall stay coaxial at any camber angle.
+                var cRim = new V3(wx, cWall.Y - side * cCos * recess, cWall.Z - cSin * recess);
                 var wall = new Corner(b, cWall, side, camberAngle, rim);
                 var wheel = new Corner(b, cRim, side, camberAngle, rim);
                 if (fam > 0 && rubber == 0 && rim < w.R * .92)

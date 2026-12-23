@@ -54,7 +54,7 @@ public static partial class CarKit
             double rim = rim0 + (w.R * 0.83 - rim0) * axleSize / 4;
             if (assembly is { Diameter: > 0 }) rim = assembly.Diameter * .0254 * 18;
             double cover = Math.Clamp(Math.Max(w.Rim * 1.05, rim), rim, w.R * 0.995);
-            double cullR2 = cover * cover * 0.98;
+            double cullR2 = cover * cover * 1.01;
             double midY = w.Inner + Math.Max(0.8, (w.Face - w.Inner) * 0.36);
 
             for (int i = 0; i < source.Indices.Length; i += 3)
@@ -65,8 +65,12 @@ public static partial class CarKit
                 if ((((int)v[a + 9] | (int)v[b + 9] | (int)v[c + 9]) & 128) != 0) continue;
                 double ay = Math.Abs((v[a + 1] + v[b + 1] + v[c + 1]) / 3 - w.CenterY);
                 if (ay <= midY || ay > w.Face + 0.5) continue;
-                double dx = (v[a] + v[b] + v[c]) / 3 - wx, dz = (v[a + 2] + v[b + 2] + v[c + 2]) / 3 - wz;
-                if (dx * dx + dz * dz < cullR2)
+                // Require all 3 vertices inside the replacement rim coverage so stock tyre sidewall triangles
+                // extending beyond the aftermarket rim/shoulder are never deleted.
+                double dxa = v[a] - wx, dza = v[a + 2] - wz;
+                double dxb = v[b] - wx, dzb = v[b + 2] - wz;
+                double dxc = v[c] - wx, dzc = v[c + 2] - wz;
+                if (dxa * dxa + dza * dza < cullR2 && dxb * dxb + dzb * dzb < cullR2 && dxc * dxc + dzc * dzc < cullR2)
                     indices[i + 1] = indices[i + 2] = indices[i];
             }
         }
