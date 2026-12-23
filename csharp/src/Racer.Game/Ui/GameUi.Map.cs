@@ -5,37 +5,92 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Game.Ui;
 
-/// <summary>The city from above: the small map while driving and the full one for choosing where to go.</summary>
+/// <summary>San Diego from above: the rotating GPS minimap while driving and the full city map for choosing destinations.</summary>
 public sealed partial class GameUi
 {
-    private static readonly SKColor MapLand = new(0x1d, 0x20, 0x24), MapRoad = new(0x4d, 0x53, 0x5b), MapSea = new(0x14, 0x2a, 0x38);
+    private static readonly SKColor MapLand = new(0x1b, 0x1f, 0x28), MapRoad = new(0x52, 0x5b, 0x6b), MapSea = new(0x11, 0x26, 0x3a), MapPark = new(0x1b, 0x31, 0x26);
+    private static SKPath? _sdRoadPath;
+    private static SKPath? _sdWaterPath;
+    private static SKPath? _sdParkPath;
 
     private static Glyph PlaceIcon(Place p) => p == Street.Shops[0] ? Glyph.Garage : p == Street.Shops[1] ? Glyph.Dealer : Glyph.Flag;
-    /// <summary>Yellow for where you are heading, white for the other races, and each shop's own colour.</summary>
     public static SKColor PlaceColor(Place p, Place target) => p == target || p.Color.Length == 0 ? Col.Lane : p.IsRace ? Col.Paint : Pixels.Color(p.Color);
 
-    /// <summary>Streets, sea and lines in world units. The canvas already maps the world to the screen; `k` is screen units per world unit.</summary>
+    /// <summary>Shared city map projection for both DrawMap and UI tests.</summary>
+    public static (float K, float Ox, float Oy) MapTransform(SKRect area)
+    {
+        var sd = SanDiegoMap.Current;
+        const float pad = 28;
+        float k = Math.Min((area.Width - 2 * pad) / sd.MapW, (area.Height - 2 * pad) / sd.MapH);
+        float ox = area.MidX - sd.MapW * k * 0.5f;
+        float oy = area.MidY - sd.MapH * k * 0.5f;
+        return (k, ox, oy);
+    }
+
+    private static void EnsureMapPaths()
+    {
+        if (_sdRoadPath != null) return;
+        var sd = SanDiegoMap.Current;
+        var roads = new SKPath();
+        for (int i = 0; i < sd.Edges.Length; i++)
+        {
+            var e = sd.Edges[i];
+            var a = sd.Nodes[e.U]; var b = sd.Nodes[e.V];
+            roads.MoveTo(a.X, a.Y);
+            roads.LineTo(b.X, b.Y);
+        }
+        var water = new SKPath();
+        var park = new SKPath();
+        float cu = sd.CellU;
+        for (int gy = 0; gy < sd.GridH; gy++)
+            for (int gx = 0; gx < sd.GridW; gx++)
+            {
+                var sf = (SanDiegoSurface)sd.Surface[gy * sd.GridW + gx];
+                if (sf == SanDiegoSurface.Water) water.AddRect(SKRect.Create(gx * cu, gy * cu, cu + 1, cu + 1));
+                else if (sf == SanDiegoSurface.Park) park.AddRect(SKRect.Create(gx * cu, gy * cu, cu + 1, cu + 1));
+            }
+        _sdRoadPath = roads;
+        _sdWaterPath = water;
+        _sdParkPath = park;
+    }
+
+    /// <summary>Draws San Diego's real streets, bay water, parks, race course, and active GPS route in world units.</summary>
     private void Streets(SKCanvas c, float k, List<Pt> route, IEnumerable<Pt>? course, SKColor road)
     {
-        const int s = Street.Size, half = 28;
+        EnsureMapPaths();
+        var sd = SanDiegoMap.Current;
         using var ink = new SKPaint { IsAntialias = true, Color = MapSea };
-        c.DrawRect(-9000, -9000, s + 18000, s + 18000, ink); // the city is an island
-        ink.Color = MapLand; c.DrawRect(-72, -72, s + 144, s + 144, ink);
+        c.DrawRect(-4000, -4000, sd.MapW + 8000, sd.MapH + 8000, ink);
+        ink.Color = MapLand;
+        c.DrawRect(0, 0, sd.MapW, sd.MapH, ink);
+        ink.Color = MapSea;
+        c.DrawPath(_sdWaterPath!, ink);
+        ink.Color = MapPark;
+        c.DrawPath(_sdParkPath!, ink);
+
+        ink.Style = SKPaintStyle.Stroke;
+        ink.StrokeCap = SKStrokeCap.Round;
+        ink.StrokeJoin = SKStrokeJoin.Round;
         ink.Color = road;
-        for (int i = 0; i <= s; i += Street.Block) { c.DrawRect(-half, i - half, s + 2 * half, 2 * half, ink); c.DrawRect(i - half, -half, 2 * half, s + 2 * half, ink); }
-        ink.Style = SKPaintStyle.Stroke; ink.StrokeJoin = SKStrokeJoin.Miter;
+        ink.StrokeWidth = Math.Max(75f, 1.8f / k);
+        c.DrawPath(_sdRoadPath!, ink);
+
         void Line(IEnumerable<Pt> points, float width, SKColor col)
         {
             using var path = new SKPath();
             bool first = true;
-            foreach (var q in points) { if (first) path.MoveTo((float)q.X, (float)q.Y); else path.LineTo((float)q.X, (float)q.Y); first = false; }
+            foreach (var q in points)
+            {
+                if (first) path.MoveTo((float)q.X, (float)q.Y);
+                else path.LineTo((float)q.X, (float)q.Y);
+                first = false;
+            }
             ink.Color = col; ink.StrokeWidth = width / k; c.DrawPath(path, ink);
         }
         if (course != null) Line(course, 4, Col.Paint);
         Line(route, 6, Col.Lane);
     }
 
-    /// <summary>A place marker: its icon, or its number in a race list, dark on its own colour.</summary>
     private void Marker(Place place, float x, float y, float size, bool dim = false, bool number = false)
     {
         var p = _p;
@@ -60,10 +115,9 @@ public sealed partial class GameUi
     private void DrawMinimap(SKRect box, Run run)
     {
         var p = _p; var c = p.C; var car = run.Car; var cam = _app.R.Cam;
-        const float k = .15f;
-        // it turns with the camera, so up on the map is up the road; with the fixed camera north stays up
-        double phi = cam.Fixed ? 0 : cam.Phi;
-        float cx = box.MidX, cy = cam.Fixed ? box.MidY : box.Top + box.Height * .64f;
+        const float k = .045f; // ~400m visible across the MC3-style corner GPS minimap
+        double phi = cam.Phi;
+        float cx = box.MidX, cy = box.Top + box.Height * .64f;
         double cs = Math.Cos(phi), sn = Math.Sin(phi);
         (float X, float Y) At(double x, double y) => (cx + (float)((cs * (x - car.X) - sn * (y - car.Y)) * k), cy + (float)((sn * (x - car.X) + cs * (y - car.Y)) * k));
         c.Save();
@@ -72,10 +126,9 @@ public sealed partial class GameUi
         c.Save();
         c.Translate(cx, cy); c.RotateRadians((float)phi); c.Scale(k); c.Translate(-(float)car.X, -(float)car.Y);
         var route = Navigation.Route(car, run.Target);
-        if (run.Event is { } ev) route.AddRange(ev.Gates!.Skip(run.Gate + 1));
-        Streets(c, k, route, null, MapRoad);
+        IEnumerable<Pt>? upcoming = run.Event is { } ev ? Street.CoursePath(ev, run.Gate + 1) : null;
+        Streets(c, k, route, upcoming, MapRoad);
         c.Restore();
-        // markers stay upright, and the target waits at the edge when it is off the map
         const float inset = 16;
         if (run.Event == null)
             foreach (var place in Street.Places)
@@ -103,7 +156,7 @@ public sealed partial class GameUi
     private void DrawMap()
     {
         var p = _p; var c = p.C; var run = Run!;
-        float y = Panel("City map", $"{Wins()} of {Street.Races.Length} races won");
+        float y = Panel("San Diego", $"{Wins()} of {Street.Races.Length} races won");
         var places = Street.Places;
         p.DefaultFocusOn("nav", Array.IndexOf(places, run.Target).ToString());
         const float rowH = 64;
@@ -127,17 +180,14 @@ public sealed partial class GameUi
             y += rowH;
         }
 
-        // the city, with the way to the highlighted place and the course if it is a race
         var area = new SKRect(Unit.Panel, 0, p.W, Bottom);
         p.Box(area, Col.Night);
         var shown = p.FocusKey is { } key && key.StartsWith("nav|") ? places[int.Parse(key[4..])] : run.Target;
-        const float margin = 170;
-        float k = Math.Min(area.Width, area.Height) / (Street.Size + 2 * margin);
-        float ox = area.MidX - Street.Size * k / 2, oy = area.MidY - Street.Size * k / 2;
+        var (k, ox, oy) = MapTransform(area);
         c.Save(); c.ClipRect(area);
         c.Save(); c.Translate(ox, oy); c.Scale(k);
-        IEnumerable<Pt>? course = shown.IsRace ? [new Pt(shown.X, shown.Y), .. shown.Gates!] : null;
-        Streets(c, k, Navigation.Route(run.Car, shown), course, MapRoad.A(.7));
+        IEnumerable<Pt>? course = shown.IsRace ? Street.CoursePath(shown, 0) : null;
+        Streets(c, k, Navigation.Route(run.Car, shown), course, MapRoad.A(.85));
         c.Restore();
         if (shown.IsRace)
         {

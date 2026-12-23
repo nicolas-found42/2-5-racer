@@ -17,8 +17,9 @@ public sealed partial class GameUi
         ["ArrowDown"] = "down",
         ["KeyS"] = "down",
         ["Space"] = "hb",
-        ["ShiftLeft"] = "hb",
-        ["ShiftRight"] = "hb",
+        ["ShiftLeft"] = "nitro",
+        ["ShiftRight"] = "nitro",
+        ["KeyN"] = "nitro",
     };
 
     /// <summary>The pad and keyboard fold into one steering reading per physics step.</summary>
@@ -27,17 +28,17 @@ public sealed partial class GameUi
         var k = _app.Keys;
         double steer = (k.Right ? 1 : 0) - (k.Left ? 1 : 0);
         double brk = k.Down ? 1 : 0, thr = k.Up ? 1 : 0;
-        bool hb = k.Hb;
+        bool hb = k.Hb, nitro = k.Nitro;
         if (k.PadOn)
         {
             // driving with it counts as using it, like pressing a button; a worn trigger resting just off zero does not
-            if (k.PadSteer != 0 || k.PadThr > .1 || k.PadBrk > .1 || k.PadHb) _p.PadPrompts = true;
+            if (k.PadSteer != 0 || k.PadThr > .1 || k.PadBrk > .1 || k.PadHb || k.PadNitro) _p.PadPrompts = true;
             if (Math.Abs(k.PadSteer) > Math.Abs(steer)) steer = Clamp(k.PadSteer, -1, 1);
-            thr = Math.Max(thr, k.PadThr); brk = Math.Max(brk, k.PadBrk); hb = hb || k.PadHb;
+            thr = Math.Max(thr, k.PadThr); brk = Math.Max(brk, k.PadBrk); hb = hb || k.PadHb; nitro = nitro || k.PadNitro;
         }
         if (AutoAccel && brk == 0 && !hb) thr = 1;
         if (AutoAccel && hb) thr = Math.Max(thr, .6);
-        inp.Steer = steer; inp.Thr = thr; inp.Brk = brk; inp.Hb = hb;
+        inp.Steer = steer; inp.Thr = thr; inp.Brk = brk; inp.Hb = hb; inp.Nitro = nitro;
     }
 
     // ----- keyboard -----
@@ -55,7 +56,7 @@ public sealed partial class GameUi
         }
         if (KeyMap.TryGetValue(code, out var dir) && racing)
         {
-            switch (dir) { case "left": k.Left = true; break; case "right": k.Right = true; break; case "up": k.Up = true; break; case "down": k.Down = true; break; case "hb": k.Hb = true; break; }
+            switch (dir) { case "left": k.Left = true; break; case "right": k.Right = true; break; case "up": k.Up = true; break; case "down": k.Down = true; break; case "hb": k.Hb = true; break; case "nitro": k.Nitro = true; break; }
         }
         if (repeat && (racing || !(code.StartsWith("Arrow") || code == "Tab"))) return;
         if (_app.State == GameState.Loading) return;
@@ -67,7 +68,7 @@ public sealed partial class GameUi
         Touch();
         if (!KeyMap.TryGetValue(code, out var dir)) return;
         var k = _app.Keys;
-        switch (dir) { case "left": k.Left = false; break; case "right": k.Right = false; break; case "up": k.Up = false; break; case "down": k.Down = false; break; case "hb": k.Hb = false; break; }
+        switch (dir) { case "left": k.Left = false; break; case "right": k.Right = false; break; case "up": k.Up = false; break; case "down": k.Down = false; break; case "hb": k.Hb = false; break; case "nitro": k.Nitro = false; break; }
     }
 
     private void RaceKey(string code)
@@ -81,7 +82,7 @@ public sealed partial class GameUi
             case "KeyC":
                 Set.Cam = Set.Cam switch { "fixed" => "chase", "chase" => "tight", "tight" => "fixed", _ => "chase" };
                 _app.Save.Store(); ApplySettings();
-                Toast(Set.Cam switch { "chase" => "Steady camera", "tight" => "Tight camera", _ => "Fixed camera" });
+                Toast(Set.Cam switch { "chase" => "Chase camera", "tight" => "Close chase camera", _ => "Wide chase camera" });
                 break;
         }
     }

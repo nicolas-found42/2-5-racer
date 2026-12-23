@@ -18,7 +18,7 @@ public sealed partial class GameUi
         var a = Setup(car); var b = other == null ? a : Setup(other);
         (string, Func<CarSpec, Dynamics, double>, double, double)[] rows =
         [
-            ("Top speed", (c, s) => c.Top * s.Limit, .84, 1.15), ("Power", (c, s) => c.Power * s.Power, .84, 1.24),
+            ("Top speed", (c, s) => Mc3Handling.TopSpeedUnits(c, s) / Mc3Handling.MphToUnitsPerSec, 115, 255), ("Power", (c, s) => c.Power * s.Power, .84, 1.24),
             ("Grip", (c, s) => c.Grip * s.Grip, .95, 1.1), ("Steering", (c, _) => c.Steer, .99, 1.08),
         ];
         const float name = 92; float value = 84, track = width - name - value;
@@ -34,7 +34,7 @@ public sealed partial class GameUi
                 float tick = x + name + At(other, b);
                 p.Box(SKRect.Create(tick - 3, cy - 10, 6, 20), Col.Rail); p.Box(SKRect.Create(tick - 1.5f, cy - 9, 3, 18), Col.Good);
             }
-            string figure = label == "Top speed" ? $"{Speed(car.TopSpeed * a.Limit)} {SpeedUnit}" : $"{get(car, a) * 100:0}";
+            string figure = label == "Top speed" ? $"{Speed(Mc3Handling.TopSpeedUnits(car, a))} {SpeedUnit}" : $"{get(car, a) * 100:0}";
             p.Mid(figure, x + width, cy, Face.Body600, Unit.Body, Col.Paint, Align.Right);
             y += 30;
         }
@@ -141,7 +141,7 @@ public sealed partial class GameUi
             && (q == "" || c.Name.ToLowerInvariant().Contains(q) || c.Category.Contains(q)));
         _dealerList = [.. (Sorts[_sort].Id switch
         {
-            "high" => found.OrderByDescending(Street.Price), "fast" => found.OrderByDescending(c => c.Top), "name" => found.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase),
+            "high" => found.OrderByDescending(Street.Price), "fast" => found.OrderByDescending(c => Mc3Handling.TopSpeedUnits(c, Dynamics.Standard)), "name" => found.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase),
             _ => found.OrderBy(Street.Price),
         }).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
         _dealerKey = (_dealerCat, q, _sort);

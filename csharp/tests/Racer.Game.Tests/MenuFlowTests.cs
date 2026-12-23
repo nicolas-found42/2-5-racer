@@ -270,8 +270,8 @@ public class MenuFlowTests
         g.StartRoam(); g.Key("KeyM");
         var dealer = Street.Shops[1];
         Assert.NotEqual(dealer, g.App.Run!.Target);
-        // the city fills the space right of the list, with a margin of 170 on every side
-        float k = 744f / (Street.Size + 340), x = 860 + (float)(dealer.X - Street.Size / 2.0) * k, y = 372 + (float)(dealer.Y - Street.Size / 2.0) * k;
+        var (k, ox, oy) = Racer.Game.Ui.GameUi.MapTransform(new SkiaSharp.SKRect(440, 0, 1280, 744));
+        float x = ox + (float)dealer.X * k, y = oy + (float)dealer.Y * k;
         g.App.Ui.PointerMove(x, y); g.Frames(1);
         g.App.Ui.PointerDown(x, y); g.App.Ui.PointerUp(x, y); g.Frames(2);
         Assert.Equal(dealer, g.App.Run!.Target);

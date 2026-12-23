@@ -1,0 +1,381 @@
+using Racer.Core;
+using static Racer.Core.Mathx;
+
+namespace Racer.Game.Render.World3D;
+
+/// <summary>
+/// True 3D perspective CAR3 triangle rasterizer writing directly into <see cref="Raster3D"/>'s unified
+/// color + depth buffer. Reuses CarMeshData vertices/normals/atlas/palette, CarShade paint/livery,
+/// CarFit factory alloy wheel highlights, and MC3 streetlamp sheen — zero orthographic sprite cheating.
+/// </summary>
+public sealed class CarRaster3D
+{
+    private float[] _camVerts = [];
+    private readonly byte[] _tmpPx = new byte[4];
+    private const int Stride = 12;
+
+    public void DrawCar(
+        Raster3D r, ChaseCam3D cam,
+        CarModel m, CarMeshData mesh,
+        double worldX, double worldY, double worldZ,
+        double heading, double pitch, double roll,
+        double shadowPitch, double shadowRoll,
+        bool hasUnderglow, int neonColor, double time,
+        double dark = 0.22, double streetSheen = 0.55)
+    {
+        // Frustum/distance cull before touching 5k-19k vertices
+        cam.WorldToCam(worldX, worldY, worldZ + m.Sz * m.WorldScale * 0.5, out float ccx, out _, out float ccz);
+        if (ccz < 2f || ccz > 2600f) return;
+        if (MathF.Abs(ccx) > ccz * (float)cam.TanHalfX + 45f) return;
+
+        // 1. Perspective-correct terrain-aligned grounded contact shadow + neon underglow directly on road plane beneath car
+        DrawGroundShadowAndUnderglow(r, cam, m, worldX, worldY, worldZ + 0.14, heading, shadowPitch, shadowRoll, hasUnderglow, neonColor, time);
+
+        // 2. Project all CAR3 vertices into true 3D perspective screen space
+        var v = mesh.Vertices;
+        int nVerts = v.Length / 13;
+        if (_camVerts.Length < nVerts * Stride) _camVerts = new float[nVerts * Stride];
+        var pr = _camVerts;
+
+        double ws = m.WorldScale;
+        double ca = Math.Cos(heading), sa = Math.Sin(heading);
+        double cp = Math.Cos(pitch), sp = Math.Sin(pitch);
+        double cr = Math.Cos(roll), sr = Math.Sin(roll);
+        double halfX = m.Sx * 0.5, halfY = m.Sy * 0.5;
+        float invTx = (float)(0.5 * r.W / cam.TanHalfX);
+        float invTy = (float)(0.5 * r.H / cam.TanHalfY);
+        float halfW = r.W * 0.5f, halfH = r.H * 0.5f;
+
+        var fit = CarFit.For(m.Spec.Id);
+        var front = fit?.WheelAt(1);
+        var rear = fit?.WheelAt(0);
+        double pad = (m.Sx - m.Spec.Sx) * 0.5;
+
+        // Sun/streetlamp directional light in world space (warm sunset/midnight overhead)
+        const double lxDir = 0.42, lyDir = -0.36, lzDir = 0.83;
+
+        for (int vi = 0, i = 0, p = 0; vi < nVerts; vi++, i += 13, p += Stride)
+        {
+            double lx0 = (v[i] - halfX) * ws;
+            double ly0 = (v[i + 1] - halfY) * ws;
+            double vz = v[i + 2];
+            double lz0 = vz * ws;
+
+            // True 3D pitch (X-Z) and roll (Y-Z) rotation before heading yaw
+            double px = lx0 * cp + lz0 * sp;
+            double pz1 = -lx0 * sp + lz0 * cp;
+            double py = ly0 * cr + pz1 * sr;
+            double pz = -ly0 * sr + pz1 * cr;
+
+            double wx = worldX + px * ca - py * sa;
+            double wy = worldY + px * sa + py * ca;
+            double wz = worldZ + pz;
+
+            cam.WorldToCam(wx, wy, wz, out float cx, out float cy, out float cz);
+            pr[p + 9] = cz;
+            if (cz < 2.0f) continue;
+
+            float iz = 1f / cz;
+            pr[p] = halfW + cx * iz * invTx;
+            pr[p + 1] = halfH - cy * iz * invTy;
+            pr[p + 2] = iz;
+
+            // Rotate normal through the exact same 3D pitch -> roll -> heading transform
+            double n0x = v[i + 10], n0y = v[i + 11], n0z = v[i + 12];
+            double npx = n0x * cp + n0z * sp;
+            double npz1 = -n0x * sp + n0z * cp;
+            double npy = n0y * cr + npz1 * sr;
+            double npz = -n0y * sr + npz1 * cr;
+            double nx = npx * ca - npy * sa;
+            double ny = npx * sa + npy * ca;
+            double nz = npz;
+
+            // View vector from vertex toward camera eye
+            double ex = cam.EyeX - wx, ey = cam.EyeY - wy, ez = cam.EyeZ - wz;
+            double el = Math.Sqrt(ex * ex + ey * ey + ez * ez);
+            if (el > 1e-5) { ex /= el; ey /= el; ez /= el; }
+
+            double ndotl = Math.Max(0, nx * lxDir + ny * lyDir + nz * lzDir);
+            double eye = nx * ex + ny * ey + nz * ez;
+            // Reflection vector Z for horizon & streetlamp overhead sheen
+            double refZ = 2.0 * eye * nz - ez;
+            double horizon = Clamp((refZ + 0.18) / 0.65, 0, 1);
+            double sky = horizon * horizon * (3.0 - 2.0 * horizon);
+            double halfVec = Math.Max(0, nx * (lxDir + ex) + ny * (lyDir + ey) + nz * (lzDir + ez));
+            double spec = Math.Pow(Clamp(halfVec * 0.55, 0, 1), 24.0);
+
+            double light = 0.80 + 0.30 * ndotl;
+            double gloss = (v[i + 8] / 255.0) * (32.0 * spec + 10.0 * sky) * (1.0 - dark * 0.65);
+
+            int material = (int)v[i + 9];
+            bool alloy = (material & CarKit.WheelMaterial) != 0;
+            bool factory = false;
+            double satin = 0;
+            if ((material & 256) == 0 && rear is { } back && front is { } nose)
+            {
+                double xLoc = v[i] - pad;
+                var wheel = xLoc < (back.X + nose.X) * 0.5 ? back : nose;
+                double wdx = xLoc - wheel.X, wdz = vz - wheel.Z;
+                double lat = Math.Abs(v[i + 1] - pad - wheel.CenterY);
+                factory = lat > wheel.Inner && lat < wheel.Face + 0.6 && wdx * wdx + wdz * wdz < wheel.Rim * wheel.Rim;
+                if (factory)
+                {
+                    double radial = Math.Sqrt(wdx * wdx + wdz * wdz) / wheel.Rim;
+                    double edge = Math.Max(0, 1 - Math.Abs(radial - 0.91) * 9);
+                    satin = (6 + 12 * Math.Max(0, wdz / wheel.Rim) + 22 * edge) * Math.Max(0, eye);
+                }
+            }
+            if ((alloy || factory) && eye > 0.08)
+            {
+                double strip = Math.Max(0, 1 - Math.Abs(refZ - 0.44) * 3.5);
+                double bounce = Math.Max(0, 1 - Math.Abs(refZ + 0.68) * 5);
+                double metal = factory ? 0.64 : Clamp((v[i + 8] - 35) / 85.0, 0, 1);
+                light *= (factory ? 1.24 : 0.98) + 0.48 * Math.Max(0, refZ);
+                gloss += (1 - dark * 0.75) * (satin + metal * (145 * strip * strip + 80 * bounce * bounce));
+            }
+
+            // Midnight Club glossy overhead streetlamp clearcoat sheen
+            double heightF = Clamp(vz / Math.Max(1, m.Spec.Sz), 0, 1);
+            double sStrip = Math.Max(0, 1 - Math.Abs(refZ - 0.40) * 3.2);
+            double rimEdge = Math.Max(0, 1 - Math.Abs(eye)) * Math.Max(0, nz + 0.25);
+            double spCoat = Math.Min(1, v[i + 8] / 115.0);
+            double fill = 1.0 + streetSheen * (-0.12 + 0.26 * Math.Min(1, 2.2 * heightF) + 0.20 * ndotl);
+            double refl = streetSheen * ((14 + 42 * spCoat) * sStrip * sStrip + 42 * rimEdge * rimEdge);
+
+            pr[p + 3] = (float)light;
+            pr[p + 4] = (float)gloss;
+            pr[p + 5] = (float)(sky * (1 - dark * 0.8));
+            pr[p + 6] = (float)eye;
+            pr[p + 7] = (float)fill;
+            pr[p + 8] = (float)refl;
+        }
+
+        // 3. Rasterize all CAR3 triangles directly into the shared Z-buffer!
+        var indices = mesh.Indices;
+        var palette = mesh.Palette;
+        var atlas = mesh.Atlas;
+        var tint = m.Tint;
+        var shade = m.Shade;
+        double neutral = Math.Min(tint[0], Math.Min(tint[1], tint[2]));
+        bool pale = tint[3] > 55 && neutral > 0.7;
+        double floor = shade == null || pale ? tint[3] : mesh.HasGlass ? 10 : tint[3] * 0.55;
+        double neutralCeiling = shade != null && tint[3] < 36 && neutral > 0.8 ? tint[3] * 3.9 : 255;
+
+        var col = r.Color;
+        var dep = r.InvDepth;
+        int w = r.W, h = r.H;
+        var tmpPx = _tmpPx;
+
+        for (int tri = 0; tri < indices.Length; tri += 3)
+        {
+            int ia = indices[tri], ib = indices[tri + 1], id = indices[tri + 2];
+            int pa = ia * Stride, pb = ib * Stride, pd = id * Stride;
+            if (pr[pa + 9] < 2f || pr[pb + 9] < 2f || pr[pd + 9] < 2f) continue;
+
+            float ax = pr[pa], ay = pr[pa + 1];
+            float bx = pr[pb] - ax, by = pr[pb + 1] - ay;
+            float dx = pr[pd] - ax, dy = pr[pd + 1] - ay;
+            float det = bx * dy - by * dx;
+            if (MathF.Abs(det) < 0.04f) continue;
+            float invDet = 1f / det;
+
+            int x0 = Math.Max(0, (int)MathF.Ceiling(ax + MathF.Min(0, MathF.Min(bx, dx)) - 0.5f));
+            int y0 = Math.Max(0, (int)MathF.Ceiling(ay + MathF.Min(0, MathF.Min(by, dy)) - 0.5f));
+            int x1 = Math.Min(w - 1, (int)MathF.Floor(ax + MathF.Max(0, MathF.Max(bx, dx)) - 0.5f));
+            int y1 = Math.Min(h - 1, (int)MathF.Floor(ay + MathF.Max(0, MathF.Max(by, dy)) - 0.5f));
+            if (x0 > x1 || y0 > y1) continue;
+
+            int a = ia * 13, b = ib * 13, d = id * 13;
+            int flags = (int)v[a + 9], mode = flags & 127;
+            bool part = (flags & 256) != 0;
+            bool glass = mode == 127;
+            bool secondary = shade != null && mode is > 0 and < 127 && Math.Min(tint[0], Math.Min(tint[1], tint[2])) < 0.65;
+            bool mayPaint = !glass && ((flags & 128) != 0 || secondary) && (m.Paint != 0 || shade != null);
+            bool paintable = (flags & 128) != 0;
+            bool textured = mode > 0 && mode < 127;
+
+            float iza = pr[pa + 2], izb = pr[pb + 2], izd = pr[pd + 2];
+            float ua = v[a + 3] * iza, ub = v[b + 3] * izb, ud = v[d + 3] * izd;
+            float va = v[a + 4] * iza, vb = v[b + 4] * izb, vd = v[d + 4] * izd;
+
+            for (int y = y0; y <= y1; y++)
+            {
+                bool entered = false;
+                float py = y + 0.5f - ay;
+                int row = y * w;
+                for (int x = x0; x <= x1; x++)
+                {
+                    float px = x + 0.5f - ax;
+                    float wb = (px * dy - py * dx) * invDet;
+                    float wd = (py * bx - px * by) * invDet;
+                    float wa = 1f - wb - wd;
+                    if (wa < -1e-4f || wb < -1e-4f || wd < -1e-4f)
+                    {
+                        if (entered) break;
+                        continue;
+                    }
+                    entered = true;
+
+                    float iz = iza * wa + izb * wb + izd * wd;
+                    int j = row + x;
+                    if (iz <= dep[j]) continue;
+
+                    int texel = 0;
+                    if (textured)
+                    {
+                        float z = 1f / iz;
+                        int u = (int)((ua * wa + ub * wb + ud * wd) * z);
+                        int tv = (int)((va * wa + vb * wb + vd * wd) * z);
+                        texel = atlas[(tv & 1023) * 1024 + (u & 1023)] * 4;
+                        if (palette[texel + 3] < mode - 1) continue;
+                    }
+
+                    dep[j] = iz;
+                    float light = pr[pa + 3] * wa + pr[pb + 3] * wb + pr[pd + 3] * wd;
+                    float gloss = pr[pa + 4] * wa + pr[pb + 4] * wb + pr[pd + 4] * wd;
+                    float sky = glass ? pr[pa + 5] * wa + pr[pb + 5] * wb + pr[pd + 5] * wd : 0f;
+
+                    for (int ch = 0; ch < 3; ch++)
+                    {
+                        int k = 5 + ch;
+                        float tn = v[a + k] * wa + v[b + k] * wb + v[d + k] * wd;
+                        float val = gloss + sky * (0.045f + 0.05f * ch) * 255f + light * tn * (textured ? palette[texel + ch] / 255f : 1f);
+                        tmpPx[ch] = Pixels.Clamp8(val);
+                    }
+                    tmpPx[3] = 255;
+
+                    bool body = false;
+                    if (mayPaint)
+                    {
+                        double mr = textured ? palette[texel] : tmpPx[0];
+                        double mg = textured ? palette[texel + 1] : tmpPx[1];
+                        double mb = textured ? palette[texel + 2] : tmpPx[2];
+                        double max = Math.Max(mr, Math.Max(mg, mb));
+                        body = part ? paintable : max > floor && (!textured || max <= neutralCeiling) &&
+                            Math.Max(Math.Abs(mr / max - tint[0]), Math.Max(Math.Abs(mg / max - tint[1]),
+                                Math.Abs(mb / max - tint[2]))) < (paintable ? 0.36 : 0.26);
+                        if (body && shade == null)
+                        {
+                            double lt = 0.38 + (0.3 * tmpPx[0] + 0.59 * tmpPx[1] + 0.11 * tmpPx[2]) / 255.0;
+                            tmpPx[0] = Pixels.Clamp8((m.Paint >> 16) * lt);
+                            tmpPx[1] = Pixels.Clamp8(((m.Paint >> 8) & 255) * lt);
+                            tmpPx[2] = Pixels.Clamp8((m.Paint & 255) * lt);
+                        }
+                    }
+
+                    if (shade != null)
+                    {
+                        double LerpV(int k) => v[a + k] * wa + v[b + k] * wb + v[d + k] * wd;
+                        shade.Pixel(tmpPx, 0, body, glass, LerpV(0), LerpV(1), LerpV(2), LerpV(10), LerpV(11), LerpV(12),
+                            pr[pa + 6] * wa + pr[pb + 6] * wb + pr[pd + 6] * wd, part);
+                    }
+
+                    // Streetlamp specular clearcoat reflection (crisp bodywork, no rear-bumper tint bleed)
+                    float fill = pr[pa + 7] * wa + pr[pb + 7] * wb + pr[pd + 7] * wd;
+                    float refl = pr[pa + 8] * wa + pr[pb + 8] * wb + pr[pd + 8] * wd;
+                    float fr = tmpPx[0] * fill + refl * 0.85f;
+                    float fg = tmpPx[1] * fill + refl * 0.90f;
+                    float fb = tmpPx[2] * fill + refl;
+
+                    col[j] = Raster3D.PackBgra(fr, fg, fb);
+                }
+            }
+        }
+    }
+
+    private static void DrawGroundShadowAndUnderglow(
+        Raster3D r, ChaseCam3D cam, CarModel m,
+        double cx, double cy, double cz, double heading, double pitch, double roll,
+        bool hasUnderglow, int neonColor, double time)
+    {
+        double expand = hasUnderglow ? 1.44 : 1.18;
+        double hw = m.Spec.Sy * m.WorldScale * 0.60 * expand;
+        double hl = m.Spec.Sx * m.WorldScale * 0.55 * expand;
+        double ca = Math.Cos(heading), sa = Math.Sin(heading);
+        double sp = Math.Sin(pitch), sr = Math.Sin(roll);
+
+        Span<float> sx = stackalloc float[4], sy = stackalloc float[4], iz = stackalloc float[4];
+        ReadOnlySpan<float> qu = [-1f, 1f, 1f, -1f];
+        ReadOnlySpan<float> qv = [-1f, -1f, 1f, 1f];
+        for (int i = 0; i < 4; i++)
+        {
+            double lx = qu[i] * hl, ly = qv[i] * hw;
+            double wx = cx + lx * ca - ly * sa;
+            double wy = cy + lx * sa + ly * ca;
+            // Align shadow quad cleanly with road pitch/roll plane (+pitch tilts nose down, +roll tilts right side down)
+            double wz = cz - lx * sp - ly * sr;
+            if (!cam.Project(wx, wy, wz, r.W, r.H, out sx[i], out sy[i], out float z)) return;
+            iz[i] = 1f / z;
+        }
+
+        float nr = (neonColor >> 16) & 255, ng = (neonColor >> 8) & 255, nb = neonColor & 255;
+        float pulse = hasUnderglow ? (float)(0.82 + 0.18 * Math.Sin(time * 5.0)) : 0f;
+        RasterGroundTri(r, sx[0], sy[0], iz[0], qu[0], qv[0], sx[1], sy[1], iz[1], qu[1], qv[1], sx[2], sy[2], iz[2], qu[2], qv[2], hasUnderglow, nr, ng, nb, pulse);
+        RasterGroundTri(r, sx[0], sy[0], iz[0], qu[0], qv[0], sx[2], sy[2], iz[2], qu[2], qv[2], sx[3], sy[3], iz[3], qu[3], qv[3], hasUnderglow, nr, ng, nb, pulse);
+    }
+
+    private static void RasterGroundTri(
+        Raster3D r,
+        float x0, float y0, float iz0, float u0, float v0,
+        float x1, float y1, float iz1, float u1, float v1,
+        float x2, float y2, float iz2, float u2, float v2,
+        bool hasUnderglow, float nr, float ng, float nb, float pulse)
+    {
+        float bx = x1 - x0, by = y1 - y0, dx = x2 - x0, dy = y2 - y0;
+        float det = bx * dy - by * dx;
+        if (MathF.Abs(det) < 0.25f) return;
+        float invDet = 1f / det;
+
+        int minX = Math.Max(0, (int)MathF.Floor(MathF.Min(x0, MathF.Min(x1, x2))));
+        int maxX = Math.Min(r.W - 1, (int)MathF.Ceiling(MathF.Max(x0, MathF.Max(x1, x2))));
+        int minY = Math.Max(0, (int)MathF.Floor(MathF.Min(y0, MathF.Min(y1, y2))));
+        int maxY = Math.Min(r.H - 1, (int)MathF.Ceiling(MathF.Max(y0, MathF.Max(y1, y2))));
+        if (minX > maxX || minY > maxY) return;
+
+        float uz0 = u0 * iz0, uz1 = u1 * iz1, uz2 = u2 * iz2;
+        float vz0 = v0 * iz0, vz1 = v1 * iz1, vz2 = v2 * iz2;
+        var col = r.Color; var dep = r.InvDepth; int w = r.W;
+
+        for (int y = minY; y <= maxY; y++)
+        {
+            float py = y + 0.5f - y0;
+            int row = y * w;
+            bool entered = false;
+            for (int x = minX; x <= maxX; x++)
+            {
+                float px = x + 0.5f - x0;
+                float wb = (px * dy - py * dx) * invDet;
+                float wd = (py * bx - px * by) * invDet;
+                float wa = 1f - wb - wd;
+                if (wa < -1e-4f || wb < -1e-4f || wd < -1e-4f) { if (entered) break; continue; }
+                entered = true;
+
+                float iz = iz0 * wa + iz1 * wb + iz2 * wd;
+                int j = row + x;
+                // Per-pixel depth check: reject only if a noticeably closer foreground object occludes the asphalt
+                if (dep[j] > iz * 1.045f) continue;
+
+                float z = 1f / iz;
+                float u = (uz0 * wa + uz1 * wb + uz2 * wd) * z;
+                float v = (vz0 * wa + vz1 * wb + vz2 * wd) * z;
+                // Rounded-rectangle / chassis silhouette falloff so all 4 tires sit tightly grounded
+                float ax = MathF.Max(0f, MathF.Abs(u) - 0.35f) / 0.65f;
+                float ay = MathF.Max(0f, MathF.Abs(v) - 0.30f) / 0.70f;
+                float d2 = ax * ax + ay * ay;
+                if (d2 >= 1f) continue;
+
+                uint bg = col[j];
+                float cr = (bg >> 16) & 255, cg = (bg >> 8) & 255, cb = bg & 255;
+                float core = MathF.Max(0f, 1f - d2 * (hasUnderglow ? 1.55f : 1.0f));
+                float darken = 1f - core * core * 0.78f;
+                cr *= darken; cg *= darken; cb *= darken;
+                if (hasUnderglow)
+                {
+                    float glow = (1f - d2) * pulse * 0.68f;
+                    cr += nr * glow; cg += ng * glow; cb += nb * glow;
+                }
+                col[j] = Raster3D.PackBgra(cr, cg, cb);
+            }
+        }
+    }
+}
