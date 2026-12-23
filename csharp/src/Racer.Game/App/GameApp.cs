@@ -39,7 +39,7 @@ public sealed partial class GameApp : IEffects
         Save.Load();
         Ui.Boot();
         Ui.Loading(true);
-        World = WorldBuilder.Build();
+        World = WorldData.ForSanDiego();
         R.BakeWorld(World);
         Drive(null, null, true);
     }
@@ -74,7 +74,7 @@ public sealed partial class GameApp : IEffects
         _pending = null;
         Run = _run0;
         _then?.Invoke(Run!); _then = null;
-        R.P.N = 0; Acc = 0; R.Debris.Clear(); R.Cam.Shake = 0;
+        R.P.N = 0; Acc = 0; R.Debris.Clear(); R.Cam.Shake = 0; R.World3D.Reset();
         State = title ? GameState.Attract : GameState.Race;
         Last = Now();
         R.UpdateCam(Run!, .016, true);

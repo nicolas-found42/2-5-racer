@@ -249,8 +249,8 @@ public sealed partial class GameUi
     // ----- controls -----
     private static readonly (string What, string Keys, string Pad)[] Controls =
     [
-        ("Steer", "A D ← →", "Left stick"), ("Accelerate", "W ↑", "RT A"), ("Brake and reverse", "S ↓", "LT X"), ("Handbrake", "Space Shift", "B RB"),
-        ("Start a race, enter a shop", "E", "LB"), ("Put the car back on the road", "R", "Y"), ("City map", "M", "Back"), ("Change camera", "C", ""), ("Menu", "Esc", "Start"),
+        ("Steer", "A D ← →", "Left stick"), ("Accelerate", "W ↑", "RT A"), ("Brake and reverse", "S ↓", "LT X"), ("Handbrake", "Space", "B"),
+        ("Nitrous boost", "Shift N", "RB"), ("Start a race, enter a shop", "E", "LB"), ("Put the car back on the road", "R", "Y"), ("City map", "M", "Back"), ("Change camera", "C", ""), ("Menu", "Esc", "Start"),
     ];
 
     private void DrawHelp()
@@ -345,7 +345,7 @@ public sealed partial class GameUi
         Fact("Prize", "+" + Cash(reward.Pay), y, width, Col.Good); y += 34;
         Fact("Cash", Cash(D.Credits), y, width); y += 44;
         int at = Array.IndexOf(Street.Races, ev);
-        string news = reward.FirstWin ? at + 1 < Street.Races.Length ? Street.Races[at + 1].Name + " is open" : "You won every race in Port Sol"
+        string news = reward.FirstWin ? at + 1 < Street.Races.Length ? Street.Races[at + 1].Name + " is open" : "You won every race in San Diego"
             : reward.Place == 1 ? "" : "Finish 1st to win this race";
         if (news.Length > 0) p.Mid(news, Unit.Edge, y + 12, Face.Body700, Unit.Lead, reward.FirstWin ? Col.Good : Col.Paint);
         y = Bottom - 24 - 2 * 54;
@@ -360,7 +360,7 @@ public sealed partial class GameUi
     [
         ("vol", "Volume", "All sound in the game.", []),
         ("music", "Menu music", "Plays on the title screen and in settings.", [("1", "On"), ("0", "Off")]),
-        ("cam", "Camera", "Fixed keeps north up. Steady follows the road. Tight stays behind the car.", [("fixed", "Fixed"), ("chase", "Steady"), ("tight", "Tight")]),
+        ("cam", "Camera", "Wide pulls back for traffic. Chase is the classic Midnight Club angle. Close sits low behind the bumper.", [("fixed", "Wide"), ("chase", "Chase"), ("tight", "Close")]),
         ("auto", "Auto accelerate", "The car drives itself forward. You steer and brake.", [("1", "On"), ("0", "Off")]),
         ("mph", "Speed", "Units on the speedometer and in the shops.", [("0", "km/h"), ("1", "mph")]),
         ("vib", "Vibration", "The controller shakes when you hit something.", [("1", "On"), ("0", "Off")]),

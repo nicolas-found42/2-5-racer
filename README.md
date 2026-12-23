@@ -1,6 +1,6 @@
 # 2-5 Racer · Street
 
-Drive a VW Golf GTI out into Port Sol, race two rivals through city checkpoints and spend your winnings on cars.
+Drive a VW Golf GTI out into San Diego at dusk and midnight, race two rivals through street checkpoints with Midnight Club 3 handling and a low 3D perspective chase camera, and spend your winnings on cars.
 
 ## Mac app
 
@@ -16,13 +16,13 @@ To build from source, install the .NET 10 SDK and run `dotnet run --project csha
 
 Choose **Start**. The first time, a short screen shows the controls. Then you are on the street with the garage beside you and the first race marked. Follow the yellow arrow into its circle and press **E**. Driving past keeps you in free roam. The small map turns with the camera, and the city map keeps north at the top.
 
-Cross the yellow circles in order. Your position is at the top left, the next gate at the top center with the turn to take after it, and your time against your best at the top right. The bar above the speed shows engine revs. Rivals are red dots on the map. Brake before the intersection, turn in and accelerate as you straighten out. A short handbrake tap swings the tail out. Holding it costs speed. At high speeds the same steering input turns the car less.
+Cross the golden checkpoint columns in order. Your position is at the top left, the next gate at the top center with the turn to take after it, and your time against your best at the top right. The bars above the speed show engine revs and nitrous reserve. Rivals are red dots on the map. Brake before the corner, tap handbrake to kick the tail out, and hit nitrous on the straights.
 
 | Race | Gates | First | Second | Third |
 | --- | ---: | ---: | ---: | ---: |
-| Harbor Run | 5 | $3,200 | $1,920 | $1,120 |
-| Market Mile | 6 | $5,200 | $3,120 | $1,820 |
-| Skyline Cup | 9 | $8,400 | $5,040 | $2,940 |
+| Gaslamp & Harbor Run | 8 | $3,200 | $1,920 | $1,120 |
+| San Diego Bay Circuit | 8 | $5,200 | $3,120 | $1,820 |
+| Ocean's Eleven Sprint | 8 | $8,400 | $5,040 | $2,940 |
 
 Win to open the next race. Every finish pays, including replays. The city map keeps your best place and fastest time for each event. Win all three to become city champion. Rivals follow their own lanes and slow down for bends. Cars can pass through one another. Buildings and street furniture have collisions.
 
@@ -56,7 +56,8 @@ Every screen lists its keys along the bottom, and shows controller buttons inste
 | Steer | A / D or ← / → | Left stick or D-pad |
 | Accelerate | W or ↑ | RT or A |
 | Brake, hold to reverse | S or ↓ | LT or X |
-| Handbrake | Space or Shift | B or RB |
+| Handbrake | Space | B |
+| Nitrous | Shift or N | RB |
 | Start a race, enter a shop | E or Enter | LB |
 | City map in free roam | M | Back / View |
 | Menu | Esc or P | Start |

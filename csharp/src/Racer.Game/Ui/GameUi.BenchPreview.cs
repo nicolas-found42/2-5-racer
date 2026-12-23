@@ -14,8 +14,8 @@ public sealed partial class GameUi
         area.Inflate(-24, 0);
         area.Top = Math.Max(area.Top, area.Bottom - area.Width);
         _p.Box(area, Col.Rail.A(.96));
-        // what the change does, in numbers
-        double topNow = car.TopSpeed * a.Limit, topNew = car.TopSpeed * b.Limit;
+        // what the change does, in numbers (matching Sim.StepCar effective MC3 top speed & force!)
+        double topNow = Mc3Handling.TopSpeedUnits(car, a), topNew = Mc3Handling.TopSpeedUnits(car, b);
         (string, string, double)[] facts = [("Pull", $"{b.Power * 100:0}%", b.Power - a.Power), ("Grip", $"{b.Grip * 100:0}%", b.Grip - a.Grip), ("Top speed", $"{Speed(topNew)} {SpeedUnit}", topNew - topNow)];
         for (int i = 0; i < 3; i++)
         {
@@ -26,17 +26,17 @@ public sealed partial class GameUi
         float x = area.Left + 24, y = area.Bottom - 40, w = area.Width - 48, h = area.Height - 160;
         using var ink = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1, Color = Col.Line };
         for (int i = 0; i <= 4; i++) c.DrawLine(x, y - h * i / 4, x + w, y - h * i / 4, ink);
-        double vmax = car.TopSpeed * Math.Max(1, Math.Max(a.Limit, b.Limit));
-        // Maximum of v * (1 - .7 v / limit) occurs at limit / 1.4.
-        double Peak(Dynamics setup) => Sim.DriveForce(car, setup, 0) * car.TopSpeed * setup.Limit / 2.8;
+        double vmax = Math.Max(topNow, topNew);
+        double Peak(Dynamics setup) => Sim.DriveForce(car, setup, 0) * Mc3Handling.TopSpeedUnits(car, setup) / 2.8;
         double peak = Math.Max(Peak(a), Peak(b)) * 1.12;
         void Curve(Dynamics setup, SKColor color)
         {
+            double lim = Mc3Handling.TopSpeedUnits(car, setup);
             using var path = new SKPath();
             path.MoveTo(x, y);
             for (int i = 1; i <= 100; i++)
             {
-                double v = car.TopSpeed * setup.Limit * i / 100;
+                double v = lim * i / 100;
                 path.LineTo(x + w * (float)(v / vmax), y - h * (float)(v * Sim.DriveForce(car, setup, v) / peak));
             }
             ink.Color = color; ink.StrokeWidth = 3; c.DrawPath(path, ink);

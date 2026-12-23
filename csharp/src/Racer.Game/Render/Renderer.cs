@@ -1,17 +1,19 @@
 using Racer.Core;
+using Racer.Game.Render.World3D;
 using SkiaSharp;
 using static Racer.Core.Mathx;
 
 namespace Racer.Game.Render;
 
 /// <summary>
-/// Draws one frame of the street. The picture is composed at the display's pixel size, but every
-/// sprite sits on a coarse grid of "game pixels" that are scaled up by an integer factor K, so the art stays crisp.
+/// Draws one frame of the street: uses the 3D perspective San Diego renderer when driving in San Diego,
+/// and preserves the classic sprite-stacking renderer for legacy worlds.
 /// </summary>
 public sealed partial class Renderer : IDisposable
 {
     public readonly View V = new();
     public readonly Cam Cam = new();
+    public readonly WorldRenderer3D World3D = new();
     public readonly Particles P = new();
     public readonly List<Debris> Debris = [];
     public readonly GroundCache Ground = new();
@@ -61,6 +63,12 @@ public sealed partial class Renderer : IDisposable
     // ----- camera -----
     public void UpdateCam(Run run, double dt, bool snap)
     {
+        if (run.World.SanDiego != null)
+        {
+            World3D.UpdateCamera(run.World, run, Cam, dt, false, snap, V.PixelW, V.PixelH);
+            Cam.Shake = Math.Max(0, Cam.Shake - dt * 3.2);
+            return;
+        }
         var car = run.Car; var cam = Cam;
         double tgt, rate;
         bool moving = car.Speed > 28 && car.Vf > 0;
@@ -125,6 +133,7 @@ public sealed partial class Renderer : IDisposable
 
     public void Dispose()
     {
+        World3D.Dispose();
         Ctx?.Dispose(); Frame?.Dispose(); _shadowCtx?.Dispose(); _shadow?.Dispose(); _lightCtx?.Dispose(); _light?.Dispose();
     }
 }

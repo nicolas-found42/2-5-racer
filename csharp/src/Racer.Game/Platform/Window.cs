@@ -26,7 +26,7 @@ public static unsafe class Window
         [SDL_Scancode.SDL_SCANCODE_LEFT] = "ArrowLeft", [SDL_Scancode.SDL_SCANCODE_RIGHT] = "ArrowRight",
         [SDL_Scancode.SDL_SCANCODE_UP] = "ArrowUp", [SDL_Scancode.SDL_SCANCODE_DOWN] = "ArrowDown",
         [SDL_Scancode.SDL_SCANCODE_W] = "KeyW", [SDL_Scancode.SDL_SCANCODE_A] = "KeyA", [SDL_Scancode.SDL_SCANCODE_S] = "KeyS", [SDL_Scancode.SDL_SCANCODE_D] = "KeyD",
-        [SDL_Scancode.SDL_SCANCODE_Q] = "KeyQ", [SDL_Scancode.SDL_SCANCODE_B] = "KeyB", [SDL_Scancode.SDL_SCANCODE_V] = "KeyV", [SDL_Scancode.SDL_SCANCODE_F] = "KeyF", [SDL_Scancode.SDL_SCANCODE_SLASH] = "Slash",
+        [SDL_Scancode.SDL_SCANCODE_Q] = "KeyQ", [SDL_Scancode.SDL_SCANCODE_B] = "KeyB", [SDL_Scancode.SDL_SCANCODE_V] = "KeyV", [SDL_Scancode.SDL_SCANCODE_F] = "KeyF", [SDL_Scancode.SDL_SCANCODE_N] = "KeyN", [SDL_Scancode.SDL_SCANCODE_SLASH] = "Slash",
     };
 
     /// <param name="maxFrames">Exit after this many frames (0 runs until closed); used to smoke-test with SDL's dummy drivers.</param>
@@ -206,6 +206,7 @@ public static unsafe class Window
         k.PadSteer = Dz(Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTX)) + (B(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_RIGHT) ? 1 : 0) - (B(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_LEFT) ? 1 : 0);
         k.PadThr = Math.Max(Math.Max(0, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)), B(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH) ? 1 : 0);
         k.PadBrk = Math.Max(Math.Max(0, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER)), B(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_WEST) ? 1 : 0);
-        k.PadHb = B(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_EAST) || B(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+        k.PadHb = B(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_EAST);
+        k.PadNitro = B(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
     }
 }

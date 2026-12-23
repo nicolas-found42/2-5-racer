@@ -66,7 +66,11 @@ public sealed class WorldData
     public int On, Gc, Ggw, Ggh;
     public double Gx0, Gy0;
     public int[] GStart = [], GItems = [];
+    /// <summary>When set, this world is MC3 San Diego (real road graph, elevation, and 3D buildings).</summary>
+    public SanDiegoMap? SanDiego;
 
     /// <summary>A flat world with no scenery, for tests that only measure handling.</summary>
     public static WorldData Pavement() => new() { Gc = 96, Gx0 = 0, Gy0 = 0, Ggw = 0, Ggh = 0, GStart = [0], GItems = [] };
+    /// <summary>Real Midnight Club 3 San Diego world.</summary>
+    public static WorldData ForSanDiego() => new() { Gc = 96, Gx0 = 0, Gy0 = 0, Ggw = 0, Ggh = 0, GStart = [0], GItems = [], SanDiego = SanDiegoMap.Current };
 }

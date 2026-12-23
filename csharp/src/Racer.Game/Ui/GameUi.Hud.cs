@@ -94,20 +94,34 @@ public sealed partial class GameUi
     private void DrawGuide(Run run)
     {
         var p = _p; var ev = run.Event; var target = run.Target;
-        string distance = ev == null && Street.Nearby(run.Car) == target ? "Here" : $"{RoundHalfUp(Street.Distance(run.Car, target) / 7.5)} m", under;
+        var route = Navigation.Route(run.Car, target);
+        double routeDist = 0;
+        for (int i = 1; i < route.Count; i++) routeDist += Street.Distance(route[i - 1].X, route[i - 1].Y, route[i].X, route[i].Y);
+        if (routeDist <= 1) routeDist = Street.Distance(run.Car, target);
+        string distance = ev == null && Street.Nearby(run.Car) == target ? "Here" : $"{RoundHalfUp(routeDist / 7.5)} m", under;
         Glyph icon;
         if (ev != null)
         {
             int left = ev.Gates!.Length - run.Gate;
-            Pt? next = left > 1 ? ev.Gates[run.Gate + 1] : null;
-            var prev = run.Gate > 0 ? ev.Gates[run.Gate - 1] : new Pt(ev.X, ev.Y);
-            double turn = next is { } n ? (target.X - prev.X) * (n.Y - target.Y) - (target.Y - prev.Y) * (n.X - target.X) : 0;
-            icon = next == null ? Glyph.Flag : turn > 1 ? Glyph.Right : turn < -1 ? Glyph.Left : Glyph.Straight;
-            under = next == null ? "Finish" : $"Gate {run.Gate + 1} of {ev.Gates.Length}";
+            if (left <= 1) { icon = Glyph.Flag; under = "Finish"; }
+            else
+            {
+                // Compute upcoming turn from actual road-route tangents entering & leaving the gate (never straight gate-to-gate chords!)
+                var legs = Street.RaceLegs(ev);
+                var legIn = legs[run.Gate];
+                var legOut = legs[run.Gate + 1];
+                var pIn = legIn.Count >= 2 ? legIn[^2] : new Pt(ev.X, ev.Y);
+                var pOut = legOut.Count >= 2 ? legOut[1] : ev.Gates[run.Gate + 1];
+                double angIn = Street.Angle(pIn.X, pIn.Y, target.X, target.Y);
+                double angOut = Street.Angle(target.X, target.Y, pOut.X, pOut.Y);
+                double turn = AngDiff(angOut, angIn);
+                icon = turn > 0.42 ? Glyph.Right : turn < -0.42 ? Glyph.Left : Glyph.Straight;
+                under = $"Gate {run.Gate + 1} of {ev.Gates.Length}";
+            }
         }
         else { icon = PlaceIcon(target); under = target.Name; }
-        // facing away from where the arrow on the road points: always worth saying in a race, unless the car is backing up that way
-        var aim = Navigation.Route(run.Car, target)[1];
+        // facing away from where the road route leads: always worth saying in a race, unless backing up that way
+        var aim = route.Count > 2 && Street.Distance(run.Car.X, run.Car.Y, route[1].X, route[1].Y) < 40 ? route[2] : route[1];
         double off = Math.Abs(Math.IEEERemainder(Street.Angle(run.Car.X, run.Car.Y, aim.X, aim.Y) - run.Car.A, Math.Tau));
         if (run.Car.Vf > (ev != null ? -6 : 30) && off > 2.1 && Street.Distance(run.Car, target) > 80) { icon = Glyph.Around; under = "Turn around"; }
         float text = Math.Max(Text.MeasureFigures("0000 m", Face.Disp800, 42), Text.Measure(under, Face.Body600, Unit.Body)), w = 78 + text + 20, x = (p.W - w) / 2;
@@ -125,7 +139,7 @@ public sealed partial class GameUi
     private void DrawSpeed(Car car)
     {
         var p = _p;
-        const float w = 236, h = 124;
+        const float w = 248, h = 136;
         var r = SKRect.Create(p.W - Rim - w, p.H - Rim - h, w, h);
         Plate(r);
         // engine speed: thin upright bars, the last of them red
@@ -134,6 +148,11 @@ public sealed partial class GameUi
         int lit = (int)Math.Round(Clamp((car.Rpm - .2) / .8, 0, 1) * bars);
         for (int i = 0; i < bars; i++)
             p.Box(SKRect.Create(r.Left + 16 + i * pitch, r.Top + 14, pitch - 2, 16), i >= lit ? Col.Line : i >= bars - 3 ? Col.Bad : Col.Paint);
+        // Midnight Club nitrous bar directly beneath the tach
+        float nw = w - 32;
+        p.Box(SKRect.Create(r.Left + 16, r.Top + 36, nw, 6), Col.Line);
+        var nitroCol = car.NitroOn ? new SKColor(0x52, 0xe4, 0xff) : new SKColor(0x3a, 0x9c, 0xf6);
+        p.Box(SKRect.Create(r.Left + 16, r.Top + 36, (float)(nw * Clamp(car.Nitro, 0, 1)), 6), nitroCol);
         string gear = car.Vf < -1 ? "R" : car.Gear.ToString();
         p.Label("Gear", r.Left + 16, r.Bottom - 56, Face.Body600, Unit.Small, Col.Dim);
         p.Figures(gear, r.Left + 16, r.Bottom - 16, Face.Disp800, 44, Col.Paint);
@@ -153,9 +172,9 @@ public sealed partial class GameUi
         else if (near == null) return;
         else if (!Street.Unlocked(D, near)) { open = false; text = $"Win {Street.Races[Array.IndexOf(Street.Races, near) - 1].Name} to open {near.Name}"; }
         else if (near.IsRace) { text = "Start " + near.Name; more = Cash(near.Prize) + " to win"; }
-        else text = "Enter the " + near.Name.ToLowerInvariant();
+        else text = "Enter " + near.Name;
         float main = open ? p.PromptWidth(cue, text) : 30 + Text.Measure(text, Face.Body600, Unit.Body), extra = more.Length > 0 ? Text.Measure(more, Face.Body600, Unit.Body) + 18 : 0;
-        float w = main + extra + 40, x = (p.W - w) / 2, y = p.H - Rim - 52;
+        float w = main + extra + 40, x = (p.W - w) / 2, y = Rim + 98;
         Plate(SKRect.Create(x, y, w, 52));
         if (open) p.Prompt(x + 20, y + 26, cue, text, action);
         else { p.Icon(Glyph.Lock, x + 30, y + 26, 20, Col.Dim); p.Mid(text, x + 50, y + 26, Face.Body600, Unit.Body, Col.Paint); }

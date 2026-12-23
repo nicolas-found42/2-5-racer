@@ -35,8 +35,8 @@ public sealed class CarSpec
     ];
     private IReadOnlyList<Paint>? _paints;
 
-    /// <summary>Top speed in world units per second.</summary>
-    public double TopSpeed => 360 * Top;
+    /// <summary>Authentic MC3 top speed in world units per second.</summary>
+    public double TopSpeed => Mc3Handling.TopSpeedUnits(this, Dynamics.Standard);
 }
 
 /// <summary>Every car in the game, loaded from the embedded catalog.</summary>

@@ -34,9 +34,14 @@ public sealed partial class Renderer
     /// <summary>Draw the whole picture into <see cref="Frame"/>. Navigation overlays are drawn by the caller-supplied hooks.</summary>
     public void RenderFrame(WorldData world, Run run, bool attract, double dt)
     {
+        V.Frame++;
+        if (world.SanDiego != null)
+        {
+            World3D.Render(Ctx, V.PixelW, V.PixelH, world, run, Cam, V, Meshes, PlayerLook, P, attract, dt);
+            return;
+        }
         if (_bakedFor != world) BakeWorld(world);
         var ctx = Ctx; int W = V.W, H = V.H; var cam = Cam;
-        V.Frame++;
         CamMatrix();
         SetBase();
         using (var fill = new SKPaint { Color = Pixels.Color(0x263954), IsAntialias = false }) ctx.DrawRect(0, 0, W, H, fill);
