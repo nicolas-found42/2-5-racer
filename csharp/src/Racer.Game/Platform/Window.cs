@@ -18,6 +18,7 @@ public static unsafe class Window
     private static bool _fullscreen, _uiStale;
 
     public static bool TryMapScancode(SDL_Scancode scancode, out string code) => Codes.TryGetValue(scancode, out code!);
+    internal static IReadOnlyCollection<string> MappedCodes => Codes.Values;
 
     private static readonly Dictionary<SDL_Scancode, string> Codes = new()
     {

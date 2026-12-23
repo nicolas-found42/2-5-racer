@@ -212,30 +212,32 @@ public sealed class ChaseCam3D
         return true;
     }
 
-    private void BuildBasis(Cam legacyCam, Car car)
+    /// <summary>Builds the live camera basis from Eye/Look/FovYDeg/Aspect (shared by ChaseCam3D and headless probes).</summary>
+    public void BuildOrientation()
     {
         double fx = LookX - EyeX, fy = LookY - EyeY, fz = LookZ - EyeZ;
         double fl = Math.Sqrt(fx * fx + fy * fy + fz * fz);
         if (fl < 1e-5) { fx = 1; fy = 0; fz = 0; fl = 1; }
         FwdX = fx / fl; FwdY = fy / fl; FwdZ = fz / fl;
 
-        // World Z is up (0, 0, 1); Right = normalize(Fwd x WorldUp) -> (-Fy, Fx, 0)
-        // Wait: in 2-5-racer XY ground plane, heading A=0 is +X, +Y is clockwise-right (screen down in 2D)!
-        // Check: right-of-heading in XY where A increases clockwise (left=-steer, right=+steer):
-        // At A=0 (+X), right is +Y -> Right = (-sin A, cos A, 0) = (-FwdY, FwdX, 0)!
+        // In 2-5-racer XY ground plane, heading A=0 is +X and +Y is clockwise-right:
+        // Right = (-FwdY, FwdX, 0) and Up = Fwd x Right so UpZ > 0.
         double rx = -FwdY, ry = FwdX;
         double rl = Math.Sqrt(rx * rx + ry * ry);
         if (rl < 1e-5) { rx = 0; ry = 1; rl = 1; }
         RightX = rx / rl; RightY = ry / rl; RightZ = 0;
 
-        // Up = Right x Fwd (wait: check sign so UpZ > 0!)
-        // If Fwd=(1,0,0) and Right=(0,1,0), Fwd x Right = (0,0,1) -> UpZ = +1!
         UpX = FwdY * RightZ - FwdZ * RightY;
         UpY = FwdZ * RightX - FwdX * RightZ;
         UpZ = FwdX * RightY - FwdY * RightX;
 
         TanHalfY = Math.Tan(FovYDeg * Math.PI / 360.0);
         TanHalfX = TanHalfY * Aspect;
+    }
+
+    private void BuildBasis(Cam legacyCam, Car car)
+    {
+        BuildOrientation();
 
         // Keep legacy Cam synchronized so Minimap & HUD stay aligned
         legacyCam.Ang = Yaw;

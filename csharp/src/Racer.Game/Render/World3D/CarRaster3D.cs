@@ -314,6 +314,12 @@ public sealed class CarRaster3D
         return rig;
     }
 
+    internal static (byte[] Corner, double[] HubX, double[] HubY, double[] HubZ) InspectWheelRig(CarModel m, CarMeshData mesh, CarFit? fit)
+    {
+        var rig = GetRig(m, mesh, fit);
+        return (rig.Corner, rig.HubX, rig.HubY, rig.HubZ);
+    }
+
     public void DrawCar(
         Raster3D r, ChaseCam3D cam,
         CarModel m, CarMeshData mesh,

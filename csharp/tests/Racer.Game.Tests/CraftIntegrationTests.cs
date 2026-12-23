@@ -39,6 +39,8 @@ public class CraftIntegrationTests
     [Fact]
     public void CraftSearchFoldsAccentsLigaturesPunctuationAndFullWidthCharacters()
     {
+        // Verify tests execute under the same InvariantGlobalization=true runtime as the shipped game.
+        Assert.True(AppContext.TryGetSwitch("System.Globalization.Invariant", out bool invariant) && invariant);
         Assert.Equal("gt r", CraftSearch.Fold("GT-R"));
         Assert.Equal("gtr", CraftSearch.Compact(CraftSearch.Fold("GT-R")));
         Assert.Equal("350z", CraftSearch.Fold("３５０Ｚ"));
@@ -360,5 +362,29 @@ public class CraftIntegrationTests
         double rT = -2 * Math.Sqrt(Math.Pow(cBarP, 7) / (Math.Pow(cBarP, 7) + 6103515625.0)) * Math.Sin(60 * Math.Exp(-Math.Pow((hBarP - 275) / 25, 2)) * Math.PI / 180);
         double dL = dLp / sL, dC = dCp / sC, dH = dHp / sH;
         return Math.Sqrt(dL * dL + dC * dC + dH * dH + rT * dC * dH);
+    }
+
+    [Fact]
+    public void AllGameUiKeyboardCodesAreMappedInWindowScancodes()
+    {
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
+        string uiDir = Path.Combine(repoRoot, "csharp", "src", "Racer.Game", "Ui");
+        var mapped = Window.MappedCodes.ToHashSet(StringComparer.Ordinal);
+        var rx = new System.Text.RegularExpressions.Regex("\"(Key[A-Z]|Arrow(?:Up|Down|Left|Right)|Escape|Enter|NumpadEnter|Space|Tab|Slash|ShiftLeft|ShiftRight)\"");
+        var missing = new SortedSet<string>(StringComparer.Ordinal);
+        int found = 0;
+
+        foreach (string file in Directory.EnumerateFiles(uiDir, "*.cs"))
+        {
+            foreach (System.Text.RegularExpressions.Match m in rx.Matches(File.ReadAllText(file)))
+            {
+                string code = m.Groups[1].Value;
+                found++;
+                if (!mapped.Contains(code)) missing.Add($"{Path.GetFileName(file)}: {code}");
+            }
+        }
+
+        Assert.True(found >= 20, $"Expected >=20 UI keyboard code references, found {found}");
+        Assert.Empty(missing);
     }
 }

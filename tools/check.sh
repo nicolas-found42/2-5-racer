@@ -13,6 +13,9 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit
 export PATH="$HOME/Library/Application Support/dotnetup/dotnet:$PATH"
 export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy RACER_MUTE=1 DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 PYTHONDONTWRITEBYTECODE=1
+if [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "$(git config --get core.hooksPath 2>/dev/null || true)" ]; then
+  echo "note: pre-commit hook not active; enable once with: git config core.hooksPath .githooks"
+fi
 
 logs=artifacts/checks screens=artifacts/screens
 mode="${1:-all}"
