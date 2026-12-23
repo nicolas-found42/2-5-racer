@@ -82,6 +82,7 @@ public class World3DTests
     [Theory]
     [InlineData("mc3_vp_350z_04")]
     [InlineData("mcla_vp_vw_golf_83")]
+    [InlineData("mc3_vp_corvette_68")]
     public void Rendered3DWheelsVisiblySpinAndSteerWithoutMovingBody(string carId)
     {
         string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));

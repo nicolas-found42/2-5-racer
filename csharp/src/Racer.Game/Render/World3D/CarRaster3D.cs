@@ -155,9 +155,13 @@ public sealed class CarRaster3D
                     double maxR2 = axle == 1 ? cMaxR2Front[root] : cMaxR2Rear[root];
                     if (maxR2 > rLimit * rLimit) continue;
                     if (cMinZ[root] < -0.6 || cMinZ[root] > w.Z + w.R * 0.85) continue;
-                    // Reject components crossing the car centerline or extending outside the tyre's lateral band (e.g., wheel-well arch liners)
+                    // Reject components crossing the car centerline or extending outside the tyre's lateral band (e.g., wheel-well arch liners).
+                    // Discrete stock spoke/hubcap components strictly inside the rim circle (maxR <= w.Rim + 0.6) can safely extend up to Face + 1.45
+                    // (e.g. deep-dish/knock-off classic wheels like mc3_vp_corvette_68) without ever touching fender arch liners.
                     double innerLim = w.Inner <= 1.2 ? -0.1 : w.Inner - 2.6;
-                    double outerLim = w.Face + extraOutY[axle] + (paintable ? 0.25 : 0.45);
+                    bool insideRim = !paintable && maxR2 <= (w.Rim + 0.6) * (w.Rim + 0.6);
+                    double outerPad = paintable ? 0.25 : insideRim ? 1.45 : 0.45;
+                    double outerLim = w.Face + extraOutY[axle] + outerPad;
                     bool allRight = cMinY[root] >= w.CenterY + innerLim && cMaxY[root] <= w.CenterY + outerLim;
                     bool allLeft = cMaxY[root] <= w.CenterY - innerLim && cMinY[root] >= w.CenterY - outerLim;
                     if (!allRight && !allLeft) continue;
