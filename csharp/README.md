@@ -228,3 +228,9 @@ Open `godot/drive.tscn` for the whole game. Its controller owns the session, inp
 | `interface.tscn` | Film pass followed by the Skia texture for menus, garage, dealership, workbench and instruments. |
 
 Keep node names used by GetNode stable. Coordinate overlapping edits to the same scene. Never commit the editor cache. The same drive scene runs the automated race, menu tour and packaged game.
+
+### Steering benchmark
+
+Build with `dotnet build csharp/src/Racer.Game -c Release`, then run `dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll --handling > before.jsonl`. Repeat after a change and match by car ID, assistance, nominal mph and steer. Optional `--cars id,id` overrides the Golf, Cobra, Impreza and Soarer. Each JSON line measures a fresh 120 Hz flat-road trial. The full left and right inputs mimic keys and the half input represents a stick. Speeds above 85% of the car's maximum are capped. Check the actual entry and exit speeds.
+
+After 3.5 seconds of turning the driver centres the steering. Swingback is peak opposite rotation as a percentage of the average absolute rotation in the last second of the bend. Settle time measures how long rotation stays above 10% of that reference. Inspect trials with more than 25% swingback, 35% overshoot or 0.8 seconds to settle. These flags identify cases to drive and inspect. Keep the wider playtest suite for stopping, slalom, grip, sound and city routes.

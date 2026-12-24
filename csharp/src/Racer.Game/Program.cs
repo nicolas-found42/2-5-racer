@@ -24,6 +24,7 @@ if (a.Contains("--world"))
     var size = (Opt("--size") ?? "1600x900").Split('x');
     return WorldShot.Run(Opt("--world")!, Opt("--at"), Opt("--car"), Opt("--seed") is { } seed ? int.Parse(seed) : null, int.Parse(size[0]), int.Parse(size[1]), int.Parse(Opt("--frames") ?? "24"));
 }
+if (a.Contains("--handling")) return Racer.Game.Platform.Playtest.Handling.Report(Opt("--cars"));
 if (a.Contains("--playtest"))
 {
     if (!Enum.TryParse(Opt("--assist") ?? "light", true, out Racer.Core.SteerAssist assist)) { Console.Error.WriteLine("--assist is full, light or off"); return 2; }
