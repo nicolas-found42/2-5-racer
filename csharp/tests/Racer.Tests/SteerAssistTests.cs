@@ -76,6 +76,26 @@ public class SteerAssistTests
         Assert.True(WorstSlide("mc3_vp_corvette_68", SteerAssist.Off) > 40);
     }
 
+    [Theory]
+    [InlineData("mcla_vp_vw_golf_83")]
+    [InlineData("cobra")]
+    [InlineData("gt_simulation_sipsn")]
+    [InlineData("gt_simulation_tsoon")]
+    public void LightDoesNotSnapBackAfterASustainedTurn(string id)
+    {
+        foreach (double side in new[] { -1.0, 1.0 })
+        {
+            double settled = 0, opposite = 0;
+            Roll(id, SteerAssist.Light, 60, 5, t => new Input { Steer = t < 3 ? side : 0, Thr = .3 }, (t, car) =>
+            {
+                if (t >= 2 && t < 3) settled += side * car.W * Sim.Dt;
+                if (t >= 3) opposite = Math.Max(opposite, -side * car.W);
+            });
+            Assert.True(settled > .15);
+            Assert.InRange(opposite / settled, 0, .25);
+        }
+    }
+
     [Fact]
     public void LettingGoOnLightStraightensTheCar()
     {

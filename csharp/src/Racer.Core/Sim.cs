@@ -7,7 +7,7 @@ public enum SteerAssist
 {
     /// <summary>Forza 4's Normal Steering: aims the front wheels for the most grip and countersteers slides, against the driver when it has to.</summary>
     Full,
-    /// <summary>The driver always decides which way the front wheels point. Let go and they follow the road the car is taking.</summary>
+    /// <summary>The driver always decides which way the front wheels point. Let go and the rack centres while rotation settles.</summary>
     Light,
     /// <summary>The front wheels do what the key or stick says. Nothing catches a slide.</summary>
     Off,
@@ -96,9 +96,9 @@ public static class Sim
 
     // The light steering assist. Tuned with tools/playtest.py on front-, all- and rear-drive cars.
     /// <summary>Least share of the tyres' best slip angle a held key keeps, however fast the car is already turning.</summary>
-    private const double LightMinSlip = 0.25;
+    private const double LightMinSlip = .18;
     /// <summary>How hard the hands-off front wheels resist the car's turning, seconds. Stops it swinging back past straight.</summary>
-    private const double LightReleaseDamp = 0.3;
+    private const double LightReleaseDamp = .10;
     /// <summary>Share of the rear tyres' best slip angle where slide help starts.</summary>
     private const double LightSlideFrom = 1.1;
     /// <summary>Straightening turn for each radian of slide past that point, rad/s^2.</summary>
@@ -373,8 +373,8 @@ public static class Sim
                     dynTarget = side * Clamp(side * dynTarget, Math.Abs(rawSteer) * peakSlipRad * LightMinSlip, reach);
                     // Like stability control: past the rear tyres' best grip, ease the power and nudge the car straight instead of turning the wheels against the driver.
                     double past = Math.Max(0, Math.Abs(rearSlipRad) - rearPeakRad * LightSlideFrom);
-                    if (vx > 6.0 && !rawHb) catchSlide = Sign(rearSlipRad) * past;
-                    if (vx > 4.0) recoverSteer = Clamp(frontVelRad - w * LightReleaseDamp, -maxSteerRad, maxSteerRad);
+                    if (vx > 6.0 && !rawHb) catchSlide = Sign(rearSlipRad) * past * (1 - car.HbFiltered);
+                    if (vx > 4.0) recoverSteer = Clamp(-w * LightReleaseDamp, -maxSteerRad, maxSteerRad);
                 }
             }
             double activeSteer = Clamp(directTarget * (1.0 - dynBlend) + dynTarget * dynBlend, -maxSteerRad, maxSteerRad);
@@ -384,6 +384,9 @@ public static class Sim
             double rateDegS = isCounter
                 ? Math.Max(fm.SteerCounterDegS, fg.SteerCountersteerRateDegS) * 1.65
                 : Math.Max(fm.SteerTurnDegS, fg.SteerDynFindPeakRateDegS) * (1.35 - 0.65 * Clamp(fwdSpeed / 55.0, 0, 1));
+            // Soften full digital turn-in at speed without delaying lift or countersteer.
+            if (input.Assist == SteerAssist.Light && !isCounter && Math.Abs(rawSteer) == 1 && !rawHb)
+                rateDegS *= 1 - .22 * dynBlend;
             double maxDelta = rateDegS * (Math.PI / 180.0) * subDt;
             car.SteerAngle += Clamp(desiredSteer - car.SteerAngle, -maxDelta, maxDelta);
 
@@ -725,7 +728,16 @@ public static class Sim
                 : 0.0;
             // Tires (vy +/- l*w) and LateralAeroDrag provide primary yaw damping; mild speed-scaled stability + hands-off recovery assist
             double yawDampAccel = -w * (0.18 + 0.24 * Clamp(speedMps / 40.0, 0, 1) + neutralRecoverDamp);
-            double alphaZ = clampedMz / iz + yawDampAccel + catchSlide * LightStraighten;
+            double correction = catchSlide * LightStraighten;
+            if (input.Assist == SteerAssist.Light && vx > 6 && !rawHb)
+            {
+                // Dampen excess yaw on turn-in, then brake rotation as the rack returns to centre.
+                double balance = steerActive * 6 * yawRateExcess + (1 - steerActive) * 16 * w;
+                yawDampAccel -= balance * Clamp((vx - 6) / 14, 0, 1) * (1 - car.HbFiltered);
+                // Never sustain a large assist moment against an intentional turn as a slide ends.
+                if (correction * rawSteer < 0) correction *= Clamp(w * Math.Sign(rawSteer) * 1.4, .18, 1);
+            }
+            double alphaZ = clampedMz / iz + yawDampAccel + correction;
 
             // 8. Integrate body velocities (with rotating-frame Coriolis coupling)
             double ax = sumFx / mass;
@@ -753,8 +765,10 @@ public static class Sim
             car.X += vxW * U * subDt;
             car.Y += vyW * U * subDt;
 
-            car.Ax += (ax - car.Ax) * Math.Min(1.0, subDt * 18.0);
-            car.Ay += (ay - car.Ay) * Math.Min(1.0, subDt * 18.0);
+            // Stiffer springs build load sooner, extra rebound slows the return.
+            double loadRate = 18 * Math.Sqrt(car.Setup.Spring) / car.Setup.Rebound;
+            car.Ax += (ax - car.Ax) * Math.Min(1.0, subDt * loadRate);
+            car.Ay += (ay - car.Ay) * Math.Min(1.0, subDt * loadRate);
         }
 
         // Write final world-unit velocities & collide with Car-HardWorld barrier physics
