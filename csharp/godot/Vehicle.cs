@@ -1,0 +1,80 @@
+using Godot;
+using Racer.Core;
+using Racer.Game.Render;
+using Racer.Game.Render.Gpu;
+using Racer.Game.Render.World3D;
+
+namespace RacerGodot;
+
+internal sealed class Vehicle
+{
+    private readonly CarModel _model;
+    private readonly double[] _x, _y, _z;
+    private readonly ShaderMaterial _material = new() { Shader = GD.Load<Shader>("res://car.gdshader") };
+    private readonly Vector4[] _rows = new Vector4[15];
+    private readonly SpotLight3D[] _lights = [new(), new()];
+    public readonly MeshInstance3D Body = new();
+
+    public Vehicle(Node3D parent, CarMeshData mesh, CarModel model, int size)
+    {
+        _model = model;
+        var (corners, x, y, z) = CarRaster3D.InspectWheelRig(model, mesh, CarFit.For(model.Spec.Id));
+        (_x, _y, _z) = (x, y, z);
+        var skin = new CarSkin(model, mesh, corners, size);
+        int n = skin.Vertices.Length;
+        var p = new Vector3[n]; var normal = new Vector3[n]; var uv = new Vector2[n]; var col = new Color[n];
+        for (int i = 0; i < n; i++)
+        {
+            var v = skin.Vertices[i];
+            p[i] = new(v.Pos.X, v.Pos.Y, v.Pos.Z);
+            normal[i] = new((sbyte)v.Normal / 127f, (sbyte)(v.Normal >> 8) / 127f, (sbyte)(v.Normal >> 16) / 127f);
+            uv[i] = new(v.Uv.X, v.Uv.Y);
+            col[i] = Color.Color8(255, 255, 255, (byte)(v.Normal >> 24));
+        }
+        _material.SetShaderParameter("color_tex", Texture(skin.Color, skin.Size));
+        _material.SetShaderParameter("material_tex", Texture(skin.Material, skin.Size / 2));
+        Body.Mesh = City.Make(p, normal, uv, col);
+        Body.MaterialOverride = _material;
+        Body.CustomAabb = new(new(-8, -3, -8), new(16, 10, 16));
+        parent.AddChild(Body);
+        foreach (var lamp in _lights)
+        {
+            lamp.SpotRange = 40;
+            lamp.SpotAngle = 29;
+            lamp.SpotAttenuation = 1.1f;
+            lamp.LightEnergy = 45;
+            lamp.LightColor = new Color(1, .98f, .92f);
+            Body.AddChild(lamp);
+        }
+    }
+
+    private static Texture2D Texture(byte[] bytes, int size)
+    {
+        using var im = Image.CreateFromData(size, size, false, Image.Format.Rgba8, bytes);
+        im.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(im);
+    }
+
+    public void Place(double x, double y, double lift, double heading, double pitch, double roll, ReadOnlySpan<double> spin, double steer, double brake)
+    {
+        // Keep transforms local so the small wheel axes retain precision even at the edge of the map.
+        var pose = new CarPose();
+        pose.Place(_model, _x, _y, _z, 0, 0, 0, heading, pitch, roll, spin, steer);
+        Body.Position = City.Ground(x, y, lift) + Vector3.Up * (float)CityPlan.Current.RoadZ(x / 7.5, y / 7.5);
+        for (int i = 0; i < _rows.Length; i++)
+        {
+            var r = pose.Rows[i];
+            _rows[i] = new(r.X, r.Y, r.Z, r.W);
+        }
+        var forward = new Vector3(pose.Fwd.X, pose.Fwd.Z, pose.Fwd.Y);
+        var right = new Vector3(pose.Right.X, pose.Right.Z, pose.Right.Y);
+        for (int side = 0; side < 2; side++)
+        {
+            var lamp = _lights[side];
+            lamp.Position = forward * pose.Half.X + Vector3.Up * .62f + right * ((side == 0 ? -.7f : .7f) * pose.Half.Y);
+            lamp.LookAt(lamp.GlobalPosition + forward + Vector3.Down * .11f);
+        }
+        _material.SetShaderParameter("rows", _rows);
+        _material.SetShaderParameter("brake", (float)brake);
+    }
+}

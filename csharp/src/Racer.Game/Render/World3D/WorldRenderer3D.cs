@@ -20,9 +20,9 @@ public sealed class WorldRenderer3D : IDisposable
     public readonly LightCraftFilm Film = new();
 
     /// <summary>The graphics card's picture, or null where there is none and the software renderer draws instead.</summary>
-    private readonly GpuView? _gpu = GpuCity.Shared is { } city ? new GpuView(city) : null;
+    private GpuView? _gpu;
 
-    public bool OnGraphicsCard => _gpu != null;
+    public bool OnGraphicsCard => GpuCity.Shared != null;
 
     private SKBitmap? _bufBmp;
     private int _bufW, _bufH;
@@ -63,6 +63,7 @@ public sealed class WorldRenderer3D : IDisposable
         MeshStore meshes, Func<string, CarLook?>? playerLook,
         Particles particles, bool attract, double dt)
     {
+        if (_gpu == null && GpuCity.Shared is { } city) _gpu = new GpuView(city);
         if (_gpu != null) { RenderGpu(_gpu, targetCtx, pixelW, pixelH, world, run, legacyCam, view, meshes, playerLook, particles, attract, dt); return; }
         var (bw, bh) = TargetBufferSize(pixelW, pixelH, view.Quality);
         if (_bufBmp == null || _bufW != bw || _bufH != bh)
