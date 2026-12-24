@@ -172,3 +172,18 @@ Positions are east and south in metres, heading in degrees clockwise from east. 
 A run keeps its inputs in `script.json`, per-frame telemetry in `drive.csv` and results in `result.json`. Rendered runs save a PNG at the end of each camera interval. Views divide the frame budget equally. The last view in use is captured on early completion. Optional video uses ffmpeg and records every other frame. Use short clips for video because intermediate PNGs need disk space.
 
 Compare identical scripts on the same machine. Frame rate measures wall time between presented steps including capture work, after up to ten warmup frames. In physics mode it measures processing throughput only. Simulation time covers GameApp.StepGame including its effects. Memory is resident process memory sampled every 30 frames. Compare single-view runs without video for timing. Inspect the images separately for lighting and camera regressions.
+
+## Working on separate scenes
+
+Open `godot/drive.tscn` for the whole game. Its controller owns the session, input and audio. Make changes in the smallest relevant scene, then run the main project with F5. Each independent scene has a specific job.
+
+| Scene | Responsibility |
+| --- | --- |
+| `world.tscn` | Owns the city, runtime blocks and nearby lighting. Geometry is generated from a shared city plan. |
+| `city.tscn` | Stores hand edits to roads, buildings, lighting, locations, traffic and cameras. Open this scene directly to edit the map. |
+| `environment.tscn` | Sun, sky, fog and post-processing settings from Atmosphere. |
+| `vehicles.tscn` | Fleet draws the player, rivals and traffic into separate groups. |
+| `gameplay.tscn` | RaceView controls the camera, gate markers and particles. C# owns the actual race rules. |
+| `interface.tscn` | Film pass followed by the Skia texture for menus, garage, dealership, workbench and instruments. |
+
+Keep node names used by GetNode stable. Coordinate overlapping edits to the same scene. Never commit the editor cache. The same drive scene runs the automated race, menu tour and packaged game.

@@ -12,8 +12,8 @@ internal sealed class RoadEffects
 
     public RoadEffects(Node3D parent)
     {
-        _puffs = Batch(parent, Particles.Max + 2, "puff");
-        _markers = Batch(parent, Street.Places.Length + 2, "gate");
+        _puffs = Batch(parent.GetNode<Node3D>("Particles"), Particles.Max + 2, "puff");
+        _markers = Batch(parent.GetNode<Node3D>("RaceMarkers"), Street.Places.Length + 2, "gate");
     }
 
     private static MultiMesh Batch(Node3D parent, int count, string shader)

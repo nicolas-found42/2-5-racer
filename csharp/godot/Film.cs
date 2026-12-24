@@ -11,11 +11,10 @@ internal sealed class Film
     private readonly ColorRect _screen;
     private string _id = "";
 
-    public Film(Node parent)
+    public Film(ColorRect screen)
     {
-        _screen = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore, Material = _shader };
-        parent.AddChild(_screen);
-        _screen.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _screen = screen;
+        _screen.Material = _shader;
     }
 
     public void Update(LightCraftFilm look, Car car)

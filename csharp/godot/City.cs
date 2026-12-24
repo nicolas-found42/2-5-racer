@@ -8,9 +8,6 @@ namespace RacerGodot;
 internal sealed class City
 {
     private readonly Node3D _root;
-    private readonly Godot.Environment _env;
-    private readonly ProceduralSkyMaterial _sky;
-    private readonly DirectionalLight3D _sun;
     private readonly List<GpuLight> _lamps;
     private readonly Dictionary<int, Light3D> _active = [];
     private bool _shadows;
@@ -23,7 +20,7 @@ internal sealed class City
 
     public City(Node3D root, string data, CityLayout layout)
     {
-        _root = root;
+        _root = root.GetNode<Node3D>("StreetLighting");
         var plan = CityPlan.Current;
         var lamps = CityMarkers.Lighting(layout, plan);
         var mesh = new CityMesh(plan, lamps);
@@ -32,37 +29,7 @@ internal sealed class City
         mat.SetShaderParameter("color_map", Materials(data, "color"));
         mat.SetShaderParameter("surface_map", Materials(data, "surface"));
         mat.SetShaderParameter("layer_scale", Layers.Metres);
-        AddBlocks(root, mesh, mat);
-        var sky = _sky = new ProceduralSkyMaterial
-        {
-            SkyTopColor = new(0.10f, 0.13f, 0.34f), SkyHorizonColor = new(0.42f, 0.32f, 0.48f),
-            GroundBottomColor = new(0.01f, 0.01f, 0.02f), GroundHorizonColor = new(0.12f, 0.08f, 0.12f)
-        };
-        var env = _env = new Godot.Environment
-        {
-            BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky },
-            AmbientLightSource = Godot.Environment.AmbientSource.Sky, AmbientLightEnergy = 1.05f,
-            TonemapMode = Godot.Environment.ToneMapper.Agx, TonemapExposure = 1.16f,
-            SsrEnabled = true, SsrMaxSteps = 96, SsaoEnabled = true,
-            GlowEnabled = true, GlowIntensity = 0.5f, GlowBloom = 0.03f,
-            VolumetricFogEnabled = true, VolumetricFogDensity = 0.002f, VolumetricFogLength = 160
-        };
-        root.AddChild(new WorldEnvironment { Environment = env });
-        _sun = new DirectionalLight3D { Visible = false };
-        root.AddChild(_sun);
-        SetSky(layout.Hour, layout.Weather.ToString().ToLowerInvariant(), layout.Exposure);
-    }
-
-    public void SetSky(float hour, string weather, float exposure = 1.16f)
-    {
-        float day = Math.Clamp(MathF.Sin((hour - 6) * Mathf.Pi / 12) * 2, 0, 1);
-        _sky.SkyTopColor = new Color(.1f, .13f, .34f).Lerp(new(.2f, .53f, .86f), day);
-        _sky.SkyHorizonColor = new Color(.42f, .32f, .48f).Lerp(new(.82f, .87f, .95f), day);
-        _sun.Visible = day > 0;
-        _sun.LightEnergy = day * 2;
-        _sun.RotationDegrees = new(-10 - 55 * day, hour * 15, 0);
-        _env.TonemapExposure = exposure;
-        _env.VolumetricFogDensity = weather switch { "fog" => .029f, "clear" => .0002f, _ => .002f };
+        AddBlocks(root.GetNode<Node3D>("Blocks"), mesh, mat);
     }
 
     public static void AddBlocks(Node3D root, CityMesh mesh, Material mat)

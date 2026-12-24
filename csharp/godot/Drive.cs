@@ -3,7 +3,6 @@ using Racer.Audio;
 using Racer.Core;
 using Racer.Game.App;
 using Racer.Game.Platform;
-using Racer.Game.Render;
 using Env = System.Environment;
 
 namespace RacerGodot;
@@ -15,18 +14,13 @@ public partial class Drive : Node3D
     private Controls? _controls;
     private EngineSound? _audio;
     private City? _city;
-    private Traffic[] _traffic = [];
-    private Vector3[] _roadside = [];
-    private float _range;
-    private Camera3D? _camera;
-    private Vehicle? _player;
-    private readonly List<Vehicle> _rivals = [];
-    private RoadEffects? _effects;
+    private Fleet _fleet = null!;
+    private RaceView _view = null!;
+    private Atmosphere _sky = null!;
     private Film? _film;
     private bool _race;
     private MenuTour? _tour;
     private Hud? _hud;
-    private Run? _current;
 
     private int _frames;
     private string? _capture;
@@ -49,7 +43,7 @@ public partial class Drive : Node3D
                 : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "..", "Resources", "data")));
             if ((_smoke || _capture != null) && string.IsNullOrEmpty(Env.GetEnvironmentVariable("RACER_SAVE_DIR")))
                 throw new InvalidOperationException("Set RACER_SAVE_DIR to a scratch folder for scripted drives");
-            var layout = GetNode<CityLayout>("City");
+            var layout = GetNode<CityLayout>("World/City");
 #if TOOLS
             if (args.Contains("--check-layout"))
             {
@@ -80,16 +74,16 @@ public partial class Drive : Node3D
             if (play >= 0) _play = new PlaySession(App, args[play + 1]);
             if (!_smoke && _play?.Physics != true)
             {
-                _city = new City(this, data, layout);
-                _traffic = layout.GetNode("Traffic").GetChildren().Cast<Path3D>().Select(path => new Traffic(path, layout.TrafficMetresPerSecond)).ToArray();
-                _roadside = layout.GetNode("Cameras").GetChildren().Cast<Marker3D>().Select(m => m.Position).ToArray();
-                _range = layout.CameraRange;
-                _play?.Setup(_city);
-                _effects = new RoadEffects(this);
-                _camera = new Camera3D { Near = 0.2f, Far = 2500 };
-                AddChild(_camera);
-                _film = new Film(this);
-                _hud = new Hud(this);
+                _city = new City(GetNode<Node3D>("World"), data, layout);
+                _sky = GetNode<Atmosphere>("World/Environment");
+                _sky.Setup(layout);
+                _play?.Setup(_sky);
+                _fleet = GetNode<Fleet>("Vehicles");
+                _fleet.Setup(layout);
+                _view = GetNode<RaceView>("Gameplay");
+                _view.Setup(layout);
+                _film = new Film(GetNode<ColorRect>("Interface/Film"));
+                _hud = new Hud(GetNode<TextureRect>("Interface/MenusAndInstruments"));
             }
             if (!muted || (_smoke && AudioServer.GetDriverName() == "Dummy")) _audio = new EngineSound(this, App.Audio);
             if (_race) App.Drive(Street.Races[0], null);
@@ -144,48 +138,11 @@ public partial class Drive : Node3D
 
     private void DrawWorld(Run run, double dt)
     {
-        var c = run.Car;
-        if (_current != run)
-        {
-            _player?.Body.QueueFree();
-            var (mesh, model) = CarKit.Resolve(App.Meshes.Get(c.Spec.Id)!, CarModel.Get(c.Spec.Id, c.PaintIndex), App.R.PlayerLook?.Invoke(c.Spec.Id));
-            _player = new Vehicle(this, mesh, model, 2048);
-            foreach (var rival in _rivals) rival.Body.QueueFree();
-            _rivals.Clear();
-            foreach (var r in run.Rivals)
-                _rivals.Add(new Vehicle(this, App.Meshes.Get(r.CarId)!, CarModel.Get(r.CarId, r.Paint), 1024));
-            _current = run;
-        }
-        _player!.Place(c.X, c.Y, c.Z, c.A, c.Pitch - c.SlopePitch, c.Roll - c.SlopeRoll, c.WheelSpin, c.WheelSteer, c.Brk);
-        _player.Body.Visible = c.Sink < .2;
-        Span<double> spin = stackalloc double[4];
-        for (int i = 0; i < run.Rivals.Count; i++)
-        {
-            var r = run.Rivals[i];
-            var (pitch, roll) = App.World.SanDiego!.SlopeAt(r.X, r.Y, r.A);
-            spin.Fill(r.WheelSpin);
-            _rivals[i].Place(r.X, r.Y, 0, r.A, pitch, roll, spin, r.WheelSteer, 0);
-        }
-        foreach (var t in _traffic) t.Update(this, App.Meshes, App.State == GameState.Race ? dt : 0);
-        _effects!.Update(run, App.R.P, App.State == GameState.Attract);
-        _film!.Update(App.R.World3D.Film, c);
-        _city!.Illuminate(_player.Body.Position, App.R.V.Quality > .5);
-        var cam = App.R.World3D.Cam;
-        if (App.State == GameState.Attract) cam.Update(App.World, run, App.R.Cam, dt, true, false, (int)_host.W, (int)_host.H);
-        float limit = App.R.V.Quality > .5 ? 2304000 : 1300000;
-        GetViewport().Scaling3DScale = Math.Min(1, MathF.Sqrt(limit / (_host.W * _host.H)));
-        _camera!.Fov = (float)cam.FovYDeg;
-        _camera.LookAtFromPosition(City.Ground(cam.EyeX, cam.EyeY, cam.EyeZ), City.Ground(cam.LookX, cam.LookY, cam.LookZ));
-        float range = _range;
-        foreach (var eye in _roadside)
-        {
-            Vector3 target = _player.Body.Position + Vector3.Up;
-            float distance = target.DistanceTo(eye);
-            if (distance >= range || new Vector2(eye.X - target.X, eye.Z - target.Z).Length() < .5f) continue;
-            _camera.LookAtFromPosition(eye, target);
-            range = distance;
-        }
-        _play?.View(_camera, _player.Body.Position, c);
+        var player = _fleet.Draw(App, run, dt);
+        _city!.Illuminate(player, App.R.V.Quality > .5);
+        _film!.Update(App.R.World3D.Film, run.Car);
+        _view.Draw(_host, run, dt, player);
+        _play?.View(_view.Camera, player, run.Car);
     }
 
     private void Verify(Run run)

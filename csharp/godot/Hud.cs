@@ -8,16 +8,10 @@ internal sealed class Hud
     private readonly TextureRect _rect;
     private ImageTexture? _texture;
 
-    public Hud(Node parent)
+    public Hud(TextureRect rect)
     {
-        _rect = new TextureRect
-        {
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://hud.gdshader") }
-        };
-        parent.AddChild(_rect);
-        _rect.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _rect = rect;
+        _rect.Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://hud.gdshader") };
     }
 
     public void Update(SKBitmap pixels)

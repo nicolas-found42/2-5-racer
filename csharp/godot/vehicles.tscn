@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Fleet.cs" id="1"]
+
+[node name="Vehicles" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Player" type="Node3D" parent="."]
+
+[node name="Rivals" type="Node3D" parent="."]
+
+[node name="Traffic" type="Node3D" parent="."]

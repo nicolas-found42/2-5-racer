@@ -59,7 +59,7 @@ internal sealed class PlaySession : IDisposable
         app.DriveFreeRoam(s.Car, start);
     }
 
-    public void Setup(City city) => city.SetSky(_script.Hour, _script.Weather);
+    public void Setup(Atmosphere sky) => sky.SetSky(_script.Hour, _script.Weather);
 
     public void Input(GameApp app)
     {
