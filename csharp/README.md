@@ -20,6 +20,7 @@ The game looks for `data/cars` in the repository when run this way. Useful optio
 | `--shots <dir> [--size WxH] [--dpr N]` | render every screen to PNG without opening a window. `--scene menus\|garage\|bench\|dealer\|race\|freeroam` limits it to one group so groups can run side by side, and `--pad` shows controller prompts |
 | `--parts out.png --cars ford_gt,f150 --mod rims --option 5 --look paint=8,finish=1 --angle .25` | compare an option against a base look on the same vehicles |
 | `--car3d out.png --car mc3_vp_350z_04 [--look rims=3,spoiler=2] [--steer 0.42] [--spin 0] [--angle 0.62] [--dist 1.0] [--size 960x540]` | headless 3D road-renderer perspective capture of one car with steered/spun wheels |
+| `--playtest <dir> --car ID [--no-media] [--no-video]` | drive one car by script and write its telemetry, picture sheets and videos. [`tools/playtest.py`](#playtesting) runs this for you |
 | `--icon out.png` | write the 1024 px app icon |
 
 Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; default `~/Library/Application Support/2-5 Racer`), `RACER_MUTE`.
@@ -36,6 +37,22 @@ Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; defa
 Rendering has two layers. On-road driving uses `Render/World3D/` (`ChaseCam3D`, `WorldMesh3D`, multi-threaded Z-buffered `Raster3D`, `CarRaster3D` with 3D animated wheels, `LightCraftFilm` grading, and `Overlay3D` post-FX) upscaled to window pixels; garage and Showroom previews use `CarProjector`. Menus and HUD are drawn in points into a transparent native-resolution bitmap. Static screens redraw only after input or a state change.
 
 The interface has one set of colors, sizes and spacing in `Ui/Theme.cs`, one set of drawn icons and keycaps in `Ui/Glyph.cs`, and one set of controls in `Ui/Pane.cs`. A key, a controller button and the prompt that names them come from the same `Cue`, so a prompt on screen always does what it says. Add a control by adding its cue to the screen that draws it. The research behind the design is in [`research/ui-overhaul`](../research/ui-overhaul/00-summary-and-decision.md).
+
+## Playtesting
+
+`tools/playtest.py run` drives five cars from each source game, silently and without a window, in about three minutes. It needs [uv](https://docs.astral.sh/uv/), and ffmpeg for the videos. Each car does a set of handling tests on flat ground, then the same city road twice: once with a careful driver and once with a slow-reacting novice.
+
+| Command | Use |
+| --- | --- |
+| `tools/playtest.py run [--cars a,b] [--pick fresh] [--no-media]` | test, then print what is wrong with the whole game and with each car. `fresh` picks the cars tested least so far |
+| `tools/playtest.py strip CAR street 8 12 --fps 5` | redraw any part of a drive from the player's view and eight outside angles |
+| `tools/playtest.py note CAR 2 "why"` | save a player's verdict, 1 to 5, with the run. Use `game` for the whole game |
+| `tools/playtest.py report [--run N]`, `compare A B` | read a run again, or see what changed between two |
+| `tools/playtest.py done` | delete every picture and video, keeping only `artifacts/playtest/playtest.sqlite` |
+
+Drives repeat exactly, so a difference between two runs comes from the game. A car that slides a lot can still crash more or less after a tiny change, so judge the city drive by the "by driven wheels" table and the handling tests rather than one car's crash count. Tyre gaps are measured against the road as drawn, so clipping shows up even where the physics thinks the car is level. The checks also cover what a person notices without a number: whether slides can be heard, whether the front wheels follow the held key, whether the car stands out from the road.
+
+Everything lives in `artifacts/playtest`, which git ignores. A run stops if that folder passes 20 GB, each run deletes the pictures of the one before, and above 2 GB the database drops the oldest raw samples but keeps their results. Query the `telemetry` view for samples in real units.
 
 ## Game data
 

@@ -4,6 +4,9 @@ using Racer.Game.Platform;
 // racer --shots <dir> [--size WxH] [--dpr N] [--scene menus|garage|bench|dealer|race] [--pad]   headless, silent screenshots of the real screens
 // racer --parts out.png --cars a,b,c [--mod ID] [--option N] [--look id=n,..] [--angle A]   headless contact sheet of customization
 // racer --car3d out.png --car ID [--look id=n,..] [--steer RAD] [--spin RAD] [--angle RAD] [--dist MULT] [--size WxH]   headless 3D road-renderer car capture
+// racer --playtest <dir> --car ID [--no-media] [--no-video]   play one car and write its telemetry and pictures (use tools/playtest.py)
+// racer --playtest <dir> --car ID --strip shakedown|street --from S --to S [--fps N]   replay part of that drive as pictures
+// racer --playtest - --car ID --pace             time 180 real frames of that drive
 // racer                                         the game
 var a = args.ToList();
 string? Opt(string name) { int i = a.IndexOf(name); return i >= 0 && i + 1 < a.Count ? a[i + 1] : null; }
@@ -14,6 +17,14 @@ if (a.Contains("--car3d"))
     return Car3DShot.Run(Opt("--car3d")!, Opt("--car")!, Opt("--look"), double.Parse(Opt("--steer") ?? "0"),
         double.Parse(Opt("--spin") ?? "0"), double.Parse(Opt("--angle") ?? "0.62"),
         double.Parse(Opt("--dist") ?? "1.0"), int.Parse(size[0]), int.Parse(size[1]));
+}
+if (a.Contains("--playtest"))
+{
+    if (a.Contains("--pace")) return Racer.Game.Platform.Playtest.PlaytestRun.Pace(Opt("--car")!);
+    if (Opt("--strip") is { } scenario)
+        return Racer.Game.Platform.Playtest.PlaytestRun.Strip(Opt("--playtest")!, Opt("--car")!, scenario, double.Parse(Opt("--from") ?? "0"),
+            double.Parse(Opt("--to") ?? "1"), double.Parse(Opt("--fps") ?? "10"));
+    return Racer.Game.Platform.Playtest.PlaytestRun.Run(Opt("--playtest")!, Opt("--car")!, !a.Contains("--no-media"), !a.Contains("--no-video"));
 }
 if (a.Contains("--view"))
 {
