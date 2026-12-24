@@ -41,6 +41,7 @@ public sealed partial class SanDiegoMap
     public SdBuilding[] Buildings { get; private set; } = [];
     public SdLamp[] Lamps { get; private set; } = [];
     public SdPalm[] Palms { get; private set; } = [];
+    public Place[] Spawns { get; set; } = [];
     public Place[] Shops { get; private set; } = [];
     public Place[] Races { get; private set; } = [];
 

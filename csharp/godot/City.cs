@@ -21,11 +21,11 @@ internal sealed class City
     private static Vector3 G(V3 p) => new(p.X, p.Z, p.Y);
     private static float S(uint v, int s) => (sbyte)(v >> s) / 127f;
 
-    public City(Node3D root, string data)
+    public City(Node3D root, string data, CityLayout layout)
     {
         _root = root;
         var plan = CityPlan.Current;
-        var lamps = new CityLights(plan);
+        var lamps = CityMarkers.Lighting(layout, plan);
         var mesh = new CityMesh(plan, lamps);
         _lamps = lamps.Lights;
         var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://city.gdshader") };
@@ -50,6 +50,7 @@ internal sealed class City
         root.AddChild(new WorldEnvironment { Environment = env });
         _sun = new DirectionalLight3D { Visible = false };
         root.AddChild(_sun);
+        SetSky(layout.Hour, layout.Weather.ToString().ToLowerInvariant(), layout.Exposure);
     }
 
     public void SetSky(float hour, string weather, float exposure = 1.16f)

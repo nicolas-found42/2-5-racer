@@ -15,6 +15,9 @@ public partial class Drive : Node3D
     private Controls? _controls;
     private EngineSound? _audio;
     private City? _city;
+    private Traffic[] _traffic = [];
+    private Vector3[] _roadside = [];
+    private float _range;
     private Camera3D? _camera;
     private Vehicle? _player;
     private readonly List<Vehicle> _rivals = [];
@@ -77,7 +80,10 @@ public partial class Drive : Node3D
             if (play >= 0) _play = new PlaySession(App, args[play + 1]);
             if (!_smoke && _play?.Physics != true)
             {
-                _city = new City(this, data);
+                _city = new City(this, data, layout);
+                _traffic = layout.GetNode("Traffic").GetChildren().Cast<Path3D>().Select(path => new Traffic(path, layout.TrafficMetresPerSecond)).ToArray();
+                _roadside = layout.GetNode("Cameras").GetChildren().Cast<Marker3D>().Select(m => m.Position).ToArray();
+                _range = layout.CameraRange;
                 _play?.Setup(_city);
                 _effects = new RoadEffects(this);
                 _camera = new Camera3D { Near = 0.2f, Far = 2500 };
@@ -160,6 +166,7 @@ public partial class Drive : Node3D
             spin.Fill(r.WheelSpin);
             _rivals[i].Place(r.X, r.Y, 0, r.A, pitch, roll, spin, r.WheelSteer, 0);
         }
+        foreach (var t in _traffic) t.Update(this, App.Meshes, App.State == GameState.Race ? dt : 0);
         _effects!.Update(run, App.R.P, App.State == GameState.Attract);
         _film!.Update(App.R.World3D.Film, c);
         _city!.Illuminate(_player.Body.Position, App.R.V.Quality > .5);
@@ -169,6 +176,15 @@ public partial class Drive : Node3D
         GetViewport().Scaling3DScale = Math.Min(1, MathF.Sqrt(limit / (_host.W * _host.H)));
         _camera!.Fov = (float)cam.FovYDeg;
         _camera.LookAtFromPosition(City.Ground(cam.EyeX, cam.EyeY, cam.EyeZ), City.Ground(cam.LookX, cam.LookY, cam.LookZ));
+        float range = _range;
+        foreach (var eye in _roadside)
+        {
+            Vector3 target = _player.Body.Position + Vector3.Up;
+            float distance = target.DistanceTo(eye);
+            if (distance >= range || new Vector2(eye.X - target.X, eye.Z - target.Z).Length() < .5f) continue;
+            _camera.LookAtFromPosition(eye, target);
+            range = distance;
+        }
         _play?.View(_camera, _player.Body.Position, c);
     }
 

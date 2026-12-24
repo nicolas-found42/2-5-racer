@@ -16,6 +16,21 @@ From the repository root on Apple Silicon (macOS 14+) with .NET 10 installed, ru
 
 Keep `godot/city.tscn` and its script IDs under version control. The large preview in `godot/.godot/city-preview.scn` is rebuilt when you open the scene. Edits use source indices and horizontal positions in metres. Ground height follows the terrain. Moving a junction updates the roads, route distances and tyre surfaces. Moving a building updates its collision box. Race gates, shop locations and existing street furniture stay in place, so check clearance before saving. Keep the **Edits** group at its original position.
 
+### Place gameplay objects
+
+Select **City** in the scene tree. The following Inspector controls make persistent changes when you save. The preview shows geometry in daylight. Press F5 to see the active lighting, traffic and camera.
+
+| Control | What to do |
+| --- | --- |
+| Show races, gates and shops | Expand **Locations**, select a named start, numbered gate, garage or dealer, and press F over the viewport. Move it onto the road with X/Z. Gates keep their order and the grid faces the first leg. Turn a shop around Y to change the approach. Keep its side bay clear. |
+| Edit nearest streetlight | Move the **Cursor** near a lamp, press the button and drag the resulting marker. Rebuild to see the pole. If road edits remove the original lamp, delete its marker and select a new one. |
+| Add vehicle spawn | Move **Cursor** to a road, press the button, then rotate the new marker around Y. Red +X points forward. The first spawn replaces the garage as the default starting point. |
+| Add roadside camera | Place **Cursor** above the pavement, then add a camera. The nearest marker inside **Camera Range** tracks the car. Set range to zero to disable them. |
+| Add traffic path | Select the new Path3D under **Traffic** and drag its curve points along the road. One background Cobra runs each path at the chosen speed in metres per second. Open paths reverse at the ends. Close the curve for a loop. These cars have no collisions or traffic rules. |
+| Lighting and weather | Choose an hour, exposure and clear, hazy or foggy air. These affect the rendered world and leave tyre grip unchanged. |
+
+Keep group transforms unchanged. Edit markers and path points directly. Delete a marker to restore its default, and save again. **Show races, gates and shops** recreates missing markers. Check route and streetlight placement after a road edit. An out-of-bounds marker must be moved back before the scene will load.
+
 ## Diagnostics
 
 Build `dotnet build csharp/Racer.sln -c Release`, then pass these options to `dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll`. These offline tools use the software reference renderer. For the live renderer use the Godot checks below.
