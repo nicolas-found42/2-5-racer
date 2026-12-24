@@ -35,3 +35,7 @@ rm -f "$out/race.png"
 python3 tools/godot_capture.py "$engine" --resolution 800x520 -- --race --capture "$out/race.png" 2>&1 | tee "$work/render"
 test -s "$out/race.png"
 if grep -Eq 'ERROR:|Exception:' "$work/render"; then exit 1; fi
+RACER_CAPTURE_TIMEOUT=300 python3 tools/godot_capture.py "$engine" --resolution 800x520 -- \
+  --dev-tour "$out/lab" 2>&1 | tee "$work/lab.log"
+grep -q 'Lab OK: hidden' "$work/lab.log"
+if grep -Eq 'ERROR:|Exception:' "$work/lab.log"; then exit 1; fi

@@ -9,6 +9,10 @@ namespace RacerGodot;
 
 public partial class Drive : Node3D
 {
+    private DriveLab? _lab;
+    private DevTour? _devTour;
+    private DirectoryInfo? _sandbox;
+    private TextureRect _instruments = null!;
     private Host _host = null!;
     private GameApp App => _host.App;
     private Controls? _controls;
@@ -56,6 +60,13 @@ public partial class Drive : Node3D
             SanDiegoMap.UseLayout(layout.ReadMap());
             int play = args.IndexOf("--play");
             string save = play < 0 ? Save.DefaultPath() : Path.Combine(args[play + 1], "scratch", "street.v1.json");
+            int devTour = args.IndexOf("--dev-tour");
+            if (args.Contains("--dev") || devTour >= 0)
+            {
+                if (play >= 0 || _smoke || args.Contains("--tour")) throw new ArgumentException("Run developer mode separately");
+                _sandbox = Directory.CreateTempSubdirectory("racer-lab-");
+                save = Path.Combine(_sandbox.FullName, "street.v1.json");
+            }
             _host = new Host(data, new Synth(), new Save(save));
             GetWindow().MinSize = new(800, 520);
             Layout();
@@ -83,10 +94,19 @@ public partial class Drive : Node3D
                 _view = GetNode<RaceView>("Gameplay");
                 _view.Setup(layout);
                 _film = new Film(GetNode<ColorRect>("Interface/Film"));
-                _hud = new Hud(GetNode<TextureRect>("Interface/MenusAndInstruments"));
+                _instruments = GetNode<TextureRect>("Interface/MenusAndInstruments");
+                _hud = new Hud(_instruments);
+                if (_sandbox != null)
+                {
+                    _lab = new DriveLab { Name = "DriveLab", Visible = false };
+                    GetNode("Interface").AddChild(_lab);
+                    _lab.Setup(App, layout, _sky, _view.Camera);
+                    if (devTour >= 0) _devTour = new DevTour(App, _lab, args[devTour + 1]);
+                }
             }
             if (!muted || (_smoke && AudioServer.GetDriverName() == "Dummy")) _audio = new EngineSound(this, App.Audio);
             if (_race) App.Drive(Street.Races[0], null);
+            else if (_lab != null) App.DriveFreeRoam(Catalog.StarterCar);
             else if (_smoke || _capture != null) App.DriveFreeRoam("gt_simulation_tsoon", new Place { X = 1236 * 7.5, Y = 1587 * 7.5, A = Math.PI / 2 });
 
         }
@@ -99,7 +119,7 @@ public partial class Drive : Node3D
         if (size.X > 0 && size.Y > 0 && (_host.W != size.X || _host.H != size.Y)) _host.Resize(size.X, size.Y, 1);
     }
 
-    public override void _Input(InputEvent input) { if (_play == null) _controls?.Handle(input); }
+    public override void _Input(InputEvent input) { if (_play == null && _lab?.Handle(input) != true) _controls?.Handle(input); }
 
     public override void _Notification(int what)
     {
@@ -119,17 +139,24 @@ public partial class Drive : Node3D
                 App.Last = 0;
             }
             else _controls!.Poll();
-            double dt = _smoke || _capture != null || _play != null ? 1.0 / 60 : delta;
+            double dt = _smoke || _capture != null || _play != null || _devTour != null ? 1.0 / 60 : delta;
+            if (_lab != null) dt *= _lab.Rate;
             _host.Step(App.Last + dt, world: false, menus: _play?.Physics != true);
             if (App.Run != null && !App.IsLoading) _play?.Sample(App.Run, App.SimulationMs);
             _audio?.Fill();
             if (_host.UiChanged) _hud?.Update(_host.UiBitmap);
+            if (_lab != null)
+            {
+                _instruments.Visible = !_lab.PanelOpen;
+                if (App.State != GameState.Race) _lab.Visible = false;
+            }
             if (App.IsLoading || App.Run is not { } run) return;
             if (_city != null)
             {
                 GetViewport().Disable3D = App.Ui.CoversWorld;
                 if (!App.Ui.CoversWorld) DrawWorld(run, dt);
             }
+            if (_devTour != null && _devTour.Step(GetViewport())) { Quit(); return; }
             if (_tour != null && _tour.Step(GetViewport())) Quit();
             if (_smoke || _capture != null) Verify(run);
         }
@@ -142,6 +169,7 @@ public partial class Drive : Node3D
         _city!.Illuminate(player, App.R.V.Quality > .5);
         _film!.Update(App.R.World3D.Film, run.Car);
         _view.Draw(_host, run, dt, player);
+        _lab?.Tick(dt / _lab.Rate, player);
         _play?.View(_view.Camera, player, run.Car);
     }
 
@@ -203,5 +231,11 @@ public partial class Drive : Node3D
         GetTree().Quit(1);
     }
 
-    public override void _ExitTree() { _audio?.Dispose(); _play?.Dispose(); _host?.Dispose(); }
+    public override void _ExitTree()
+    {
+        _audio?.Dispose();
+        _play?.Dispose();
+        _host?.Dispose();
+        _sandbox?.Delete(true);
+    }
 }

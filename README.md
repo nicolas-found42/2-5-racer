@@ -12,6 +12,10 @@ Play with a keyboard or standard gamepad. The vibration setting controls gamepad
 
 To build from source, install the .NET 10 SDK and run `tools/run.sh`. This downloads the pinned Godot 4.8 .NET editor on first use. To move roads or buildings, open the [city editor](csharp/README.md#edit-the-city) with `tools/run.sh --edit-city`. The [development guide](csharp/README.md) covers testing, packaging, and the game data.
 
+## Try development mode
+
+From the project folder run `tools/run.sh --dev` for [Drive Lab](csharp/README.md#drive-lab). You can switch cars, jump into a race, fly the camera and inspect the physics with a temporary save. Press **F3** to hide the tools. Start the game normally to use your real career.
+
 ## Your first drive
 
 Choose **Start**. The first time, a short screen shows the controls. Then you are on the street with the garage beside you and the first race marked. Follow the yellow arrow into its circle and press **E**. Driving past keeps you in free roam. The small map turns with the camera, and the city map keeps north at the top.

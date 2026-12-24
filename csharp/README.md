@@ -6,6 +6,17 @@ The game is written in C# and packaged as an Apple Silicon macOS app.
 
 From the repository root on Apple Silicon (macOS 14+) with .NET 10 installed, run `tools/run.sh`. The script fetches and verifies the Godot 4.8 .NET editor in `artifacts/tools`, builds the C# project and starts the game. Use `tools/run.sh --mute` for silent play. The release zip includes its runtime.
 
+## Drive Lab
+
+Run `tools/run.sh --dev` to launch a disposable driving session. It starts in Free Roam with the developer panel open. Use `tools/run.sh --dev --race` for the first starting grid. These modes use a new temporary career. Purchases and race results disappear on exit. Run `tools/run.sh` normally to return to your career.
+
+- **F3** shows or hides the panel while driving. Use **Tab** for the next page, **↑ ↓** to select, **← →** to change a value and **Enter** to apply it. You can also click a tab, a row or its arrows. Use WASD to drive while the panel is open.
+- **Drive** lets you type **/** and search by name or catalog ID. Press Enter to switch cars where you stand. Pick a location to jump to a shop, spawn point, race or gate. Switching cars or jumping returns to stock Free Roam. Select a race to start it with your current car. Adjust time scale for half, quarter or tenth speed.
+- **Scene** changes hour, weather, exposure and graphics quality. **F4** toggles free flight, even with the panel hidden. Use WASD, Q/E for height, Shift for speed and right drag to look around. The simulation keeps running.
+- **Telemetry** shows engine speed, gear, body pitch and roll, spring rates, tyre slip and actual load in newtons. Toggle velocity (mint), acceleration (orange), car collision circles (cyan) and nearby building footprints (coral). The lines remain visible when you hide the panel. The footer shows recent frame rate, time inside the simulation step and collisions.
+
+For a muted visual check run `tools/check.sh godot` and inspect the four captures under `artifacts/godot/lab`. The tour uses the same input handler as the panel.
+
 ## Edit the city
 
 1. From the repository root run `tools/run.sh --edit-city`. Give Godot a few seconds to build the daylight preview. Open the **3D** view, select **Cursor** in the scene tree, then hover over the viewport and press **F** to focus on it. Scroll out to see the surrounding blocks.
