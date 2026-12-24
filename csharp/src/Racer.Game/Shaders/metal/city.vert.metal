@@ -1,4 +1,4 @@
-// city.vert 0055edf4c88feece samplers=0 buffers=0 uniforms=1
+// city.vert ed45439d124bc508 samplers=0 buffers=0 uniforms=1
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
 #include <metal_stdlib>
 #include <simd/simd.h>

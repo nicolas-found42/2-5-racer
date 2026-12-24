@@ -26,13 +26,6 @@ public class CityPlanTests
             var a = Map.Nodes[Map.Edges[i].U]; var b = Map.Nodes[Map.Edges[i].V];
             return new[] { .1, .5, .9 }.Any(t => !OnRoad((a.X + (b.X - a.X) * t) / 7.5, (a.Y + (b.Y - a.Y) * t) / 7.5));
         }).ToArray();
-        foreach (int i in bad)
-        {
-            var a = Map.Nodes[Map.Edges[i].U]; var b = Map.Nodes[Map.Edges[i].V];
-            Console.WriteLine($"{i} w{Map.Edges[i].Width / 7.5:F1} l{Sim.Hypot(b.X - a.X, b.Y - a.Y) / 7.5:F0} " + string.Join(" ", new[] { .1, .5, .9 }.Select(t => Plan.KerbDistance((a.X + (b.X - a.X) * t) / 7.5, (a.Y + (b.Y - a.Y) * t) / 7.5).ToString("F1"))));
-        }
-        foreach (var bl in Map.Buildings.Where(b => Plan.KerbDistance(b.X / 7.5, b.Y / 7.5) < 0))
-            Console.WriteLine($"B {bl.X / 7.5:F0},{bl.Y / 7.5:F0} plan {Plan.KerbDistance(bl.X / 7.5, bl.Y / 7.5):F1} map " + Map.Edges.Min(e => { var a = Map.Nodes[e.U]; var b = Map.Nodes[e.V]; return CityPlan.Distance([new(a.X / 7.5, a.Y / 7.5), new(b.X / 7.5, b.Y / 7.5)], bl.X / 7.5, bl.Y / 7.5) - e.Width / 15; }).ToString("F1"));
         Assert.Empty(bad);
     }
 

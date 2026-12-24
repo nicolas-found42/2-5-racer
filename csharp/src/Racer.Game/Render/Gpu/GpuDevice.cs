@@ -10,12 +10,11 @@ namespace Racer.Game.Render.Gpu;
 /// <summary>
 /// The graphics card, through SDL's GPU API. It draws into textures and reads the result back, so it needs no window:
 /// screenshots, tests and the game itself all use the same path. <see cref="TryCreate"/> returns null where there is no
-/// usable card, and the game then falls back to the software renderer.
+/// usable card, and the game then falls back to the software renderer. The device, and what the whole city shares, lives until the process ends.
 /// </summary>
-public sealed unsafe class GpuDevice : IDisposable
+public sealed unsafe class GpuDevice
 {
     public readonly SDL_GPUDevice* Handle;
-    private readonly List<Action> _release = [];
 
     private GpuDevice(SDL_GPUDevice* handle) { Handle = handle; }
 
@@ -52,9 +51,6 @@ public sealed unsafe class GpuDevice : IDisposable
         return Check(SDL_CreateGPUTexture(Handle, &info), "texture");
     }
 
-    /// <summary>A texture that lives as long as the device.</summary>
-    public SDL_GPUTexture* Keep(SDL_GPUTexture* t) { var p = (nint)t; _release.Add(() => SDL_ReleaseGPUTexture(Handle, (SDL_GPUTexture*)p)); return t; }
-
     public SDL_GPUSampler* Sampler(bool linear, bool repeat, bool mips = true, float aniso = 1, bool compare = false)
     {
         var f = linear ? SDL_GPUFilter.SDL_GPU_FILTER_LINEAR : SDL_GPUFilter.SDL_GPU_FILTER_NEAREST;
@@ -66,10 +62,7 @@ public sealed unsafe class GpuDevice : IDisposable
             enable_anisotropy = aniso > 1, max_anisotropy = aniso,
             enable_compare = compare, compare_op = SDL_GPUCompareOp.SDL_GPU_COMPAREOP_GREATER_OR_EQUAL,
         };
-        var s = Check(SDL_CreateGPUSampler(Handle, &info), "sampler");
-        var p = (nint)s;
-        _release.Add(() => SDL_ReleaseGPUSampler(Handle, (SDL_GPUSampler*)p));
-        return s;
+        return Check(SDL_CreateGPUSampler(Handle, &info), "sampler");
     }
 
     // ----- buffers -----
@@ -216,15 +209,6 @@ public sealed unsafe class GpuDevice : IDisposable
         };
         var p = Check(SDL_CreateGPUGraphicsPipeline(Handle, &info), $"{d.Vert} + {d.Frag}");
         SDL_ReleaseGPUShader(Handle, vs); SDL_ReleaseGPUShader(Handle, fs);
-        var ptr = (nint)p;
-        _release.Add(() => SDL_ReleaseGPUGraphicsPipeline(Handle, (SDL_GPUGraphicsPipeline*)ptr));
         return p;
-    }
-
-    public void Dispose()
-    {
-        SDL_WaitForGPUIdle(Handle);
-        foreach (var r in _release) r();
-        SDL_DestroyGPUDevice(Handle);
     }
 }

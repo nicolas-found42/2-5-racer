@@ -32,7 +32,7 @@ public static class BuildingMesh
         };
     }
 
-    public static void Add(MeshBuilder m, SanDiegoMap map, in SdBuilding b, CityLights lights)
+    public static void Add(MeshBuilder m, CityPlan plan, in SdBuilding b, CityLights lights)
     {
         const float U = 7.5f;
         var look = Choose(b);
@@ -43,7 +43,7 @@ public static class BuildingMesh
         float low = float.MaxValue, high = float.MinValue;
         foreach (var (sx, sy) in ((int, int)[])[(-1, -1), (1, -1), (1, 1), (-1, 1)])
         {
-            float corner = (float)(map.HeightAt((cx + (sx * hx * cos - sy * hy * sin)) * U, (cy + (sx * hx * sin + sy * hy * cos)) * U) + 0.8) / U + 0.15f;
+            float corner = (float)(plan.RoadZ(cx + (sx * hx * cos - sy * hy * sin), cy + (sx * hx * sin + sy * hy * cos)) + CityPlan.KerbHeight);
             low = Math.Min(low, corner); high = Math.Max(high, corner);
         }
         uint tint = MeshBuilder.Rgb(look.Tints[rng.Next(look.Tints.Length)], (byte)rng.Next(256));

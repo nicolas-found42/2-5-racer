@@ -6,7 +6,7 @@ using SkiaSharp;
 namespace Racer.Game.Render.World3D;
 
 /// <summary>
-/// Orchestrates the Midnight Club 3D perspective world pass:
+/// Orchestrates the 3D perspective world pass. On a graphics card: ChaseCam3D -> GpuView -> film grade -> Overlay3D. Without one:
 /// ChaseCam3D -> frustum-culled San Diego WorldMesh3D -> multi-threaded Raster3D ->
 /// true 3D perspective CarRaster3D (player + rivals) -> Skia upscale -> Overlay3D beacons/lamps/smoke/nitro.
 /// </summary>
@@ -21,6 +21,8 @@ public sealed class WorldRenderer3D : IDisposable
 
     /// <summary>The graphics card's picture, or null where there is none and the software renderer draws instead.</summary>
     private readonly GpuView? _gpu = GpuCity.Shared is { } city ? new GpuView(city) : null;
+
+    public bool OnGraphicsCard => _gpu != null;
 
     private SKBitmap? _bufBmp;
     private int _bufW, _bufH;

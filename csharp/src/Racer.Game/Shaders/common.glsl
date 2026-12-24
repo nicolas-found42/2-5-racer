@@ -15,7 +15,7 @@
     vec4 pFwd; \
     vec4 size;       /* pixels, 1 / pixels */ \
     vec4 grid;       /* light grid: cell size, columns, rows, frame number */ \
-    vec4 mood;       /* wetness, haze, dusk glow, unused */ \
+    vec4 mood;       /* wetness, haze, dusk glow, 1 after a camera cut */ \
 } f;
 
 struct Light { vec4 pos; vec4 color; vec4 dir; }; // pos.w reach; color in cd, color.w source radius; dir.w cos of the cone edge (-1: all round)

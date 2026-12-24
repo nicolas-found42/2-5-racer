@@ -93,7 +93,7 @@ public sealed class CityMesh
         Parallel.For(0, parts.Length, i => Ground(parts[i], i % nx, i / nx));
         MeshBuilder At(double x, double y) => parts[Math.Clamp((int)(y / ChunkSize), 0, ny - 1) * nx + Math.Clamp((int)(x / ChunkSize), 0, nx - 1)];
         foreach (var m in plan.Marks) Mark(At(m.Path[0].x, m.Path[0].y), m);
-        for (int i = 0; i < _map.Buildings.Length; i++) { var b = _map.Buildings[i]; BuildingMesh.Add(At(b.X / 7.5, b.Y / 7.5), _map, b, lights); }
+        for (int i = 0; i < _map.Buildings.Length; i++) { var b = _map.Buildings[i]; BuildingMesh.Add(At(b.X / 7.5, b.Y / 7.5), _plan, b, lights); }
 
         foreach (var p in lights.Poles) CityLights.Draw(At(p.Foot.X, p.Foot.Y), p);
 

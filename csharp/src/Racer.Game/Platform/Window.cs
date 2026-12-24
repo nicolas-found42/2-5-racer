@@ -115,8 +115,8 @@ public static unsafe class Window
             Present(host);
             double ms = clock.Elapsed.TotalMilliseconds - t0;
             avgMs += (ms - avgMs) * .05;
-            // a slow machine at the screen's full pixel density drops the world to half: the menus stay sharp
-            if (!lowRes && forced <= 0 && host.Dpr > 1 && app.State is GameState.Race or GameState.Attract && avgMs > 20 && ++slow > 90) { lowRes = true; Layout(); }
+            // a slow machine drawing in software at the screen's full pixel density drops the world to half: the menus stay sharp
+            if (!lowRes && !app.R.World3D.OnGraphicsCard && forced <= 0 && host.Dpr > 1 && app.State is GameState.Race or GameState.Attract && avgMs > 20 && ++slow > 90) { lowRes = true; Layout(); }
             frame++;
             if (maxFrames > 0 && frame >= maxFrames) running = false;
         }
@@ -127,12 +127,13 @@ public static unsafe class Window
             using var data = img.Encode(SKEncodedImageFormat.Png, 90);
             File.WriteAllBytes(capture, data.ToArray());
         }
+        Console.WriteLine($"{frame} frames, avg {avgMs:F1} ms (world {host.WorldMs:F1}, menus {host.UiMs:F1}), world {host.App.R.V.PixelW}x{host.App.R.V.PixelH}, ui {host.UiBitmap.Width}x{host.UiBitmap.Height}");
+        host.Dispose(); // the world's pictures live on the graphics card, which SDL_Quit closes
         ClosePad();
         if (audio != null) SDL_DestroyAudioStream(audio);
         if (_worldTex != null) SDL_DestroyTexture(_worldTex);
         if (_uiTex != null) SDL_DestroyTexture(_uiTex);
         SDL_DestroyRenderer(_ren); SDL_DestroyWindow(_win); SDL_Quit();
-        Console.WriteLine($"{frame} frames, avg {avgMs:F1} ms (world {host.WorldMs:F1}, menus {host.UiMs:F1}), world {host.App.R.V.PixelW}x{host.App.R.V.PixelH}, ui {host.UiBitmap.Width}x{host.UiBitmap.Height}");
         return 0;
     }
 

@@ -102,7 +102,7 @@ public sealed unsafe class GpuView : IDisposable
     /// <summary>Clears the list of cars for a new frame.</summary>
     public void BeginCars() => _carCount = 0;
 
-    /// <summary>Room for one more car, or a spare one when the list is full. Cars must come in the same order every frame.</summary>
+    /// <summary>Room for one more car, or the last place again when the list is full. Cars must come in the same order every frame.</summary>
     public ref CarPose NextCar() => ref _cars[Math.Min(_carCount++, MaxCars - 1)];
 
     internal GpuCity City => _city;
@@ -123,7 +123,7 @@ public sealed unsafe class GpuView : IDisposable
         fixed (Vector4* p = _city.LayerScales) SDL_PushGPUFragmentUniformData(cmd, 1, (nint)p, 128);
         var vb = new SDL_GPUBufferBinding { buffer = _city.Vertices }; var ib = new SDL_GPUBufferBinding { buffer = _city.Indices };
         SDL_BindGPUVertexBuffers(pass, 0, &vb, 1); SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPUIndexElementSize.SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        Bind(pass, _city.Tile, _city.Colors, _city.Bumps);
+        Bind(pass, _city.Tile, (nint)_city.Colors, (nint)_city.Bumps);
         foreach (ref readonly var c in _mesh.Chunks.AsSpan()) if (Visible(c.Min, c.Max)) SDL_DrawGPUIndexedPrimitives(pass, (uint)c.Count, 1, (uint)c.First, 0, 0);
         DrawCars(cmd, pass);
         SDL_EndGPURenderPass(pass);
@@ -133,7 +133,7 @@ public sealed unsafe class GpuView : IDisposable
         Full(cmd, _city.Ao, _aoTex, P(_depth), P(_g[1]));
         Full(cmd, _city.Mirror, _mirrorTex, P(_depth), P(_g[1]), P(_g[2]), L(last));
         pass = Begin(cmd, _city.Light, _hdr);
-        Bind(pass, _city.Point, (SDL_GPUTexture*)_g[0], (SDL_GPUTexture*)_g[1], (SDL_GPUTexture*)_g[2], (SDL_GPUTexture*)_depth, (SDL_GPUTexture*)_aoTex, (SDL_GPUTexture*)_mirrorTex, (SDL_GPUTexture*)_g[3]);
+        Bind(pass, _city.Point, _g[0], _g[1], _g[2], _depth, _aoTex, _mirrorTex, _g[3]);
         var buffers = stackalloc SDL_GPUBuffer*[2] { _city.Lights, _city.Grid };
         SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 2);
         PushMoving(cmd);
@@ -172,7 +172,7 @@ public sealed unsafe class GpuView : IDisposable
             ref readonly var c = ref _cars[i];
             var vb = new SDL_GPUBufferBinding { buffer = (SDL_GPUBuffer*)c.Skin.Vertices };
             SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-            Bind(pass, _city.Clamp, (SDL_GPUTexture*)c.Skin.Color, (SDL_GPUTexture*)c.Skin.Material);
+            Bind(pass, _city.Clamp, c.Skin.Color, c.Skin.Material);
             rows[0] = c.Rows; rows[1] = _fresh ? c.Rows : _before[i];
             SDL_PushGPUVertexUniformData(cmd, 1, (nint)rows, (uint)sizeof(CarRows) * 2);
             var look = new Vector4(c.Finish, 1, c.Brake, 0);
@@ -245,10 +245,10 @@ public sealed unsafe class GpuView : IDisposable
         SDL_EndGPURenderPass(pass);
     }
 
-    private static void Bind(SDL_GPURenderPass* pass, SDL_GPUSampler* s, params SDL_GPUTexture*[] textures)
+    private static void Bind(SDL_GPURenderPass* pass, SDL_GPUSampler* s, params ReadOnlySpan<nint> textures)
     {
         var b = stackalloc SDL_GPUTextureSamplerBinding[textures.Length];
-        for (int i = 0; i < textures.Length; i++) b[i] = new() { texture = textures[i], sampler = s };
+        for (int i = 0; i < textures.Length; i++) b[i] = new() { texture = (SDL_GPUTexture*)textures[i], sampler = s };
         SDL_BindGPUFragmentSamplers(pass, 0, b, (uint)textures.Length);
     }
 

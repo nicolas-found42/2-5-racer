@@ -97,6 +97,8 @@ The pictures in `data/world/materials` are made by `tools/world_textures.py` fro
 Clipper2:
 
 ```text
+Copyright © 2010-2025 Angus Johnson
+
 Boost Software License - Version 1.0 - August 17th, 2003
 
 Permission is hereby granted, free of charge, to any person or organization

@@ -1,4 +1,4 @@
-// city.frag 7cbac539e3e5bf08 samplers=2 buffers=0 uniforms=2
+// city.frag 7697df4775f61444 samplers=2 buffers=0 uniforms=2
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
 #include <metal_stdlib>
 #include <simd/simd.h>

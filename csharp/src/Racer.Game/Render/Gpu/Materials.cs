@@ -12,7 +12,7 @@ public static unsafe class Materials
     {
         const SDL_GPUTextureUsageFlags use = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
         int mips = (int)Math.Log2(Size) + 1;
-        SDL_GPUTexture* Array(SDL_GPUTextureFormat f) => gpu.Keep(gpu.Texture(Size, Size, f, use, Layers.Count, mips, SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D_ARRAY));
+        SDL_GPUTexture* Array(SDL_GPUTextureFormat f) => gpu.Texture(Size, Size, f, use, Layers.Count, mips, SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D_ARRAY);
         var colors = Array(SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB);
         var surfaces = Array(SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
         var pixels = new byte[Layers.Count * 2][];

@@ -1,4 +1,4 @@
-// light.frag a91319c92b698670 samplers=7 buffers=2 uniforms=2
+// light.frag 0f99d8ef78a75651 samplers=7 buffers=2 uniforms=2
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
 #include <metal_stdlib>
 #include <simd/simd.h>

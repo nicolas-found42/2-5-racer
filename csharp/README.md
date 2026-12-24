@@ -15,7 +15,7 @@ The game looks for `data/cars` in the repository when run this way. Useful optio
 | Option | Effect |
 | --- | --- |
 | `--mute` or `RACER_MUTE=1` | never open an audio device |
-| `--render-dpr N` | force the world render density (the adaptive default drops to 1 when frames run slow on a Retina display) |
+| `--render-dpr N` | force the world render density (in software, the adaptive default drops to 1 when frames run slow on a Retina display) |
 | `--frames N --capture file.png` | run N frames, save the last one and exit |
 | `--shots <dir> [--size WxH] [--dpr N]` | render every screen to PNG without opening a window. `--scene menus\|garage\|bench\|dealer\|race\|freeroam` limits it to one group so groups can run side by side, and `--pad` shows controller prompts |
 | `--world <dir> [--at downtown;hill;1360,1433,0] [--car ID] [--seed N] [--size WxH] [--frames N]` | pictures of the city from fixed places, or from a position in metres and a heading in degrees. It drives a car from a random source game and prints the seed that repeats it |
