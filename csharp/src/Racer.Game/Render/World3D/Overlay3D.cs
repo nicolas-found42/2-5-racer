@@ -11,6 +11,9 @@ namespace Racer.Game.Render.World3D;
 /// </summary>
 public sealed class Overlay3D
 {
+    /// <summary>The street plan the road was drawn from, when the graphics card drew it: effects then sit on that road.</summary>
+    public CityPlan? Plan { get; set; }
+
     private readonly SKPaint _add = new() { IsAntialias = true, BlendMode = SKBlendMode.Plus };
     private readonly SKPaint _stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Butt, StrokeJoin = SKStrokeJoin.Round, BlendMode = SKBlendMode.Plus };
     private readonly SKPaint _fill = new() { IsAntialias = true };
@@ -184,7 +187,8 @@ public sealed class Overlay3D
 
         if (car.NitroT > 0.04)
         {
-            double roadZ = run.World.SanDiego is { } sdN ? sdN.RoadSurfaceZ(car.X, car.Y) : car.GroundZ + 0.80;
+            double roadZ = Plan != null ? Plan.RoadZ(car.X / CityPlan.UnitsPerMetre, car.Y / CityPlan.UnitsPerMetre) * CityPlan.UnitsPerMetre
+                : run.World.SanDiego is { } sdN ? sdN.RoadSurfaceZ(car.X, car.Y) : car.GroundZ + 0.80;
             double exZ = roadZ + car.Z + car.Spec.Sz * ws * 0.16;
             double exLen = halfLen + 1.4;
             bool singlePipe = car.Spec.Sy < 14.5;

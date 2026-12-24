@@ -45,6 +45,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/data" "$app/Contents/Res
 cp -R dist/publish/. "$app/Contents/MacOS/"
 cp dist/Racer.icns "$app/Contents/Resources/Racer.icns"
 cp -R data/cars "$app/Contents/Resources/data/cars"
+cp -R data/world "$app/Contents/Resources/data/world"
 cp ATTRIBUTION.md "$app/Contents/Resources/licenses/ATTRIBUTION.md"
 cp csharp/src/Racer.Game/Assets/fonts/LiberationMono-OFL.txt "$app/Contents/Resources/licenses/LiberationMono-OFL.txt"
 cp csharp/src/Racer.Game/Assets/textures/LICENSE_BLUE_NOISE.txt "$app/Contents/Resources/licenses/LICENSE_BLUE_NOISE.txt"

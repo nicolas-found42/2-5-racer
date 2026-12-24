@@ -44,13 +44,10 @@ public sealed partial class CarShade
 
     private double L => Math.Max(1, X1 - X0);
 
-    /// <summary>Recolours one sample. Position and normal are car space; eye is how squarely the surface faces the camera.</summary>
-    public void Pixel(byte[] px, int o, bool body, bool glass, double x, double y, double z, double nx, double ny, double nz, double eye, bool part = false)
+    /// <summary>Whether a sample is part of a headlamp or a tail lamp, judged by its colour and by where on the car it is.</summary>
+    internal (bool Head, bool Tail) Lamps(double r, double g, double b, bool body, bool glass, double x, double y, double z, double nx, double nz)
     {
-        double r = px[o], g = px[o + 1], b = px[o + 2];
-        double lum = .3 * r + .59 * g + .11 * b;
-        double side = Math.Abs(y - Yc);
-        double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+        double side = Math.Abs(y - Yc), max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
         // Bound both the lens material and the housing. A pale bonnet or red rear quarter
         // can share the lamp colour, so colour alone cannot decide which samples get film.
         bool nose = x >= X1 - .105 * L, rear = x <= X0 + .09 * L;
@@ -64,6 +61,21 @@ public sealed partial class CarShade
         bool tailLamp = rear && corner && z > Tz + .32 * (Math.Min(Tt, Belt) - Tz) && nx < -.26
             && (glass || !body && (r > 1.3 * g && r > 1.3 * b || max > 95 && max - min < 60)
                 || !body && Math.Abs(z - .84 * Belt) < 1.8 && nx < -.64);
+        return (headLamp, tailLamp);
+    }
+
+    /// <summary>Whether a sample is window glass drawn into the body's texture.</summary>
+    internal bool PaintedGlass(double x, double y, double z, double nx, double ny, double nz, double lum) => IsWindowPixel(x, y, z, nx, ny, nz, lum);
+
+    /// <summary>Recolours one sample. Position and normal are car space; eye is how squarely the surface faces the camera.</summary>
+    public void Pixel(byte[] px, int o, bool body, bool glass, double x, double y, double z, double nx, double ny, double nz, double eye, bool part = false)
+    {
+        double r = px[o], g = px[o + 1], b = px[o + 2];
+        double lum = .3 * r + .59 * g + .11 * b;
+        double side = Math.Abs(y - Yc);
+        double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+        bool nose = x >= X1 - .105 * L, rear = x <= X0 + .09 * L;
+        var (headLamp, tailLamp) = Lamps(r, g, b, body, glass, x, y, z, nx, nz);
         bool head = !part && (Head > 0 || HeadCover > 0) && headLamp;
         bool tail = !part && (Tail > 0 || TailCover > 0) && tailLamp;
         if (head || tail)

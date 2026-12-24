@@ -28,6 +28,7 @@
     <ProjectReference Include="../Racer.Core/Racer.Core.csproj" />
     <ProjectReference Include="../Racer.Audio/Racer.Audio.csproj" />
     <EmbeddedResource Include="Assets/fonts/*.ttf" LogicalName="fonts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Shaders/metal/*.metal" LogicalName="shaders/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets/textures/bluenoise_256.png" LogicalName="textures/bluenoise_256.png" />
   </ItemGroup>
 

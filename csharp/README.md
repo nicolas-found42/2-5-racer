@@ -18,12 +18,13 @@ The game looks for `data/cars` in the repository when run this way. Useful optio
 | `--render-dpr N` | force the world render density (the adaptive default drops to 1 when frames run slow on a Retina display) |
 | `--frames N --capture file.png` | run N frames, save the last one and exit |
 | `--shots <dir> [--size WxH] [--dpr N]` | render every screen to PNG without opening a window. `--scene menus\|garage\|bench\|dealer\|race\|freeroam` limits it to one group so groups can run side by side, and `--pad` shows controller prompts |
+| `--world <dir> [--at downtown;hill;1360,1433,0] [--car ID] [--seed N] [--size WxH] [--frames N]` | pictures of the city from fixed places, or from a position in metres and a heading in degrees. It drives a car from a random source game and prints the seed that repeats it |
 | `--parts out.png --cars ford_gt,f150 --mod rims --option 5 --look paint=8,finish=1 --angle .25` | compare an option against a base look on the same vehicles |
 | `--car3d out.png --car mc3_vp_350z_04 [--look rims=3,spoiler=2] [--steer 0.42] [--spin 0] [--angle 0.62] [--dist 1.0] [--size 960x540]` | headless 3D road-renderer perspective capture of one car with steered/spun wheels |
 | `--playtest <dir> --car ID [--assist full\|light\|off] [--no-media] [--no-video]` | drive one car by script and write its telemetry, picture sheets and videos. [`tools/playtest.py`](#playtesting) runs this for you |
 | `--icon out.png` | write the 1024 px app icon |
 
-Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; default `~/Library/Application Support/2-5 Racer`), `RACER_MUTE`.
+Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; default `~/Library/Application Support/2-5 Racer`), `RACER_MUTE`, `RACER_GPU=0` (draw the road with the software renderer), `RACER_GPU_DEBUG=1` (Metal validation).
 
 ## Layout
 
@@ -31,12 +32,27 @@ Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; defa
 | --- | --- |
 | `src/Racer.Core` | Forza 4 360 Hz vehicle physics (`ForzaPhysics.cs`, `Sim.cs`), San Diego road-graph world (`SanDiegoMap.cs`), street career, navigation, catalog, Craft search/spring utilities, and save data. No graphics or audio dependency. |
 | `src/Racer.Audio` | procedural synth + DSP (`PinkNoise`, `Saturator`, `LoudnessMeter`) that fills float buffers. See the [audio guide](src/Racer.Audio/README.md) |
-| `src/Racer.Game` | builds `Racer.dll` (`InvariantGlobalization=true`): SDL3 window, input, true 3D software perspective world renderer (`Render/World3D/`) + garage projector (`Render/`), immediate-mode menus/HUD/Free Roam telemetry (`Ui/`), and platform CLI runners (`Platform/`) |
+| `src/Racer.Game` | builds `Racer.dll` (`InvariantGlobalization=true`): SDL3 window, input, world renderer on the graphics card (`Render/Gpu/`) with a software fallback (`Render/World3D/`) + garage projector (`Render/`), immediate-mode menus/HUD/Free Roam telemetry (`Ui/`), and platform CLI runners (`Platform/`) |
 | `tests/` | xUnit projects for each of the above |
 
-Rendering has two layers. On-road driving uses `Render/World3D/` (`ChaseCam3D`, `WorldMesh3D`, multi-threaded Z-buffered `Raster3D`, `CarRaster3D` with 3D animated wheels, `LightCraftFilm` grading, and `Overlay3D` post-FX) upscaled to window pixels; garage and Showroom previews use `CarProjector`. Menus and HUD are drawn in points into a transparent native-resolution bitmap. Static screens redraw only after input or a state change.
+Rendering has two layers. The road is drawn by the [city renderer](#the-city) on a Mac's graphics card. Where there is none, as on CI, `Render/World3D/` draws it in software (`ChaseCam3D`, `WorldMesh3D`, multi-threaded Z-buffered `Raster3D`, `CarRaster3D` with 3D animated wheels, `LightCraftFilm` grading, and `Overlay3D` post-FX), scaled to window pixels; garage and Showroom previews use `CarProjector`. Menus and HUD are drawn in points into a transparent native-resolution bitmap. Static screens redraw only after input or a state change.
 
 The interface has one set of colors, sizes and spacing in `Ui/Theme.cs`, one set of drawn icons and keycaps in `Ui/Glyph.cs`, and one set of controls in `Ui/Pane.cs`. A key, a controller button and the prompt that names them come from the same `Cue`, so a prompt on screen always does what it says. Add a control by adding its cue to the screen that draws it. The research behind the design is in [`research/ui-overhaul`](../research/ui-overhaul/00-summary-and-decision.md).
+
+## The city
+
+`Racer.Core/CityPlan.cs` turns San Diego's road graph into a street plan in metres: smooth centre lines, one merged carriageway with rounded kerbs, sidewalks, water, parks and painted lines. `Render/Gpu/` builds the city from that plan once, the first time the road is shown, and every view shares it.
+
+| File | Role |
+| --- | --- |
+| `GpuDevice` | SDL's GPU API: textures, buffers, shaders and pipelines. It draws into textures and reads the result back, so it works without a window |
+| `CityMesh`, `BuildingMesh`, `CityLights`, `Layer`, `Materials` | the ground, streets and buildings, the street lamps and lit windows, and the materials they are made of |
+| `CarSkin`, `CarPose` | a car painted into textures by the garage's own `CarShade`, and where it stands this frame and the last |
+| `GpuCity`, `GpuView` | what every view shares, and one view's own pictures and history. A view draws surfaces, contact shade, wet reflections, light and haze, then steadies the picture over time and adds bloom and the film curve |
+
+Cars, shadows and effects stand on `CityPlan.RoadZ`, the height the road is drawn at. The software renderer raises its junctions, so there they use `SanDiegoMap.RoadSurfaceZ`. In the game window a slow graphics card gets fewer pixels; captures and tests always draw the full size.
+
+After changing a shader in `Shaders/`, run `tools/shaders.py` (needs `brew install shaderc spirv-cross`) and commit the Metal code it writes to `Shaders/metal`. `tools/world_textures.py` rebuilds `data/world/materials` from [Poly Haven](https://polyhaven.com) and records the source of each one.
 
 ## Steering assist
 
@@ -62,7 +78,7 @@ The code is in `Sim.StepCar`, and the level travels with each step's `Input`.
 | `tools/playtest.py report [--run N]`, `compare A B` | read a run again, or see what changed between two |
 | `tools/playtest.py done` | delete every picture and video, keeping only `artifacts/playtest/playtest.sqlite` |
 
-Drives repeat exactly, so a difference between two runs comes from the game. A car that slides a lot can still crash more or less after a tiny change, so judge the city drive by the "by driven wheels" table and the handling tests rather than one car's crash count. Tyre gaps are measured against the road as drawn, so clipping shows up even where the physics thinks the car is level. The checks also cover what a person notices without a number: whether slides can be heard, whether the front wheels follow the held key, whether the car stands out from the road.
+Drives repeat exactly, so a difference between two runs comes from the game. A car that slides a lot can still crash more or less after a tiny change, so judge the city drive by the "by driven wheels" table and the handling tests rather than one car's crash count. Tyre gaps are measured against the road as the software renderer draws it, so clipping shows up even where the physics thinks the car is level. The checks also cover what a person notices without a number: whether slides can be heard, whether the front wheels follow the held key, whether the car stands out from the road.
 
 Everything lives in `artifacts/playtest`, which git ignores. A run stops if that folder passes 20 GB, each run deletes the pictures of the one before, and above 2 GB the database drops the oldest raw samples but keeps their results. Query the `telemetry` view for samples in real units.
 
@@ -105,7 +121,7 @@ CI runs the same script on every pull request and keeps the pictures for two wee
 tools/package_macos.sh            # version from csharp/Directory.Build.props
 ```
 
-This publishes a self-contained `osx-arm64` build, assembles `dist/2-5 Racer.app` with its icon and the car data in `Contents/Resources/data`, signs it ad hoc with [rcodesign](https://github.com/indygreg/apple-platform-rs) and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. It needs the .NET SDK and uv, and works the same on Linux and macOS, so CI never waits for a Mac.
+This publishes a self-contained `osx-arm64` build, assembles `dist/2-5 Racer.app` with its icon and the car and city data in `Contents/Resources/data`, signs it ad hoc with [rcodesign](https://github.com/indygreg/apple-platform-rs) and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. It needs the .NET SDK and uv, and works the same on Linux and macOS, so CI never waits for a Mac.
 
 ```sh
 tools/try_macos.sh dist/2-5-Racer-1.0.0-macos-arm64.zip

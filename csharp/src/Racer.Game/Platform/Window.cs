@@ -49,6 +49,7 @@ public static unsafe class Window
         var save = new Save(Save.DefaultPath());
         using var host = new Host(Paths.DataDir(), synth, save);
         var app = host.App;
+        app.R.World3D.FitToFrame = maxFrames == 0;
         SDL_AudioStream* audio = muted ? null : AudioOut.Open(synth);
         app.Ui.ToggleFullscreen = () => { _fullscreen = !_fullscreen; SDL_SetWindowFullscreen(_win, _fullscreen); app.Ui.Refresh(); };
         app.Ui.IsFullscreen = () => _fullscreen;

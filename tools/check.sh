@@ -72,6 +72,7 @@ if [ "$mode" = all ] || [ "$mode" = lint ]; then
   start python-lint py ruff check tools tests
   start shell-lint py shellcheck tools/check.sh tools/package_macos.sh tools/try_macos.sh .githooks/pre-commit
   start workflow-lint workflows
+  start shaders python3 tools/shaders.py --check
   start car-names python3 tools/sanitize_car_names.py --check
   start car-fit py tools/car_fit.py --check
 fi
@@ -103,6 +104,7 @@ esac
 if [ "$mode" = all ] || [ "$mode" = screens ]; then
   rm -rf "$screens"
   start screens draw
+  start city dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll --world "$screens/city" --size 960x540 --frames 12 # a random car, named in the log
 fi
 finish
 [ ${#failed[@]} = 0 ] || { echo "Failed: ${failed[*]}"; exit 1; }
