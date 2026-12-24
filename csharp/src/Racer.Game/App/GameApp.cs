@@ -24,6 +24,8 @@ public sealed partial class GameApp : IEffects
     public GameState State = GameState.Boot;
     public double Time, Acc, Fps = 60, Last;
     public Input Inp;
+    /// <summary>Optional fixed-step observer. Runs before the display interpolates the car pose.</summary>
+    public Action<Run, Input>? StepRecorded;
     public double SimulationMs { get; private set; }
     private (Place? Ev, Place? Location, bool Title, Task Ready)? _pending;
 
@@ -88,6 +90,7 @@ public sealed partial class GameApp : IEffects
         var (_, _, title, _) = _pending!.Value;
         _pending = null;
         Run = _run0;
+        if (StepRecorded != null) Run!.Sensors = new DriveSensors();
         _then?.Invoke(Run!); _then = null;
         R.P.N = 0; Acc = 0; R.Debris.Clear(); R.Cam.Shake = 0; R.World3D.Reset();
         State = title ? GameState.Attract : GameState.Race;
@@ -148,6 +151,7 @@ public sealed partial class GameApp : IEffects
             car0.PX = car0.X; car0.PY = car0.Y; car0.PA = car0.A; car0.HasPrev = true;
             Ui.ReadInput(ref Inp);
             Street.StepStreet(run, Inp, this);
+            StepRecorded?.Invoke(run, Inp);
             if (run.FreeRoam) Ui.UpdateTelemetry(run);
             if (run.State == RunState.Done) { Ui.Finish(run); return; }
             var bay = !run.FreeRoam && run.Event == null ? Street.InBay(car0) : null;

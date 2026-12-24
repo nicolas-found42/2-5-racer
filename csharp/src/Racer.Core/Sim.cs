@@ -488,6 +488,7 @@ public static class Sim
 
             // Engine flywheel torque * FM4 GameTorqueScale -> axle drive torque
             double wheelDriveTotal = 0.0;
+            double tractionCut = 0, revCutScale = 1, governorScale = 1, slideScale = 1, recoveryScale = 1, requestedNm = 0;
             if (reversing)
             {
                 double revSpeedCap = 18.0; // ~40 mph reverse cap
@@ -501,11 +502,12 @@ public static class Sim
             else if (car.ShiftCutT <= 0 && !rawHb)
             {
                 double engTq = Math.Max(0, fm.SampleRawTorqueNm(car.EngineRpm, car.Setup, car.NitroOn));
-                double revCutScale = ForzaVehicle.RevLimiterScale(coupledRpm, fuelCutRpm);
+                revCutScale = ForzaVehicle.RevLimiterScale(coupledRpm, fuelCutRpm);
                 double netTq;
                 if (thrEff > 0.02)
                 {
-                    netTq = engTq * thrEff * shiftClutchEngage * revCutScale;
+                    requestedNm = engTq * thrEff;
+                    netTq = requestedNm * shiftClutchEngage * revCutScale;
                 }
                 else if (Math.Abs(drivenOmega) > 0.25)
                 {
@@ -522,20 +524,38 @@ public static class Sim
                 double straightness = 1.0 - Clamp(Math.Abs(rawSteer) * 0.85, 0, 0.75);
                 if (netTq > 0 && drivenSlip > peakKappa * 1.35)
                 {
-                    double tcsCut = Clamp((drivenSlip - peakKappa * 1.35) / Math.Max(0.12, peakKappa * 2.2), 0, 0.78) * straightness;
-                    netTq *= 1.0 - tcsCut;
+                    tractionCut = Clamp((drivenSlip - peakKappa * 1.35) / Math.Max(0.12, peakKappa * 2.2), 0, 0.78) * straightness;
+                    netTq *= 1.0 - tractionCut;
                 }
                 // Shared top-speed governor taper (99.5%..102% of GovernorTopMps, identical to Sim.DriveForce)
                 if (netTq > 0)
-                    netTq *= fm.TopSpeedGovernorScale(vx, car.Setup, car.NitroOn);
-                if (catchSlide != 0 && netTq > 0) netTq *= Clamp(1.0 - Math.Abs(catchSlide) * LightPowerEase, LightLeastPower, 1.0);
+                {
+                    governorScale = fm.TopSpeedGovernorScale(vx, car.Setup, car.NitroOn);
+                    netTq *= governorScale;
+                }
+                if (catchSlide != 0 && netTq > 0)
+                {
+                    slideScale = Clamp(1.0 - Math.Abs(catchSlide) * LightPowerEase, LightLeastPower, 1.0);
+                    netTq *= slideScale;
+                }
                 // Ease drive torque continuously during hands-off high-slip recovery
                 if (input.Assist != SteerAssist.Off && steerActive < 0.99 && Math.Abs(bodySlipRad) > 0.16 && netTq > 0)
                 {
                     double ease = Clamp(1.0 - (Math.Abs(bodySlipRad) - 0.16) * 2.2, 0.15, 1.0);
-                    netTq *= ease + (1.0 - ease) * steerActive;
+                    recoveryScale = ease + (1.0 - ease) * steerActive;
+                    netTq *= recoveryScale;
                 }
                 wheelDriveTotal = netTq * fm.GameTorqueScale * gRatio;
+            }
+
+            var sensors = step == subSteps - 1 ? run.Sensors : null;
+            if (sensors != null)
+            {
+                sensors.Power = new(thrEff, brkEff, car.HbFiltered, desiredSteer * 180 / Math.PI, steerLimit * 180 / Math.PI,
+                    clutchCoupling, reversing, wheelDriveTotal, fuelCutRpm, tractionCut, catchSlide, dfF, dfR,
+                    revCutScale, governorScale, slideScale, recoveryScale, reversing ? -Math.Abs(fm.ReverseRatio) * effFd : gRatio, requestedNm,
+                    shiftClutchEngage, fm.GameTorqueScale);
+                sensors.Contact = null;
             }
 
             // Distribute drive torque across axles & wheels with FM4 Front/Center/Rear clutch-pack LSDs
@@ -661,6 +681,10 @@ public static class Sim
                 double gearMaxOm = isDriven && !reversing ? fuelCutRpm / (Math.Max(0.5, gRatio) * (60.0 / Math.Tau)) : (topMps * 1.35) / Math.Max(0.2, rW);
                 double maxOm = Math.Min((topMps * 1.35) / Math.Max(0.2, rW), Math.Max(gearMaxOm, Math.Abs(vLong) / Math.Max(0.2, rW) * 1.25));
                 car.WheelOmega[i] = Clamp(newOmega, -maxOm * 0.4, maxOm);
+                if (sensors != null)
+                    sensors.Wheels[i] = new(fz[i], kappa, alphaDeg, sMag, fLong, fLat, tDrive[i], tBrake,
+                        car.WheelOmega[i] * 60 / Math.Tau, car.WheelAbsT[i] * 1000,
+                        vLong, vLat, vWheel, wPeakK[i], wPeakA[i], absThresh);
                 car.WheelSpin[i] = (car.WheelSpin[i] + car.WheelOmega[i] * subDt) % Math.Tau;
             }
 
@@ -706,6 +730,9 @@ public static class Sim
             // 8. Integrate body velocities (with rotating-frame Coriolis coupling)
             double ax = sumFx / mass;
             double ay = sumFy / mass;
+            if (sensors != null)
+                sensors.Chassis = new(gripMult, fAeroLon, fRoll, sumFx, sumFy, clampedMz, alphaZ,
+                    dFzLon, dFzLatF + dFzLatR, frontBias);
             double vxNext = vx + (ax + w * vy) * subDt;
             double vyNext = vy + (ay - w * vx) * subDt;
             double wNext = w + alphaZ * subDt;
@@ -835,6 +862,11 @@ public static class Sim
             if (imp > CollisionCrashImpulse && car.HitT <= 0)
             {
                 car.HitT = CollisionHitCooldown; run.Hits++;
+                if (run.Sensors is { } sensors)
+                {
+                    const double u = ForzaPhysics.UnitsPerMeter;
+                    sensors.Contact = new(imp / u, (px - nx * cr) / u, (py - ny * cr) / u, nx, ny, k, modelIndex);
+                }
                 fx?.Crash(car, imp, px - nx * cr, py - ny * cr, modelIndex);
             }
         }

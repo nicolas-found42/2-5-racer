@@ -52,6 +52,7 @@ public sealed class Run
     public Place? Event;
     public List<Rival> Rivals = [];
     public Reward? Reward;
+    public DriveSensors? Sensors;
 }
 
 /// <summary>San Diego street layout, MC3 races, shops, road-following rivals, and progression rules.</summary>
@@ -174,6 +175,7 @@ public static class Street
         car.X = px; car.Y = py; car.A = pa;
         if (run.World.SanDiego is { } sdReset) { car.GroundZ = sdReset.HeightAt(px, py); car.Z = 0; }
         car.ResetPhysicsState();
+        if (run.Sensors is { } sensors) sensors.Recovered = true;
     }
 
     private static readonly Dictionary<Place, List<Pt>[]> RaceLegCache = [];
