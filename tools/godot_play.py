@@ -45,6 +45,7 @@ def main():
     p.add_argument("--hour", type=float, default=20)
     p.add_argument("--weather", choices=["clear", "haze", "fog"], default="haze")
     p.add_argument("--video", action="store_true", help="record a silent 30 fps MP4 with ffmpeg")
+    p.add_argument("--telemetry", action="store_true", help="write telemetry.jsonl at 120 Hz, including wheel forces and events")
     p.add_argument("--physics", action="store_true", help="fast, no graphics or video")
     p.add_argument("--size", default="1280x800")
     p.add_argument("--out", type=Path)
@@ -95,7 +96,10 @@ def main():
     else:
         cmd = [sys.executable, "tools/godot_capture.py", engine, "--resolution", size]
     os.environ["RACER_CAPTURE_TIMEOUT"] = str(max(180, script["Frames"] // 2))
-    subprocess.run([*cmd, "--fixed-fps", "60", "--", "--play", str(out)], check=True, timeout=int(os.environ["RACER_CAPTURE_TIMEOUT"]) + 15)
+    cmd.extend(["--fixed-fps", "60", "--", "--play", str(out)])
+    if a.telemetry:
+        cmd.append("--telemetry")
+    subprocess.run(cmd, check=True, timeout=int(os.environ["RACER_CAPTURE_TIMEOUT"]) + 15)
     if not json.loads((out / "result.json").read_text())["passed"]:
         raise SystemExit("Drive failed")
     if script["Video"]:

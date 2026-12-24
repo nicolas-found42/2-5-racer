@@ -10,6 +10,7 @@ namespace RacerGodot;
 public partial class Drive : Node3D
 {
     private DriveLab? _lab;
+    private DriveTrace? _trace;
     private DevTour? _devTour;
     private DirectoryInfo? _sandbox;
     private TextureRect _instruments = null!;
@@ -82,7 +83,11 @@ public partial class Drive : Node3D
                 if (string.IsNullOrEmpty(Env.GetEnvironmentVariable("RACER_SAVE_DIR"))) throw new InvalidOperationException("Use a scratch save");
                 _tour = new MenuTour(App, _controls, args[tour + 1]);
             }
-            if (play >= 0) _play = new PlaySession(App, args[play + 1]);
+            if (play >= 0)
+            {
+                _play = new PlaySession(App, args[play + 1]);
+                if (args.Contains("--telemetry")) _trace = new DriveTrace(App, args[play + 1]);
+            }
             if (!_smoke && _play?.Physics != true)
             {
                 _city = new City(GetNode<Node3D>("World"), data, layout);
@@ -100,8 +105,9 @@ public partial class Drive : Node3D
                 {
                     _lab = new DriveLab { Name = "DriveLab", Visible = false };
                     GetNode("Interface").AddChild(_lab);
-                    _lab.Setup(App, layout, _sky, _view.Camera);
-                    if (devTour >= 0) _devTour = new DevTour(App, _lab, args[devTour + 1]);
+                    _trace = new DriveTrace(App);
+                    _lab.Setup(App, layout, _sky, _view.Camera, _trace, devTour >= 0 ? args[devTour + 1] : null);
+                    if (devTour >= 0) _devTour = new DevTour(App, _lab, _trace, args[devTour + 1]);
                 }
             }
             if (!muted || (_smoke && AudioServer.GetDriverName() == "Dummy")) _audio = new EngineSound(this, App.Audio);
@@ -132,6 +138,14 @@ public partial class Drive : Node3D
         try
         {
             Layout();
+            if (_lab?.Reviewing == true)
+            {
+                _instruments.Visible = false;
+                _lab.Visible = true;
+                _lab.QueueRedraw();
+                if (_devTour != null && _devTour.Step(GetViewport())) Quit();
+                return;
+            }
             if (_play != null)
             {
                 if (App.Run != null && _play.Readback(GetViewport(), App.Run)) { Quit(); return; }
@@ -142,7 +156,11 @@ public partial class Drive : Node3D
             double dt = _smoke || _capture != null || _play != null || _devTour != null ? 1.0 / 60 : delta;
             if (_lab != null) dt *= _lab.Rate;
             _host.Step(App.Last + dt, world: false, menus: _play?.Physics != true);
-            if (App.Run != null && !App.IsLoading) _play?.Sample(App.Run, App.SimulationMs);
+            if (App.Run != null && !App.IsLoading)
+            {
+                _trace?.EndFrame(App.Run, _lab?.FrameContext());
+                _play?.Sample(App.Run, App.SimulationMs);
+            }
             _audio?.Fill();
             if (_host.UiChanged) _hud?.Update(_host.UiBitmap);
             if (_lab != null)
@@ -235,6 +253,7 @@ public partial class Drive : Node3D
     {
         _audio?.Dispose();
         _play?.Dispose();
+        _trace?.Dispose();
         _host?.Dispose();
         _sandbox?.Delete(true);
     }

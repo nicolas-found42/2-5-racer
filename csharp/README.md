@@ -13,9 +13,39 @@ Run `tools/run.sh --dev` to launch a disposable driving session. It starts in Fr
 - **F3** shows or hides the panel while driving. Use **Tab** for the next page, **↑ ↓** to select, **← →** to change a value and **Enter** to apply it. You can also click a tab, a row or its arrows. Use WASD to drive while the panel is open.
 - **Drive** lets you type **/** and search by name or catalog ID. Press Enter to switch cars where you stand. Pick a location to jump to a shop, spawn point, race or gate. Switching cars or jumping returns to stock Free Roam. Select a race to start it with your current car. Adjust time scale for half, quarter or tenth speed.
 - **Scene** changes hour, weather, exposure and graphics quality. **F4** toggles free flight, even with the panel hidden. Use WASD, Q/E for height, Shift for speed and right drag to look around. The simulation keeps running.
-- **Telemetry** shows engine speed, gear, body pitch and roll, spring rates, tyre slip and actual load in newtons. Toggle velocity (mint), acceleration (orange), car collision circles (cyan) and nearby building footprints (coral). The lines remain visible when you hide the panel. The footer shows recent frame rate, time inside the simulation step and collisions.
+- **Telemetry** opens the live dashboard. The left side shows your pedal requests → filtered controls, steering input → wheel angle, RPM, gear, yaw rate and body slip. The right side shows tyre slip and load by corner, surface and acceleration. A message above the road explains interventions. Taller windows add a one-second acceleration trail and run details. **V** toggles velocity and acceleration vectors. **B** toggles collision circles and nearby footprints.
 
-For a muted visual check run `tools/check.sh godot` and inspect the four captures under `artifacts/godot/lab`. The tour uses the same input handler as the panel.
+### Find a driving problem
+
+1. Press **F8** the moment something feels wrong, even with the panel hidden. Keep driving. The next physics step gets a **Marker**.
+2. Press **F6** to pause. Click **Prev / Next** or press **Page Up / Page Down** to jump between marks, shifts, ABS, slides, impacts, surface changes and other events. Drag a graph or tap **← →** to move one step. Hold Shift for quarter seconds. **Home / End** select the oldest and newest steps in the last 30 simulation seconds.
+3. Read both graphs at the white cursor. The top compares throttle and brake requests. Below it steering and lateral acceleration share a centre line, with full scale at full lock input and ±1.5 g respectively. **↑ ↓** or the page names switch between Live, Motion, Power, Tyres, Forces, Run and Frame at that same step. **Live** is the dashboard layout. **HOLD** means the game is paused. The street stays at the latest pose while measurements move through history. World debug lines disappear for older steps.
+4. Press **F7** to pause and save the selected step plus the whole available window. Click **Open folder** and share the folder with the developer. **F6** resumes from the latest state. Hiding or leaving telemetry also resumes.
+
+### Local recordings
+
+Drive Lab automatically records even with F3 hidden. Click **REC** to open the storage folder. In a checkout it is `artifacts/telemetry`, in an exported game it is Godot's `user://telemetry`. Under `sessions/<launch>/run-###` each drive has a separate compressed recording. Changing car, jumping or starting a race starts a new drive. The recorder flushes at events and every simulated second. It finishes the summary on race finish, switching runs or a normal exit. It stops with a warning on a write error, a full 2,048-step queue or roughly 512 MiB of recorded data per launch. It never deletes older sessions. F7 creates separate uncompressed folders outside this budget. Normal career play does not enable recording.
+
+Each folder contains `session.json` with a shared run ID, car, physics model, rate and starting setup, `events.jsonl` with one row per eventful step, `telemetry.jsonl.gz` or `telemetry.jsonl` with the full samples and `summary.json` with distance, peaks, ABS and traction cut durations. F7 adds `snapshot.json`. An absent summary can mean an active or interrupted recording. Check `interrupted` before treating a closed log as complete. A hard exit can leave the last compressed data incomplete.
+
+```sh
+python3 tools/godot_play.py crash --physics --telemetry --out artifacts/impact
+python3 tools/telemetry.py artifacts/impact
+python3 tools/telemetry.py artifacts/impact --events
+python3 tools/telemetry.py artifacts/impact --event Impact --around 2
+python3 tools/telemetry.py artifacts/impact --frame 119
+```
+
+Use a fresh output path. Add `--telemetry` to a script or replay to opt in each time. This costs CPU and disk space. The reader accepts either format. Select one step by `--tick 237`, `--seconds 1.975` (first step ending at or after this time), `--frame 119` (last step in the frame), `--event Marker --occurrence 2` or `--snapshot` (F7). Add `--around 12` for up to 12 compact samples either side, with a maximum of 120 each way. The result includes the full selected sample. Multiple events can share a tick.
+
+**Reading the measurements**
+
+- The 120 Hz simulation counts ticks from 1. `seconds` includes the countdown and `runSeconds` excludes it. A frame can contain multiple or zero ticks. Script frames match `drive.csv` by number. Its displayed pose can be interpolated. Samples use the actual position after each physics tick. Ignore solver fields while `solved` is false. `lab` holds the host frame interval, simulation time, scene settings and last available renderer counters. It is absent from scripted drives. Capture overhead affects timings.
+- East and south are metres. Heading starts east and increases towards south. Body axes are forward and right. FL, FR, RL and RR mean front left through rear right from the driver's seat. Wheel speeds and forces use the steered wheel's axes. The tyre solver records road and tread speeds entering the last substep and wheel RPM after integration. Positive longitudinal slip means the tread runs faster than the road in forward travel. Negative slip indicates slower tread.
+- The white tick on a tyre bar is 1× the model's combined slip reference. Gold means above that reference. Coral indicates ABS. The percentage is signed longitudinal slip. The bar also includes lateral slip and saturates at 2×. Neither is a measure of remaining grip. Forces use N, torque uses Nm, angles use degrees unless marked Rad, and ABS displays milliseconds left in the pulse.
+- Compare `input` with `power` for filtering, shifts, reverse and assist cuts. Under forward power, multiply requested Nm by shift engagement, rev scale, one minus traction cut, governor, slide and recovery scales, torque scale and gear ratio for axle Nm. Clutch coupling governs reflected inertia. `chassis` contains net forces, yaw moment, load transfer and the surface grip factor used by the solver. `surface` describes the final position. `contact` is present for a counted impact and includes the point in metres, unit normal, normal speed in m/s and collision shape indices. Minor contacts during cooldown do not add a hit.
+
+Run `tools/check.sh godot` for a muted verification. Inspect the captures in `artifacts/godot/lab`. The tour exercises the panel, steps through a handbrake event, saves it, marks a hidden session, runs past the history limit and switches car.
 
 ## Edit the city
 

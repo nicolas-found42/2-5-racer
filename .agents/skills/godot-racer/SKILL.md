@@ -39,6 +39,8 @@ python3 tools/godot_play.py --compare "$work/before" "$work/after"
 
 For visual investigations replace the first run with a rendered scenario such as `python3 tools/godot_play.py drift --car cobra --views chase side top --out "$work/before"`. Keep script, revision, viewport, engine and hardware with the evidence. Compare drive.csv, PNGs and result.json. A failed run can leave useful telemetry. A replay repeats the inputs and driver policy, so a changed map or simulation can change the trajectory.
 
+For individual incidents add `--telemetry` to the scripted drive or replay. Use `python3 tools/telemetry.py "$work/after" --events` then `--event Impact --around 6`, `--tick N`, `--seconds T` or `--frame N` (last tick). The same reader accepts an F7 export with `--snapshot` and automatic Drive Lab recordings under `artifacts/telemetry/sessions/<launch>/run-###` with `--event Marker` for F8. Preserve the run ID, tick, frame and original folder. Check for incomplete logs. Read the [recording guide](../../../csharp/README.md#local-recordings) for units, solver timing and limits. Compare driver input, applied controls, wheel loads, signed slip, torque and contact before inferring a cause.
+
 For timing, run matched workloads in isolation. Separate physics throughput, wall frame time, simulation time and sampled resident memory. Use a single view and omit video for timing. Readback and encoding affect the cost. A silent diagnostic never establishes listening quality or controller feel.
 
 ## Change the owning layer

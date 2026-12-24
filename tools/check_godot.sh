@@ -20,7 +20,7 @@ grep -q 'City edits survived' "$work/layout.log"
 if grep -Eq 'ERROR:|Exception:' "$work/layout.log"; then exit 1; fi
 # Unlike the gate banking smoke below, this car must actually drive the entire course.
 python3 tools/godot_play.py race --physics --out "$work/lap"
-python3 tools/godot_play.py --replay "$work/lap" --out "$work/replay"
+python3 tools/godot_play.py --replay "$work/lap" --telemetry --out "$work/replay"
 cmp "$work/lap/drive.csv" "$work/replay/drive.csv"
 smoke --race
 grep -q 'Results OK:' "$work/log"
@@ -39,3 +39,6 @@ RACER_CAPTURE_TIMEOUT=300 python3 tools/godot_capture.py "$engine" --resolution 
   --dev-tour "$out/lab" 2>&1 | tee "$work/lab.log"
 grep -q 'Lab OK: hidden' "$work/lab.log"
 if grep -Eq 'ERROR:|Exception:' "$work/lab.log"; then exit 1; fi
+python3 tools/godot_play.py crash --physics --telemetry --out "$work/crash"
+python3 tools/godot_play.py drift --physics --telemetry --out "$work/drift"
+python3 tests/check_telemetry.py "$out/lab" "$work/crash" "$work/drift" "$work/replay"
