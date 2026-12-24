@@ -16,6 +16,9 @@ public sealed class Settings
     /// <summary>"fixed", "chase" (Steady) or "tight".</summary>
     [JsonPropertyName("cam")] public string Cam { get; set; } = "chase";
     [JsonPropertyName("auto")] public int Auto { get; set; }
+    /// <summary>Steering assist: "full", "light" or "off".</summary>
+    [JsonPropertyName("assist")] public string Assist { get; set; } = "light";
+    [JsonIgnore] public SteerAssist SteerAssist => Assist switch { "full" => SteerAssist.Full, "off" => SteerAssist.Off, _ => SteerAssist.Light };
     [JsonPropertyName("vib")] public int Vib { get; set; } = 1;
     [JsonPropertyName("gfx")] public int Gfx { get; set; } = 1;
     [JsonPropertyName("mph")] public int Mph { get; set; }

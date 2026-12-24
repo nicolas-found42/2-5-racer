@@ -42,7 +42,7 @@ DLL = ROOT / 'csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll'
 LIMIT = 20 * 10**9  # everything, while working
 DB_LIMIT = 2 * 10**9  # samples of the oldest runs go first; their metrics and findings stay
 # Samples are stored as whole numbers, value * scale, because SQLite packs small integers into 1-3 bytes where a REAL always takes 8.
-SCALE = {'t': 60, 'gear': 1, 'surface': 1, 'hits': 1, 'rpm': 1, 'in_steer': 1, 'in_brk': 1, 'in_hb': 1, 'progress_m': 10,
+SCALE = {'t': 60, 'gear': 1, 'surface': 1, 'hits': 1, 'rpm': 1, 'in_hb': 1, 'progress_m': 10,
          'snd_bright_hz': 1, 'snd_note_hz': 10, 'smoke': 1, 'eye_road_ahead': 1, 'eye_hidden_pct': 10, 'cam_z_m': 1000, 'car_z_m': 1000, 'snd_click': 1000,
          'spin_rl': 10, 'spin_rr': 10, 'spin_fl': 10, 'spin_fr': 10}
 
@@ -80,6 +80,12 @@ def open_db(path=None):
     path = path or HOME / 'playtest.sqlite'
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path)
+    if db.execute('PRAGMA user_version').fetchone()[0] < 1:  # inputs were whole numbers until controllers were tested too
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'samples'").fetchone():
+            db.execute('UPDATE samples SET in_steer = in_steer * 100, in_brk = in_brk * 100')
+            db.execute('DROP VIEW IF EXISTS telemetry')
+        db.execute('PRAGMA user_version = 1')
+        db.commit()
     db.executescript('''
         CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, started TEXT, revision TEXT, note TEXT);
         CREATE TABLE IF NOT EXISTS cars(id INTEGER PRIMARY KEY, run INTEGER, car TEXT, game TEXT, name TEXT, spec TEXT, UNIQUE(run, car));
@@ -168,6 +174,7 @@ def measure(data, spec):
             m[p + 'wheel_fidgets'] = reversals(d['steer_deg'][30:hold], 0.5)
     m['left_right_diff_pct'] = 100 * abs(m['step60L_yaw_dps'] - m['step60R_yaw_dps']) / m['step60R_yaw_dps']
 
+    m['half_stick_grip_pct'] = 100 * statistics.fmean(abs(a) for a in data['half60']['ay_g'][120:178]) / max(0.01, m['step60R_lat_g'])
     d = data['tap60']
     m['tap60_turn_deg'] = d['heading_deg'][-1] - d['heading_deg'][0]
     d = data['slalom50']
@@ -204,8 +211,10 @@ def measure(data, spec):
     fast = [abs(w) for w, v in zip(d['wheel_steer_deg'], d['speed_mps']) if v > 20]
     m['wheel_steer_at_speed_deg'] = max(fast, default=None)
     # The steering assist may point the front wheels away from the key the player is holding.
-    held = [i for i in range(15, n) if d['in_steer'][i] and d['speed_mps'][i] > 8 and all(x == d['in_steer'][i] for x in d['in_steer'][i - 15:i])]
-    m['wheels_against_key_pct'] = 100 * sum(d['wheel_steer_deg'][i] * d['in_steer'][i] < -2 for i in held) / len(held) if held else None
+    for name, key in (('street', 'wheels_against_key_pct'), ('pad', 'pad_wheels_against_pct')):
+        x = data[name]
+        held = [i for i in range(15, len(x['t'])) if x['speed_mps'][i] > 8 and all(abs(s) > 0.3 and s * x['in_steer'][i] > 0 for s in x['in_steer'][i - 15:i + 1])]
+        m[key] = 100 * sum(x['wheel_steer_deg'][i] * x['in_steer'][i] < -2 * abs(x['in_steer'][i]) for i in held) / len(held) if held else None
     # A rim that turns more than half a spoke gap between frames looks still or backwards. 36 degrees is that for five spokes.
     moving = [abs(w) for w, v in zip(d['spin_fl'], d['speed_mps']) if v > 2]
     m['wheel_strobe_pct'] = 100 * sum(math.degrees(w) / 60 > 36 for w in moving) / max(1, len(moving))
@@ -299,6 +308,10 @@ def sense(data):
     m['novice_crashes'] = v['hits'][-1]
     m['novice_off_road_pct'] = 100 * sum(e > 0 for e in v['past_edge_m']) / len(v['t'])
     m['novice_progress_pct'] = 100 * max(v['progress_m']) / max(1, max(d['progress_m']))
+    p = data['pad']
+    m['pad_mean_mph'], m['pad_crashes'] = mean(p['speed_mps']) * 2.23694, p['hits'][-1]
+    m['pad_off_road_pct'] = 100 * sum(e > 0 for e in p['past_edge_m']) / len(p['t'])
+    m['pad_slide_deg'] = max(abs(s) for s in p['slip_angle_deg'])
     return m
 
 
@@ -414,7 +427,10 @@ FEEL = ['0_60_s', 'brake60_m', 'step30R_lat_g', 'step60R_lat_g', 'step60R_respon
 
 SENSES = ['see_steer_s', 'hear_slide_db', 'hear_verge_db', 'voice_low_hz', 'voice_high_hz', 'road_pops_per_min', 'road_pop_cm', 'view_jolt_dps2',
           'view_sways_per_min', 'car_hidden_pct', 'car_contrast', 'road_ahead_seen_pct', 'shimmer_pct', 'flow_60_vs_30', 'false_smoke_pct', 'stuck_s', 'rescues',
-          'novice_progress_pct', 'novice_crashes', 'novice_off_road_pct', 'wheels_against_key_pct', 'wheel_strobe_pct', 'frame_ms', 'frame_p95_ms']
+          'pad_mean_mph', 'pad_crashes', 'pad_off_road_pct', 'pad_wheels_against_pct', 'half_stick_grip_pct', 'novice_progress_pct', 'novice_crashes', 'novice_off_road_pct', 'wheels_against_key_pct', 'wheel_strobe_pct', 'frame_ms', 'frame_p95_ms']
+
+
+FEEL += ['step30R_swingback_pct', 'step60R_swingback_pct', 'step100R_swingback_pct', 'step60R_slide_deg', 'step30R_slide_deg']
 
 
 def outliers(per_car):
@@ -547,13 +563,13 @@ def run(args):
     video = shutil.which('ffmpeg') and not args.no_video
     if not video and not args.no_media and not args.no_video:
         print('ffmpeg is not installed, so there will be pictures but no videos')
-    flags = (['--no-media'] if args.no_media else []) + ([] if video else ['--no-video'])
+    flags = ['--assist', args.assist] + (['--no-media'] if args.no_media else []) + ([] if video else ['--no-video'])
     began = time.monotonic()
     try:
         failed = work_through(args.jobs, {c: ['dotnet', str(DLL), '--playtest', str(HOME / 'work' / c), '--car', c, *flags] for c in cars})
         done = [c for c in cars if c not in failed]
         rev = subprocess.run(['git', 'describe', '--always', '--dirty'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-        run_id = db.execute("INSERT INTO runs(started, revision, note) VALUES(datetime('now'), ?, ?)", (rev, args.note)).lastrowid
+        run_id = db.execute("INSERT INTO runs(started, revision, note) VALUES(datetime('now'), ?, ?)", (rev, f'assist {args.assist}. {args.note}')).lastrowid
         everything, metrics, specs, rows_of = {}, {}, {}, {}
         for car in done:
             work = HOME / 'work' / car
@@ -645,7 +661,7 @@ def report(db, run_id=None):
     for rating, note in db.execute("SELECT rating, note FROM notes WHERE run = ? AND car = 'game'", (run_id,)):
         print(f'\nPlayed, the game as a whole: {rating}/5 {note}')
     print('\nBy driven wheels, same driver and same road (middle car):')
-    names = ['street_mean_mph', 'street_crashes', 'street_off_road_pct', 'power35_slide_deg', 'wheels_against_key_pct']
+    names = ['street_mean_mph', 'street_crashes', 'street_off_road_pct', 'wheels_against_key_pct', 'pad_mean_mph', 'pad_crashes', 'pad_off_road_pct']
     print(f"  {'':<10}" + ''.join(f'{n:>24}' for n in names))
     for drive in ('fwd', 'awd', 'rwd'):
         found = [[v for v, spec in db.execute('SELECT value, spec FROM metrics m JOIN cars c ON c.id = m.car WHERE c.run = ? AND m.name = ?', (run_id, n))
@@ -684,7 +700,7 @@ def strip(args):
     shutil.rmtree(HOME / 'work', ignore_errors=True)
     (HOME / 'work').mkdir(parents=True)
     try:
-        failed = work_through(1, {args.car: ['dotnet', str(DLL), '--playtest', str(out), '--car', args.car, '--strip', args.scenario,
+        failed = work_through(1, {args.car: ['dotnet', str(DLL), '--playtest', str(out), '--car', args.car, '--strip', args.scenario, '--assist', args.assist,
                                              '--from', str(args.start), '--to', str(args.stop), '--fps', str(args.fps)]})
     finally:
         shutil.rmtree(HOME / 'work', ignore_errors=True)
@@ -703,6 +719,7 @@ def main():
     p.add_argument('--no-media', action='store_true')
     p.add_argument('--no-video', action='store_true')
     p.add_argument('--note', default='')
+    p.add_argument('--assist', choices=['full', 'light', 'off'], default='light', help='steering assist')
     p = sub.add_parser('report')
     p.add_argument('--run', type=int)
     p = sub.add_parser('compare')
@@ -710,10 +727,11 @@ def main():
     p.add_argument('b', type=int)
     p = sub.add_parser('strip')
     p.add_argument('car')
-    p.add_argument('scenario', choices=['shakedown', 'street'])
+    p.add_argument('scenario', choices=['shakedown', 'street', 'novice', 'pad'])
     p.add_argument('start', type=float)
     p.add_argument('stop', type=float)
     p.add_argument('--fps', type=float, default=10)
+    p.add_argument('--assist', choices=['full', 'light', 'off'], default='light', help='steering assist')
     p = sub.add_parser('note')
     p.add_argument('car', help='a car, or "game" for the whole thing')
     p.add_argument('rating', type=int, choices=range(1, 6))

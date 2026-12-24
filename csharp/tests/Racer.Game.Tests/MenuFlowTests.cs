@@ -228,7 +228,7 @@ public class MenuFlowTests
         int flips = 0; bool full = false;
         g.App.Ui.IsFullscreen = () => full; g.App.Ui.ToggleFullscreen = () => { full = !full; flips++; };
         g.Click("settings");
-        for (int i = 0; i < 4; i++) g.Key("ArrowDown"); // volume, music, camera, auto, speed
+        for (int i = 0; i < 5; i++) g.Key("ArrowDown"); // volume, music, camera, auto, steering assist, speed
         for (int i = 0; i < 6; i++) { g.App.Ui.KeyDown("ArrowRight", i > 0); g.Frames(1); Assert.Equal(1, g.Save.D.Set.Mph); }
         g.Key("ArrowLeft"); Assert.Equal(0, g.Save.D.Set.Mph);
         g.Key("Enter"); g.Key("Enter"); Assert.Equal(0, g.Save.D.Set.Mph); // Enter goes round
@@ -464,5 +464,26 @@ public class MenuFlowTests
         Assert.Equal(secondCar, next.Car.Spec.Id);
         Assert.Equal(Dynamics.Standard, next.Car.Setup);
         Assert.True(Street.Distance(next.Car.X, next.Car.Y, savedX, savedY) < 1.0);
+    }
+
+    [Fact]
+    public void SteeringAssistSettingReachesTheCarForKeysAndPad()
+    {
+        using var g = new Scripted();
+        g.Click("settings");
+        foreach (var (choice, expected) in new[] { ("off", SteerAssist.Off), ("full", SteerAssist.Full), ("light", SteerAssist.Light) })
+        {
+            Assert.True(g.App.Ui.ClickAction("set", "assist=" + choice), $"Settings has no steering assist '{choice}'");
+            g.Frames(1);
+            Assert.Null(g.App.Ui.LayoutFault());
+            var keys = new Input();
+            g.App.Keys.Right = true; g.App.Ui.ReadInput(ref keys); g.App.Keys.Right = false;
+            Assert.Equal((expected, 1.0), (keys.Assist, keys.Steer));
+            var pad = new Input();
+            g.App.Keys.PadOn = true; g.App.Keys.PadSteer = -.5; g.App.Ui.ReadInput(ref pad); g.App.Keys.PadOn = false; g.App.Keys.PadSteer = 0;
+            Assert.Equal((expected, -.5), (pad.Assist, pad.Steer));
+        }
+        var saved = new Save(g.Save.Path); saved.Load();
+        Assert.Equal("light", saved.D.Set.Assist);
     }
 }

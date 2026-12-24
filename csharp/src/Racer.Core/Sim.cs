@@ -2,9 +2,21 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Core;
 
+/// <summary>How much the car helps with the steering. Every level narrows the steering as the car speeds up, or no key or stick could be used at all.</summary>
+public enum SteerAssist
+{
+    /// <summary>Forza 4's Normal Steering: aims the front wheels for the most grip and countersteers slides, against the driver when it has to.</summary>
+    Full,
+    /// <summary>The driver always decides which way the front wheels point. Let go and they follow the road the car is taking.</summary>
+    Light,
+    /// <summary>The front wheels do what the key or stick says. Nothing catches a slide.</summary>
+    Off,
+}
+
 /// <summary>Driver input for one physics step.</summary>
 public struct Input
 {
+    public SteerAssist Assist;
     public double Steer, Thr, Brk;
     public bool Hb, Nitro;
 }
@@ -79,6 +91,18 @@ public sealed class Car
 public static class Sim
 {
     public const double Dt = 1.0 / 120;
+
+    // The light steering assist. Tuned with tools/playtest.py on front-, all- and rear-drive cars.
+    /// <summary>Least share of the tyres' best slip angle a held key keeps, however fast the car is already turning.</summary>
+    private const double LightMinSlip = 0.25;
+    /// <summary>How hard the hands-off front wheels resist the car's turning, seconds. Stops it swinging back past straight.</summary>
+    private const double LightReleaseDamp = 0.3;
+    /// <summary>Share of the rear tyres' best slip angle where slide help starts.</summary>
+    private const double LightSlideFrom = 1.1;
+    /// <summary>Straightening turn for each radian of slide past that point, rad/s^2.</summary>
+    private const double LightStraighten = 40;
+    /// <summary>Share of the engine's pull removed for each radian of slide past that point, down to <see cref="LightLeastPower"/>.</summary>
+    private const double LightPowerEase = 5, LightLeastPower = 0.15;
 
     private const double CollisionKnockSpeed = 12;
     private const double CollisionHeavyThreshold = 3.2;
@@ -332,6 +356,25 @@ public static class Sim
                 double assistWeight = rawSteer * rearSlipRad < 0 ? 0.45 : 0.75;
                 dynTarget = Clamp(dynTarget + excessRear * assistWeight * (0.70 + 0.30 * csScale), -maxSteerRad * 0.92, maxSteerRad * 0.92);
             }
+            double catchSlide = 0;
+            if (input.Assist != SteerAssist.Full)
+            {
+                double side = Sign(rawSteer);
+                // Steering into a slide gets the room to meet it: the usual limit, measured from the way the front is really going.
+                double reach = Math.Min(maxSteerRad, steerLimit + Math.Max(0, side * frontVelRad));
+                directTarget = rawSteer * reach;
+                recoverSteer = 0;
+                if (input.Assist == SteerAssist.Off) dynTarget = directTarget;
+                else
+                {
+                    dynTarget = frontVelRad + rawSteer * peakSlipRad * 0.96 - yawRateExcess * dampGain;
+                    dynTarget = side * Clamp(side * dynTarget, Math.Abs(rawSteer) * peakSlipRad * LightMinSlip, reach);
+                    // Like stability control: past the rear tyres' best grip, ease the power and nudge the car straight instead of turning the wheels against the driver.
+                    double past = Math.Max(0, Math.Abs(rearSlipRad) - rearPeakRad * LightSlideFrom);
+                    if (vx > 6.0 && !rawHb) catchSlide = Sign(rearSlipRad) * past;
+                    if (vx > 4.0) recoverSteer = Clamp(frontVelRad - w * LightReleaseDamp, -maxSteerRad, maxSteerRad);
+                }
+            }
             double activeSteer = Clamp(directTarget * (1.0 - dynBlend) + dynTarget * dynBlend, -maxSteerRad, maxSteerRad);
             double desiredSteer = Clamp(recoverSteer * (1.0 - steerActive) + activeSteer * steerActive, -maxSteerRad, maxSteerRad);
 
@@ -483,8 +526,9 @@ public static class Sim
                 // Shared top-speed governor taper (99.5%..102% of GovernorTopMps, identical to Sim.DriveForce)
                 if (netTq > 0)
                     netTq *= fm.TopSpeedGovernorScale(vx, car.Setup, car.NitroOn);
+                if (catchSlide != 0 && netTq > 0) netTq *= Clamp(1.0 - Math.Abs(catchSlide) * LightPowerEase, LightLeastPower, 1.0);
                 // Ease drive torque continuously during hands-off high-slip recovery
-                if (steerActive < 0.99 && Math.Abs(bodySlipRad) > 0.16 && netTq > 0)
+                if (input.Assist != SteerAssist.Off && steerActive < 0.99 && Math.Abs(bodySlipRad) > 0.16 && netTq > 0)
                 {
                     double ease = Clamp(1.0 - (Math.Abs(bodySlipRad) - 0.16) * 2.2, 0.15, 1.0);
                     netTq *= ease + (1.0 - ease) * steerActive;
@@ -650,12 +694,12 @@ public static class Sim
                 : fg.FrictionTorqueStraightenScale0 + (fg.FrictionTorqueStraightenScale1 - fg.FrictionTorqueStraightenScale0) * fModT;
             double maxYawTqNm = fg.FrictionTorqueClampNm(mass, fModT, turningFurther);
             double clampedMz = Clamp(sumMz * fModScale, -maxYawTqNm, maxYawTqNm);
-            double neutralRecoverDamp = !rawHb && Math.Abs(slipAng) > 0.08
+            double neutralRecoverDamp = input.Assist != SteerAssist.Off && !rawHb && Math.Abs(slipAng) > 0.08
                 ? (1.0 - steerActive) * 2.4 * Clamp((Math.Abs(slipAng) - 0.08) / 0.35, 0, 1)
                 : 0.0;
             // Tires (vy +/- l*w) and LateralAeroDrag provide primary yaw damping; mild speed-scaled stability + hands-off recovery assist
             double yawDampAccel = -w * (0.18 + 0.24 * Clamp(speedMps / 40.0, 0, 1) + neutralRecoverDamp);
-            double alphaZ = clampedMz / iz + yawDampAccel;
+            double alphaZ = clampedMz / iz + yawDampAccel + catchSlide * LightStraighten;
 
             // 8. Integrate body velocities (with rotating-frame Coriolis coupling)
             double ax = sumFx / mass;
