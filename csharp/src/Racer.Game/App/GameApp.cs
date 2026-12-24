@@ -26,6 +26,7 @@ public sealed partial class GameApp : IEffects
     public Input Inp;
     /// <summary>Optional fixed-step observer. Runs before the display interpolates the car pose.</summary>
     public Action<Run, Input>? StepRecorded;
+    public Action<Run, Input>? BeforeStep;
     public double SimulationMs { get; private set; }
     private (Place? Ev, Place? Location, bool Title, Task Ready)? _pending;
 
@@ -150,6 +151,7 @@ public sealed partial class GameApp : IEffects
             Acc -= Sim.Dt;
             car0.PX = car0.X; car0.PY = car0.Y; car0.PA = car0.A; car0.HasPrev = true;
             Ui.ReadInput(ref Inp);
+            BeforeStep?.Invoke(run, Inp);
             Street.StepStreet(run, Inp, this);
             StepRecorded?.Invoke(run, Inp);
             if (run.FreeRoam) Ui.UpdateTelemetry(run);

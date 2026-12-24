@@ -142,6 +142,7 @@ public partial class Drive : Node3D
             {
                 _instruments.Visible = false;
                 _lab.Visible = true;
+                _lab.RenderReplay(_fleet, _view, delta);
                 _lab.QueueRedraw();
                 if (_devTour != null && _devTour.Step(GetViewport())) Quit();
                 return;
@@ -187,6 +188,11 @@ public partial class Drive : Node3D
         _city!.Illuminate(player, App.R.V.Quality > .5);
         _film!.Update(App.R.World3D.Film, run.Car);
         _view.Draw(_host, run, dt, player);
+        if (_lab != null)
+        {
+            _view.Replay(false);
+            _fleet.Ghost(App, _lab.Ghost);
+        }
         _lab?.Tick(dt / _lab.Rate, player);
         _play?.View(_view.Camera, player, run.Car);
     }

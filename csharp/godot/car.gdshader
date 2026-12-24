@@ -3,6 +3,7 @@ render_mode cull_disabled;
 uniform sampler2D color_tex : source_color, filter_linear_mipmap; uniform sampler2D material_tex : filter_linear_mipmap;
 uniform vec4 rows[15];
 uniform float brake;
+uniform bool ghost = false;
 uniform int finish;
 vec3 turn_hue(vec3 c, float turns) {
     float a = turns * TAU;
@@ -17,6 +18,7 @@ void vertex() {
     NORMAL = normalize(vec3(dot(x.xyz, NORMAL), dot(z.xyz, NORMAL), dot(y.xyz, NORMAL)));
 }
 void fragment() {
+    if (ghost && mod(floor(FRAGCOORD.x) + floor(FRAGCOORD.y), 3.0) > 0.5) discard;
 	vec4 c = texture(color_tex, UV); vec4 m = texture(material_tex, UV); if (c.a < 0.5) discard;
 	vec3 n = normalize(NORMAL); if (dot(n, VIEW) < -0.2) n = -n; NORMAL = n;
     if (m.b > 0.9 && m.a < 0.04) {
@@ -26,4 +28,5 @@ void fragment() {
     }
     ALBEDO = min(c.rgb, vec3(0.9)); ROUGHNESS = m.r; METALLIC = m.g; CLEARCOAT = m.b; CLEARCOAT_ROUGHNESS = 0.05;
 	if (m.a > 0.52) EMISSION = (c.rgb * 0.6 + 0.4) * 3.0; else if (m.a > 0.075) EMISSION = c.rgb * (1.6 + brake * 4.0);
+    if (ghost) { ALBEDO = vec3(0.0); EMISSION = vec3(0.04, 1.25, 1.0); }
 }

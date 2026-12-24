@@ -38,6 +38,8 @@ public partial class DriveLab
     private void ResumeDrive()
     {
         if (_held > 0) _lastFrame = 0;
+        _playing = _typing = false;
+        _note = "";
         _held = 0;
         _dragging = _saveFailed = false;
         _saved = null;
@@ -47,6 +49,7 @@ public partial class DriveLab
     {
         if (_trace.Last == 0) return;
         if (!Reviewing) _app.Keys.ReleaseAll();
+        _playing = false;
         _held = Math.Clamp(tick, _trace.First, _trace.Last);
         _saved = null;
         _saveFailed = false;
@@ -59,10 +62,13 @@ public partial class DriveLab
         try
         {
             _saved = _trace.Export(_exportRoot, SelectedTick);
+            if (_note.Length > 0)
+                File.WriteAllText(Path.Combine(_saved, "note.txt"), $"Tick {SelectedTick}  {_note}");
             GD.Print($"Telemetry saved to {_saved}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _saved = null;
             _saveFailed = true;
             GD.PrintErr($"Cannot write telemetry to {_exportRoot}: {ex.Message}");
         }

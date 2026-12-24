@@ -79,11 +79,11 @@ internal sealed class DevTour(GameApp app, DriveLab lab, DriveTrace trace, strin
                 break;
             case 127:
                 if (lab.SelectedTick != _pausedTick - 1) throw new InvalidDataException("Step back failed");
-                Shot("motion"); Press(Key.Down);
+                Shot("motion"); Press(Key.C); Press(Key.Down);
                 break;
-            case 129: Shot("power"); Press(Key.Down); break;
-            case 131: Shot("tyres"); Press(Key.Down); break;
-            case 133: Shot("forces"); Press(Key.Down); break;
+            case 129: Shot("power"); Press(Key.C); Press(Key.Down); break;
+            case 131: Shot("tyres"); Press(Key.C); Press(Key.Down); break;
+            case 133: Shot("forces"); Press(Key.C); Press(Key.Down); break;
             case 135: Shot("run"); Press(Key.Down); break;
             case 137:
                 Shot("frame");
@@ -91,6 +91,11 @@ internal sealed class DevTour(GameApp app, DriveLab lab, DriveTrace trace, strin
                 if (lab.SelectedTick >= _pausedTick - 1) throw new InvalidDataException("Event seek failed");
                 Press(Key.F7);
                 CheckExport();
+                Press(Key.F2);
+                lab.Handle(new InputEventKey { Unicode = 'X', Pressed = true });
+                Press(Key.Enter);
+                if (!File.ReadAllText(Path.Combine(lab.SavedPath!, "note.txt")).EndsWith("  X"))
+                    throw new InvalidDataException("Annotation missing");
                 break;
             case 139:
                 Shot("saved");
@@ -138,6 +143,22 @@ internal sealed class DevTour(GameApp app, DriveLab lab, DriveTrace trace, strin
                 if (run.Car.Spec.Id == "ford_gt" || trace.Last is < 1 or > 10 || trace.LogFailed)
                     throw new InvalidDataException("Car change mixed recordings");
                 GD.Print("Lab OK: bookmark, rolling history and new car");
+                Press(Key.F5); Press(Key.Right); Press(Key.Enter);
+                app.Keys.Up = true;
+                break;
+            case 205:
+                if (trace.At(trace.Last).Trial is not { DrivingB: true, GapM: > 0 })
+                    throw new InvalidDataException("Parallel trial failed");
+                Shot("tune"); Press(Key.Backspace); Press(Key.F6); Press(Key.Home); Press(Key.Space);
+                break;
+            case 211:
+                if (lab.SelectedTick <= 1) throw new InvalidDataException("No 3D playback");
+                Shot("playback"); Press(Key.F6);
+                break;
+            case 214:
+                if (run.Car.Setup != Dynamics.Standard || trace.At(trace.Last).Trial != null)
+                    throw new InvalidDataException("Trial was not reset");
+                GD.Print("Lab OK: A/B fork, playback and reset");
                 return true;
         }
         return false;

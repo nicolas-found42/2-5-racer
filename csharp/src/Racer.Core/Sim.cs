@@ -32,7 +32,7 @@ public interface IEffects
 }
 
 /// <summary>A drivable car and its simulation state.</summary>
-public sealed class Car
+public sealed partial class Car
 {
     public CarSpec Spec = null!;
     public Dynamics Setup = Dynamics.Standard;
@@ -50,11 +50,11 @@ public sealed class Car
     public bool Lerp, HasPrev;
 
     // 4-wheel vehicle dynamics & 3D animation state (0=RL, 1=RR, 2=FL, 3=FR)
-    public readonly double[] WheelLoadN = new double[4];
-    public readonly double[] WheelOmega = new double[4];
-    public readonly double[] WheelSpin = new double[4];
-    public readonly double[] WheelSlip = new double[4]; // per-wheel longitudinal slip ratio |kappa| in tire frame
-    public readonly double[] WheelAbsT = new double[4]; // per-wheel ABS pulse timer (FM4 DurationABS)
+    public double[] WheelLoadN { get; private set; } = new double[4];
+    public double[] WheelOmega { get; private set; } = new double[4];
+    public double[] WheelSpin { get; private set; } = new double[4];
+    public double[] WheelSlip { get; private set; } = new double[4]; // per-wheel longitudinal slip ratio |kappa| in tire frame
+    public double[] WheelAbsT { get; private set; } = new double[4]; // per-wheel ABS pulse timer (FM4 DurationABS)
     public double WheelSteer;      // visual front-wheel steer angle (rad, smoothed at FM4 265 deg/s)
     public double SteerAngle;      // physical front-wheel steer angle (rad)
     public double EngineRpm = 900; // engine/motor RPM

@@ -65,6 +65,13 @@ internal sealed class Vehicle
         return ImageTexture.CreateFromImage(im);
     }
 
+    public void Ghost()
+    {
+        _material.SetShaderParameter("ghost", true);
+        Body.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        foreach (var lamp in _lights) lamp.Visible = false;
+    }
+
     public void Place(double x, double y, double lift, double heading, double pitch, double roll, ReadOnlySpan<double> spin, double steer, double brake)
     {
         // Keep transforms local so the small wheel axes retain precision even at the edge of the map.

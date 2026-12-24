@@ -26,7 +26,7 @@ public partial class DriveLab
     private void DrawNotice()
     {
         bool error = _trace.LogFailed;
-        int x = _open && (_tab != 2 || _page > 0) ? Width + 8 : (Wide - 260) / 2;
+        int x = _tuning ? 332 : _open && (_tab != 2 || _page > 0) ? Width + 8 : (Wide - 260) / 2;
         Rect(x, 51, 260, 27, Panel);
         Text(x, 70, error ? "Recording stopped · check log" : "◆  Marker added", error ? Coral : Gold, 14, 260, HorizontalAlignment.Center);
     }
@@ -97,7 +97,7 @@ public partial class DriveLab
         }
         if (s.State == RunState.Count)
             Text(Rail, 132, $"{Math.Ceiling(s.CountdownS)}", Gold, 42, w - Rail * 2, HorizontalAlignment.Center);
-        else if (!Notice && Explain(s) is string reason)
+        else if (!Reviewing && !Notice && Explain(s) is string reason)
         {
             int width = Math.Min(340, w - 2 * Rail - 16);
             int left = (w - width) / 2;

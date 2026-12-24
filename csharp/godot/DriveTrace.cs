@@ -22,6 +22,8 @@ internal readonly record struct LabFrame(
 internal struct DriveSample
 {
     public int Tick, Frame;
+    [JsonIgnore] public ReplayFrame Scene;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Comparison? Trial;
     [JsonIgnore] public Guid RunId;
     public double Seconds, RunSeconds, CountdownS;
     public string CarId, PhysicsModel, Race;
@@ -110,6 +112,7 @@ internal sealed class DriveTrace : IDisposable
     private readonly DriveLog? _writer;
     private LabRecorder? _recorder;
     private bool _mark;
+    public readonly TrialPair Trials = new();
     public bool LogFailed => _recorder?.Error != null;
     public void StartRecording(string root) => _recorder = new LabRecorder(root);
     public void Mark() => _mark = true;
@@ -123,6 +126,7 @@ internal sealed class DriveTrace : IDisposable
     {
         if (path != null) _writer = new DriveLog(path, false);
         app.StepRecorded = Record;
+        if (path == null) app.BeforeStep = Trials.Step;
     }
 
     public ref readonly DriveSample At(int tick)
@@ -146,6 +150,11 @@ internal sealed class DriveTrace : IDisposable
         ref var sample = ref _history[tick % Capacity];
         sample = DriveSample.Read(run, input, tick, _frame + 1);
         sample.RunId = _runId;
+        if (_recorder != null)
+        {
+            sample.Scene = ReplayFrame.Capture(run, Trials.Other);
+            sample.Trial = Trials.Compare(run.Car);
+        }
         sample.Events = Last == 0 ? DriveEvent.Start : sample.Changes(At(Last));
         if (run.Sensors!.Recovered)
         {

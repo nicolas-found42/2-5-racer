@@ -7,7 +7,30 @@ namespace RacerGodot;
 
 public partial class Fleet : Node3D
 {
-    private Vehicle? _player;
+    private Vehicle? _player, _ghost;
+
+    internal void Ghost(GameApp app, RecordedCar? pose)
+    {
+        if (_ghost != null) _ghost.Body.Visible = pose.HasValue;
+        if (pose is not { } p) return;
+        if (_ghost == null)
+        {
+            var id = _current!.Car.Spec.Id;
+            _ghost = new Vehicle(GetNode<Node3D>("Player"), app.Meshes.Get(id)!, CarModel.Get(id, 0), 512);
+            _ghost.Ghost();
+        }
+        p.Show(_ghost);
+    }
+
+    internal Vector3 Replay(GameApp app, in ReplayFrame frame)
+    {
+        _trafficRoot.Visible = false;
+        frame.Player.Show(_player!);
+        if (_rivals.Count > 0) frame.First.Show(_rivals[0]);
+        if (_rivals.Count > 1) frame.Second.Show(_rivals[1]);
+        Ghost(app, frame.Ghost);
+        return _player!.Body.Position;
+    }
     private readonly List<Vehicle> _rivals = [];
     private Run? _current;
     private Traffic[] _traffic = [];
@@ -21,9 +44,11 @@ public partial class Fleet : Node3D
 
     internal Vector3 Draw(GameApp app, Run run, double dt)
     {
+        _trafficRoot.Visible = true;
         var c = run.Car;
         if (_current != run)
         {
+            _ghost?.Body.QueueFree(); _ghost = null;
             _player?.Body.QueueFree();
             var (mesh, model) = CarKit.Resolve(app.Meshes.Get(c.Spec.Id)!, CarModel.Get(c.Spec.Id, c.PaintIndex), app.R.PlayerLook?.Invoke(c.Spec.Id));
             _player = new Vehicle(GetNode<Node3D>("Player"), mesh, model, 2048);
