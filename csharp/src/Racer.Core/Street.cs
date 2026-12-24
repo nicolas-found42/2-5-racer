@@ -124,7 +124,7 @@ public static class Street
 
     public static Run Roam(WorldData w, SaveData data, Place? location = null)
     {
-        location ??= Shops[0];
+        location ??= w.SanDiego?.Spawns.FirstOrDefault() ?? Shops[0];
         var car = Car.Make(data.Car, data.Paint.GetValueOrDefault(data.Car));
         if (data.Shop.Cars.TryGetValue(data.Car, out var build)) car.Setup = build.Profile();
         car.X = location.X; car.Y = location.Y; car.A = location.A;
@@ -135,7 +135,7 @@ public static class Street
     /// <summary>Pure stock free-roam session for testing any catalog car with no modifications and no races.</summary>
     public static Run FreeRoam(WorldData w, string carId, Place? location = null)
     {
-        location ??= Shops[0];
+        location ??= w.SanDiego?.Spawns.FirstOrDefault() ?? Shops[0];
         var car = Car.Make(carId, 0);
         car.Setup = Dynamics.Standard;
         car.X = location.X; car.Y = location.Y; car.A = location.A;

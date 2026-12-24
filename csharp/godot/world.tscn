@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://city.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://environment.tscn" id="2"]
+
+[node name="World" type="Node3D"]
+
+[node name="City" parent="." instance=ExtResource("1")]
+
+[node name="Blocks" type="Node3D" parent="."]
+
+[node name="StreetLighting" type="Node3D" parent="."]
+
+[node name="Environment" parent="." instance=ExtResource("2")]

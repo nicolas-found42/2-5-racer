@@ -50,6 +50,7 @@ public sealed class Car
     public bool Lerp, HasPrev;
 
     // 4-wheel vehicle dynamics & 3D animation state (0=RL, 1=RR, 2=FL, 3=FR)
+    public readonly double[] WheelLoadN = new double[4];
     public readonly double[] WheelOmega = new double[4];
     public readonly double[] WheelSpin = new double[4];
     public readonly double[] WheelSlip = new double[4]; // per-wheel longitudinal slip ratio |kappa| in tire frame
@@ -76,6 +77,7 @@ public sealed class Car
         Pitch = 0; Roll = 0; Squash = 0; Sink = 0; HitT = 0; Bump = 0; NitroT = 0; Rpm = 0.20;
         EngineRpm = Spec != null ? Math.Max(0.0, ForzaPhysics.For(Spec).StallRpm) : 900.0;
         WheelsInitialized = false;
+        Array.Clear(WheelLoadN);
         Array.Clear(WheelOmega);
         Array.Clear(WheelSlip);
         Array.Clear(WheelAbsT);
@@ -291,7 +293,7 @@ public static class Sim
 
         int subSteps = Math.Clamp((int)Math.Round(fg.PhysicsUpdateHz / 120.0), 2, 4); // 359 Hz INI -> 3 * 120 Hz = 360 Hz
         double subDt = dt / subSteps;
-        Span<double> fz = stackalloc double[4];
+        Span<double> fz = car.WheelLoadN;
         Span<double> tDrive = stackalloc double[4];
 
         for (int step = 0; step < subSteps; step++)
@@ -794,13 +796,20 @@ public static class Sim
 
     public static double Hypot(double a, double b) => Math.Sqrt(a * a + b * b);
 
-    public static void CollideCar(Run run, Car car, IEffects? fx)
+    public static (double Radius, double Reach) CollisionShape(Car car)
     {
-        double ca = Math.Cos(car.A), sa = Math.Sin(car.A);
         double ws = Catalog.WorldScale;
         double cr = Clamp(car.Spec.Sy * ws * 0.44, 2.4, 9.8);
         double halfL = Clamp(car.Spec.Sx * ws * 0.48, cr + 1.0, 26.0);
         double reach = Math.Max(0.0, halfL - cr);
+        return (cr, reach);
+    }
+
+    public static void CollideCar(Run run, Car car, IEffects? fx)
+    {
+        double ca = Math.Cos(car.A), sa = Math.Sin(car.A);
+        var (cr, reach) = CollisionShape(car);
+        double halfL = cr + reach;
         Span<double> colPts = [-reach, 0.0, reach];
         double queryPad = Math.Max(40.0, halfL + 16.0);
         // surfaceTypes.xml Car-HardWorld (Elasticity = 0.05, FrictionCoefficient = 0.70) & CarObjWorldCollTorqueScaleYaw = 0.65

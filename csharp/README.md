@@ -6,6 +6,17 @@ The game is written in C# and packaged as an Apple Silicon macOS app.
 
 From the repository root on Apple Silicon (macOS 14+) with .NET 10 installed, run `tools/run.sh`. The script fetches and verifies the Godot 4.8 .NET editor in `artifacts/tools`, builds the C# project and starts the game. Use `tools/run.sh --mute` for silent play. The release zip includes its runtime.
 
+## Drive Lab
+
+Run `tools/run.sh --dev` to launch a disposable driving session. It starts in Free Roam with the developer panel open. Use `tools/run.sh --dev --race` for the first starting grid. These modes use a new temporary career. Purchases and race results disappear on exit. Run `tools/run.sh` normally to return to your career.
+
+- **F3** shows or hides the panel while driving. Use **Tab** for the next page, **↑ ↓** to select, **← →** to change a value and **Enter** to apply it. You can also click a tab, a row or its arrows. Use WASD to drive while the panel is open.
+- **Drive** lets you type **/** and search by name or catalog ID. Press Enter to switch cars where you stand. Pick a location to jump to a shop, spawn point, race or gate. Switching cars or jumping returns to stock Free Roam. Select a race to start it with your current car. Adjust time scale for half, quarter or tenth speed.
+- **Scene** changes hour, weather, exposure and graphics quality. **F4** toggles free flight, even with the panel hidden. Use WASD, Q/E for height, Shift for speed and right drag to look around. The simulation keeps running.
+- **Telemetry** shows engine speed, gear, body pitch and roll, spring rates, tyre slip and actual load in newtons. Toggle velocity (mint), acceleration (orange), car collision circles (cyan) and nearby building footprints (coral). The lines remain visible when you hide the panel. The footer shows recent frame rate, time inside the simulation step and collisions.
+
+For a muted visual check run `tools/check.sh godot` and inspect the four captures under `artifacts/godot/lab`. The tour uses the same input handler as the panel.
+
 ## Edit the city
 
 1. From the repository root run `tools/run.sh --edit-city`. Give Godot a few seconds to build the daylight preview. Open the **3D** view, select **Cursor** in the scene tree, then hover over the viewport and press **F** to focus on it. Scroll out to see the surrounding blocks.
@@ -15,6 +26,21 @@ From the repository root on Apple Silicon (macOS 14+) with .NET 10 installed, ru
 5. Save the scene with **Cmd+S** on Mac. Press **F5** to drive the edited city with the game's night lighting. Export again to include the changes in a packaged app.
 
 Keep `godot/city.tscn` and its script IDs under version control. The large preview in `godot/.godot/city-preview.scn` is rebuilt when you open the scene. Edits use source indices and horizontal positions in metres. Ground height follows the terrain. Moving a junction updates the roads, route distances and tyre surfaces. Moving a building updates its collision box. Race gates, shop locations and existing street furniture stay in place, so check clearance before saving. Keep the **Edits** group at its original position.
+
+### Place gameplay objects
+
+Select **City** in the scene tree. The following Inspector controls make persistent changes when you save. The preview shows geometry in daylight. Press F5 to see the active lighting, traffic and camera.
+
+| Control | What to do |
+| --- | --- |
+| Show races, gates and shops | Expand **Locations**, select a named start, numbered gate, garage or dealer, and press F over the viewport. Move it onto the road with X/Z. Gates keep their order and the grid faces the first leg. Turn a shop around Y to change the approach. Keep its side bay clear. |
+| Edit nearest streetlight | Move the **Cursor** near a lamp, press the button and drag the resulting marker. Rebuild to see the pole. If road edits remove the original lamp, delete its marker and select a new one. |
+| Add vehicle spawn | Move **Cursor** to a road, press the button, then rotate the new marker around Y. Red +X points forward. The first spawn replaces the garage as the default starting point. |
+| Add roadside camera | Place **Cursor** above the pavement, then add a camera. The nearest marker inside **Camera Range** tracks the car. Set range to zero to disable them. |
+| Add traffic path | Select the new Path3D under **Traffic** and drag its curve points along the road. One background Cobra runs each path at the chosen speed in metres per second. Open paths reverse at the ends. Close the curve for a loop. These cars have no collisions or traffic rules. |
+| Lighting and weather | Choose an hour, exposure and clear, hazy or foggy air. These affect the rendered world and leave tyre grip unchanged. |
+
+Keep group transforms unchanged. Edit markers and path points directly. Delete a marker to restore its default, and save again. **Show races, gates and shops** recreates missing markers. Check route and streetlight placement after a road edit. An out-of-bounds marker must be moved back before the scene will load.
 
 ## Diagnostics
 
@@ -137,3 +163,38 @@ This checks the signature of a packaged zip and runs the game from it, with no w
 CI packages the game on every pull request and every push to `main`. Pushing a tag such as `v1.0.0` attaches the zip to a GitHub release. After that, or when you start the workflow by hand, CI also runs `try_macos.sh` on a Mac. That job can wait a long time for a runner and nothing depends on it, so if it does not finish, run the script on your own Mac.
 
 The app is ad-hoc signed, not notarised. See the README for how to open it.
+
+## Automated Godot drives
+
+From the repository root, use a fresh output directory for each drive. All runs use scratch saves, muted audio and a private rendering context. Omit `--out` for a new directory in `artifacts/drives`.
+
+```sh
+python3 tools/godot_play.py race --race 1 --physics --out artifacts/lap
+python3 tools/godot_play.py --replay artifacts/lap --out artifacts/replay
+python3 tools/godot_play.py --compare artifacts/lap artifacts/replay
+python3 tools/godot_play.py drive --car ford_gt --at 1236 1587 90 --hour 12 --weather clear
+python3 tools/godot_play.py route --point 1236 1587 --point 1236 1660 --physics
+python3 tools/godot_play.py drift --views chase front side top --video --size 800x520
+python3 tools/godot_play.py crash --weather fog
+```
+
+Positions are east and south in metres, heading in degrees clockwise from east. Use a catalog ID for `--car`. The default Cobra aims at a nearby building in crash mode. Supply `--at` to reproduce a particular straight impact. Drift applies steering and handbrake at fixed times. Route follows the given polyline in order or the selected race line. Race drives the actual event with two rivals. Neither uses teleports. The run fails if the driver cannot meet the objective within `--frames` (60 per simulated second). Use reachable waypoints. Steering performance varies by car and layout.
+
+A run keeps its inputs in `script.json`, per-frame telemetry in `drive.csv` and results in `result.json`. Rendered runs save a PNG at the end of each camera interval. Views divide the frame budget equally. The last view in use is captured on early completion. Optional video uses ffmpeg and records every other frame. Use short clips for video because intermediate PNGs need disk space.
+
+Compare identical scripts on the same machine. Frame rate measures wall time between presented steps including capture work, after up to ten warmup frames. In physics mode it measures processing throughput only. Simulation time covers GameApp.StepGame including its effects. Memory is resident process memory sampled every 30 frames. Compare single-view runs without video for timing. Inspect the images separately for lighting and camera regressions.
+
+## Working on separate scenes
+
+Open `godot/drive.tscn` for the whole game. Its controller owns the session, input and audio. Make changes in the smallest relevant scene, then run the main project with F5. Each independent scene has a specific job.
+
+| Scene | Responsibility |
+| --- | --- |
+| `world.tscn` | Owns the city, runtime blocks and nearby lighting. Geometry is generated from a shared city plan. |
+| `city.tscn` | Stores hand edits to roads, buildings, lighting, locations, traffic and cameras. Open this scene directly to edit the map. |
+| `environment.tscn` | Sun, sky, fog and post-processing settings from Atmosphere. |
+| `vehicles.tscn` | Fleet draws the player, rivals and traffic into separate groups. |
+| `gameplay.tscn` | RaceView controls the camera, gate markers and particles. C# owns the actual race rules. |
+| `interface.tscn` | Film pass followed by the Skia texture for menus, garage, dealership, workbench and instruments. |
+
+Keep node names used by GetNode stable. Coordinate overlapping edits to the same scene. Never commit the editor cache. The same drive scene runs the automated race, menu tour and packaged game.

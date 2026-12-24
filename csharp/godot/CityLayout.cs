@@ -10,9 +10,18 @@ public partial class CityLayout : Node3D
 {
     private Node3D Edits => GetNode<Node3D>("Edits");
 
+    public enum Sky { Clear, Haze, Fog }
+    [ExportGroup("Lighting and weather")]
+    [Export(PropertyHint.Range, "0,23.99,0.25")] public float Hour { get; set; } = 20;
+    [Export] public Sky Weather { get; set; } = Sky.Haze;
+    [Export(PropertyHint.Range, "0.4,3,0.01")] public float Exposure { get; set; } = 1.16f;
+    [ExportGroup("Roadside cameras and traffic")]
+    [Export(PropertyHint.Range, "0,150,1")] public float CameraRange { get; set; } = 45;
+    [Export(PropertyHint.Range, "1,30,1")] public float TrafficMetresPerSecond { get; set; } = 10;
+
     public SanDiegoMap ReadMap()
     {
-        if (Edits.GetChildCount() == 0) return SanDiegoMap.Current;
+        if (Edits.GetChildCount() == 0 && GetNode("Locations").GetChildCount() == 0 && GetNode("Spawns").GetChildCount() == 0) return SanDiegoMap.Current;
         var roads = new Dictionary<int, Pt>();
         var buildings = new Dictionary<int, Pt>();
         foreach (var node in Edits.GetChildren())
@@ -22,14 +31,29 @@ public partial class CityLayout : Node3D
             var group = handle.GetMeta("road").AsBool() ? roads : buildings;
             group.Add(handle.GetMeta("source_index").AsInt32(), new Pt(handle.Position.X, handle.Position.Z));
         }
-        return SanDiegoMap.FromLayout(roads, buildings);
+        var map = SanDiegoMap.FromLayout(roads, buildings);
+        CityMarkers.Apply(this, map);
+        return map;
     }
 
 #if TOOLS
+    private Vector3 Cursor => GetNode<Marker3D>("Cursor").Position;
+    [ExportGroup("Place at cursor")]
+    [ExportToolButton("Add vehicle spawn")]
+    public Callable Spawn => Callable.From(() => Select(CityMarkers.Marker(this, "Spawns", Cursor)));
+    [ExportToolButton("Add roadside camera")]
+    public Callable Camera => Callable.From(() => Select(CityMarkers.Marker(this, "Cameras", Cursor)));
+    [ExportToolButton("Add traffic path")]
+    public Callable TrafficPath => Callable.From(() => Select(CityMarkers.Route(this, Cursor)));
+    [ExportGroup("Map editing")]
+    [ExportToolButton("Show races, gates and shops")]
+    public Callable Locations => Callable.From(() => { CityMarkers.ShowLocations(this); EditorInterface.Singleton.MarkSceneAsUnsaved(); });
+    [ExportToolButton("Edit nearest streetlight")]
+    public Callable Lamp => Callable.From(() => Select(CityMarkers.Lamp(this, Cursor)));
     [ExportToolButton("Edit nearest building")]
-    public Callable Building => Callable.From(() => SelectHandle(false));
+    public Callable Building => Callable.From(() => Select(Pin(false)));
     [ExportToolButton("Edit nearest road node")]
-    public Callable Road => Callable.From(() => SelectHandle(true));
+    public Callable Road => Callable.From(() => Select(Pin(true)));
     [ExportToolButton("Rebuild city preview")]
     public Callable Rebuild => Callable.From(Refresh);
 
@@ -40,9 +64,8 @@ public partial class CityLayout : Node3D
         if (Engine.IsEditorHint()) Callable.From(Refresh).CallDeferred();
     }
 
-    private void SelectHandle(bool road)
+    private static void Select(Node handle)
     {
-        var handle = Pin(road);
         var editor = EditorInterface.Singleton;
         editor.MarkSceneAsUnsaved();
         editor.GetSelection().Clear();
@@ -82,7 +105,7 @@ public partial class CityLayout : Node3D
     private Node3D Bake(string path)
     {
         var plan = ReadMap().Plan;
-        var mesh = new CityMesh(plan, new CityLights(plan));
+        var mesh = new CityMesh(plan, CityMarkers.Lighting(this, plan));
         var blocks = new Node3D { Name = "Preview" };
         var mat = new StandardMaterial3D
         {
@@ -107,6 +130,20 @@ public partial class CityLayout : Node3D
         var building = Pin(false);
         road.Position += Vector3.Right * 2;
         building.Position += Vector3.Back * 3;
+        CityMarkers.ShowLocations(this);
+        var gate = GetNode<Marker3D>("Locations/Race1_Gate1");
+        var start = GetNode<Marker3D>("Locations/Race1_Start");
+        var shop = GetNode<Marker3D>("Locations/Dealer");
+        gate.Position += Vector3.Right * 3;
+        start.Position += Vector3.Back;
+        shop.Position += Vector3.Right;
+        var lamp = CityMarkers.Lamp(this, Cursor);
+        lamp.Position += Vector3.Right * 2;
+        var spawn = CityMarkers.Marker(this, "Spawns", Cursor);
+        spawn.RotationDegrees = Vector3.Down * 90;
+        var camera = CityMarkers.Marker(this, "Cameras", Cursor + Vector3.Right * 8 + Vector3.Forward * 6);
+        var path = CityMarkers.Route(this, Cursor + Vector3.Left * 4);
+        Hour = 12; Weather = Sky.Fog; Exposure = .93f;
         string file = Path.Combine(directory, "test-city.tscn");
         using var packed = new PackedScene();
         if (packed.Pack(this) != Error.Ok || ResourceSaver.Save(packed, file) != Error.Ok) throw new IOException(file);
@@ -118,6 +155,19 @@ public partial class CityLayout : Node3D
         if (Math.Abs(map.Nodes[node].X / map.Scale - road.Position.X) > .01 ||
             Math.Abs(map.Buildings[box].Y / map.Scale - building.Position.Z) > .01)
             throw new InvalidDataException("Rebuilding the preview lost a city edit");
+        static bool Same(double a, double b) => Math.Abs(a - b) < .01;
+        var savedPath = copy.GetNode<Path3D>($"Traffic/{path.Name}");
+        var (pose, _) = Traffic.Pose(savedPath, 10);
+        var lights = CityMarkers.Lighting(copy, map.Plan);
+        if (!Same(map.Races[0].Gates![0].X / map.Scale, gate.Position.X) ||
+            !Same(map.Races[0].Y / map.Scale, start.Position.Z) ||
+            !Same(map.Shops[1].X / map.Scale, shop.Position.X) ||
+            !Same(map.Spawns[^1].A, Math.PI / 2) || !Same(map.Spawns[^1].X / map.Scale, spawn.Position.X) ||
+            !Same(copy.GetNode<Marker3D>($"Cameras/{camera.Name}").Position.Y, camera.Position.Y) ||
+            !Same(pose.Z, Cursor.Z + 10) || copy.Weather != Sky.Fog || copy.Hour != 12 || !Same(copy.Exposure, .93) ||
+            !lights.Poles.Any(p => Same(p.Foot.X, lamp.Position.X) && Same(p.Foot.Y, lamp.Position.Z)))
+            throw new InvalidDataException("Scene marker or environment changed after save");
+        GD.Print("Locations, streetlights, spawn, camera, traffic path and sky OK");
         copy.Free();
         GD.Print("City edits survived save, reload and rebake");
     }
