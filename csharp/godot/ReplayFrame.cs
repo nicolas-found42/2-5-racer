@@ -3,15 +3,15 @@ using Racer.Core;
 namespace RacerGodot;
 
 internal readonly record struct RecordedCar(double X, double Y, double Z, double A, double Pitch, double Roll,
-    double RL, double RR, double FL, double FR, double Steer, double Brake, bool Visible)
+    double RL, double RR, double FL, double FR, double Steer, double Brake, bool Visible, double Heave = 0, double Speed = 0)
 {
     public static RecordedCar Read(Car c) => new(c.X, c.Y, c.Z, c.A, c.Pitch - c.SlopePitch, c.Roll - c.SlopeRoll,
-        c.WheelSpin[0], c.WheelSpin[1], c.WheelSpin[2], c.WheelSpin[3], c.WheelSteer, c.Brk, c.Sink < .2);
+        c.WheelSpin[0], c.WheelSpin[1], c.WheelSpin[2], c.WheelSpin[3], c.WheelSteer, c.Brk, c.Sink < .2, c.HeaveM, c.Speed / 7.5);
 
     public void Show(Vehicle car)
     {
         car.Body.Visible = Visible;
-        car.Place(X, Y, Z, A, Pitch, Roll, [RL, RR, FL, FR], Steer, Brake);
+        car.Place(X, Y, Z, A, Pitch, Roll, [RL, RR, FL, FR], Steer, Brake, Heave, Speed);
     }
 }
 
@@ -25,7 +25,7 @@ internal readonly record struct ReplayFrame(RecordedCar Player, RecordedCar Firs
             var r = run.Rivals[i];
             var (pitch, roll) = run.World.SanDiego!.SlopeAt(r.X, r.Y, r.A);
             double w = r.WheelSpin;
-            return new(r.X, r.Y, 0, r.A, pitch, roll, w, w, w, w, r.WheelSteer, 0, true);
+            return new(r.X, r.Y, 0, r.A, pitch, roll, w, w, w, w, r.WheelSteer, 0, true, Speed: r.Speed / 7.5);
         }
         return new(RecordedCar.Read(run.Car), RivalAt(0), RivalAt(1), ghost == null ? null : RecordedCar.Read(ghost));
     }

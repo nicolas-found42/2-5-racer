@@ -13,7 +13,7 @@ public sealed class DriveSensors
 public readonly record struct WheelReading(
     double LoadN, double SlipRatio, double SlipDeg, double NormalizedSlip,
     double LongN, double LateralN, double DriveNm, double BrakeNm, double Rpm, double AbsMs,
-    double RoadMps, double SideMps, double TreadMps, double PeakRatio, double PeakAngleDeg, double AbsThreshold);
+    double RoadMps, double SideMps, double TreadMps, double PeakRatio, double PeakAngleDeg, double AbsThreshold, double TravelMm = 0, double RoadStepMm = 0);
 
 public readonly record struct PowerReading(
     double Throttle, double Brake, double Handbrake, double TargetSteerDeg, double SteerLimitDeg,

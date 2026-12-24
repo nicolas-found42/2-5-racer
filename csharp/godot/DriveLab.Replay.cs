@@ -9,7 +9,7 @@ public partial class DriveLab
     private int _knob, _angle;
     private double _playTicks;
     private string _note = "";
-    private static readonly string[] Knobs = ["Power", "Tyre grip", "Springs", "Rebound", "Final drive"];
+    private static readonly string[] Knobs = ["Power", "Tyre grip", "Springs", "Rebound", "Final drive", "Ride height"];
     private static readonly string[] Angles = ["Chase", "Side", "Overhead", "Front"];
     internal RecordedCar? Ghost => _trace.Last > 0 ? _trace.At(_trace.Last).Scene.Ghost : null;
 
@@ -107,7 +107,8 @@ public partial class DriveLab
                 1 => b with { Grip = Change(b.Grip) },
                 2 => b with { Spring = Change(b.Spring) },
                 3 => b with { Rebound = Change(b.Rebound) },
-                _ => b with { FinalDriveScale = Change(b.FinalDriveScale) }
+                4 => b with { FinalDriveScale = Change(b.FinalDriveScale) },
+                _ => b with { RideOffsetM = Math.Clamp(b.RideOffsetM + (key == Key.Right ? .005 : -.005), -.04, .045) }
             };
             trial.Active = true;
         }
@@ -125,14 +126,14 @@ public partial class DriveLab
         Rect(0, 0, 320, 3, Gold);
         Text(16, 36, "Setup comparison", Paper, 21);
         Text(16, 60, Run.FreeRoam ? "A   Stock     /     B   Experiment" : "Switch to Free Roam to compare", Mint);
-        ReadOnlySpan<double> values = [b.Power, b.Grip, b.Spring, b.Rebound, b.FinalDriveScale];
+        ReadOnlySpan<double> values = [b.Power, b.Grip, b.Spring, b.Rebound, b.FinalDriveScale, 128 + b.RideOffsetM * 1000];
         for (int i = 0; i < Knobs.Length; i++)
         {
-            int y = 77 + i * 38;
-            Rect(12, y, 296, 34, i == _knob ? Gold : Slate);
+            int y = 77 + i * 33;
+            Rect(12, y, 296, 30, i == _knob ? Gold : Slate);
             var ink = i == _knob ? Ink : Paper;
             Text(24, y + 22, Knobs[i], ink);
-            Right(294, y + 22, $"‹    {values[i] * 100:0}%    ›", ink, 110, 14);
+            Right(294, y + 22, i == 5 ? $"‹    {values[i]:0} mm    ›" : $"‹    {values[i] * 100:0}%    ›", ink, 110, 14);
         }
         string status = _trace.Last > 0 && _trace.At(_trace.Last).Trial is { } t ? Gap(t) : "Adjust B to start a comparison";
         Text(16, 289, status, Mint);

@@ -14,7 +14,7 @@ public record AssemblyItem(Component Root, List<Component> Children)
     public IEnumerable<Component> Parts() => Children.Prepend(Root);
 }
 public record Dial(string Name, int Min, int Max, int Step, int Stock, string Unit);
-public readonly record struct Dynamics(double Power, double Limit, double Grip, double Spring, double Rebound, double FinalDriveScale = 1.0)
+public readonly record struct Dynamics(double Power, double Limit, double Grip, double Spring, double Rebound, double FinalDriveScale = 1.0, double RideOffsetM = 0)
 {
     public static Dynamics Standard => new(1, 1, 1, 1, 1, 1);
 }
@@ -41,7 +41,7 @@ public sealed class BuildSheet
         double power = (1 + partPower / 100.0 + (t[4] - 850) * .00012)
                        / (1 + massDelta / 1400000.0);
         return new(power, 1 / gearing,
-            1 - Math.Abs(t[5] - 32000) * .00001, t[0] / 68000.0, t[1] / 650.0, gearing);
+            1 - Math.Abs(t[5] - 32000) * .00001, t[0] / 68000.0, t[1] / 650.0, gearing, (t[2] - 128000) / 1e6);
     }
 
     public BuildSheet Copy() => new() { Parts = new(Parts), Tune = (int[])Tune.Clone() };

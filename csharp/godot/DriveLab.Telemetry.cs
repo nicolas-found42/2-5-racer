@@ -318,7 +318,7 @@ public partial class DriveLab
         if (force)
         {
             Pair(303, "Aero F", $"{s.Power.FrontDownforceN:0} N", "Aero R", $"{s.Power.RearDownforceN:0} N");
-            Text(14, 325, $"Springs F / R     {s.FrontSpringKNm:0.0}  /  {s.RearSpringKNm:0.0} kN/m", Muted, 13);
+            Text(14, 325, $"Travel mm    FL {s.FL.TravelMm:0}    FR {s.FR.TravelMm:0}    RL {s.RL.TravelMm:0}    RR {s.RR.TravelMm:0}", Muted, 13);
         }
         else
         {

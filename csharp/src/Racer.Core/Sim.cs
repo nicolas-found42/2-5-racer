@@ -77,6 +77,7 @@ public sealed partial class Car
         Pitch = 0; Roll = 0; Squash = 0; Sink = 0; HitT = 0; Bump = 0; NitroT = 0; Rpm = 0.20;
         EngineRpm = Spec != null ? Math.Max(0.0, ForzaPhysics.For(Spec).StallRpm) : 900.0;
         WheelsInitialized = false;
+        Array.Clear(_velocity); Array.Clear(_compression); HeaveM = KerbHit = 0;
         Array.Clear(WheelLoadN);
         Array.Clear(WheelOmega);
         Array.Clear(WheelSlip);
@@ -252,7 +253,7 @@ public static class Sim
         double tfHalf = fm.TrackFrontM * 0.5;
         double trHalf = fm.TrackRearM * 0.5;
         double tAvg = 0.5 * (fm.TrackFrontM + fm.TrackRearM);
-        double cgH = fm.CgHeightM;
+        double cgH = fm.CgHeightM + car.Setup.RideOffsetM;
         // Geometric box-inertia heuristic m*(L^2+W^2)/12 (L~1.47*wb; median Dynamic Index ~0.85 across FM4 fleet)
         double iz = mass * (0.18 * wb * wb + 0.08 * tAvg * tAvg);
 
@@ -795,15 +796,7 @@ public static class Sim
         car.DriftAngle = bodySlip;
         car.SlideAmt = Clamp((Math.Abs(bodySlip) - 0.08) / 0.42, 0, 1);
 
-        // Simplified body pitch & roll driven by physical (Ax, Ay) and FM4 front/rear Spring/Bump/Rebound stiffness
-        double avgSpring = 0.5 * (fm.SpringFrontKNm + fm.SpringRearKNm);
-        double avgDamper = 0.25 * (fm.BumpFrontKNsm + fm.BumpRearKNsm + fm.ReboundFrontKNsm + fm.ReboundRearKNsm);
-        double springScale = Clamp(55.0 / Math.Max(20.0, avgSpring), 0.55, 1.45) / car.Setup.Spring;
-        double dampRate = Clamp(8.5 * (avgDamper / 5.5), 6.0, 14.0) / car.Setup.Rebound;
-        double targetPitch = Clamp(-car.Ax * 0.0052 * springScale * (cgH / 0.52), -0.095, 0.095);
-        double targetRoll = Clamp(-car.Ay * 0.0068 * springScale * (cgH / 0.52), -0.11, 0.11);
-        car.Pitch += (targetPitch - car.Pitch) * Math.Min(1, dt * dampRate);
-        car.Roll += (targetRoll - car.Roll) * Math.Min(1, dt * dampRate);
+        car.Suspend(fm, run, dt);
 
         car.ShiftT = Math.Max(0, car.ShiftT - dt);
         double rpmNorm = Clamp(0.20 + 0.80 * (car.EngineRpm - stall) / Math.Max(1000.0, redline - stall), 0.20, 1.0);

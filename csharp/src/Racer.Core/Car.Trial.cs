@@ -11,6 +11,8 @@ public sealed partial class Car
         copy.WheelSpin = (double[])WheelSpin.Clone();
         copy.WheelSlip = (double[])WheelSlip.Clone();
         copy.WheelAbsT = (double[])WheelAbsT.Clone();
+        copy._velocity = (double[])_velocity.Clone();
+        copy._compression = (double[])_compression.Clone();
         return copy;
     }
 }
