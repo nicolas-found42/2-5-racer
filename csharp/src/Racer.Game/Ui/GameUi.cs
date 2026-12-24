@@ -267,6 +267,7 @@ public sealed partial class GameUi
         {
             case "music": s.Music = int.Parse(val); break;
             case "cam": s.Cam = val; break;
+            case "assist": s.Assist = val; break;
             case "auto": s.Auto = int.Parse(val); break;
             case "mph": s.Mph = int.Parse(val); break;
             case "vib": s.Vib = int.Parse(val); break;

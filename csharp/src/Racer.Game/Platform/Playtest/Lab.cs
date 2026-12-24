@@ -5,7 +5,7 @@ namespace Racer.Game.Platform.Playtest;
 
 /// <summary>
 /// The same set of manoeuvres for every car on endless flat asphalt, so any difference in the traces is the car and not the road.
-/// Steering, brake and handbrake are all-or-nothing, as on a keyboard. Only the cruise throttle is smoothed, to hold the entry speed.
+/// Steering, brake and handbrake are all-or-nothing, as on a keyboard, except in half60. Only the cruise throttle is smoothed, to hold the entry speed.
 /// </summary>
 public static class Lab
 {
@@ -24,6 +24,7 @@ public static class Lab
             foreach (int side in new[] { -1, 1 })
                 yield return new($"step{mph}{(side < 0 ? "L" : "R")}", mph, 6,
                     (t, c) => new Input { Steer = t < 3.5 ? side : 0, Thr = Cruise(c, mph) });
+        yield return new("half60", 60, 4, (t, c) => new Input { Steer = t < 3 ? 0.5 : 0, Thr = Cruise(c, 60) }); // half a stick
         yield return new("tap60", 60, 3, (t, c) => new Input { Steer = t < 0.15 ? 1 : 0, Thr = Cruise(c, 60) });
         yield return new("slalom50", 50, 7.2, (t, c) => new Input { Steer = (int)(t / 0.6) % 2 == 0 ? 1 : -1, Thr = Cruise(c, 50) });
         yield return new("power35", 35, 5, (t, _) => new Input { Steer = t < 3 ? 1 : 0, Thr = 1 });
@@ -34,7 +35,7 @@ public static class Lab
         yield return new("reverse", 0, 6, (t, _) => new Input { Brk = 1, Steer = t > 3 ? 1 : 0 }, 0);
     }
 
-    public static void Run(string carId, Telemetry log)
+    public static void Run(string carId, SteerAssist assist, Telemetry log)
     {
         var world = WorldData.Pavement();
         foreach (var test in Tests())
@@ -57,6 +58,7 @@ public static class Lab
             {
                 double t = i * Sim.Dt;
                 var inp = test.Drive(t, car);
+                inp.Assist = assist;
                 if (i % 2 == 0)
                 {
                     double[]? sound = null;

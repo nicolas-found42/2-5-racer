@@ -8,17 +8,17 @@ namespace Racer.Game.Platform.Playtest;
 public static class PlaytestRun
 {
     /// <summary>Full playtest: telemetry.csv, car.json, and unless <paramref name="media"/> is false the picture sheets and the four-angle video.</summary>
-    public static int Run(string outDir, string carId, bool media, bool video)
+    public static int Run(string outDir, string carId, SteerAssist assist, bool media, bool video)
     {
         if (!Catalog.ById.TryGetValue(carId, out var spec)) { Console.Error.WriteLine("Unknown car ID: " + carId); return 2; }
         Directory.CreateDirectory(outDir);
         string At(string name) => Path.Combine(outDir, name);
-        using var drive = new Drive(carId);
+        using var drive = new Drive(carId, assist);
         var moments = new Dictionary<string, List<(int, string)>>();
         using (var log = new Telemetry(At("telemetry.csv")))
         {
-            Lab.Run(carId, log);
-            foreach (var (name, seconds) in Drive.Scenarios) moments[name] = drive.Record(name, seconds, log, media && name != "novice" ? At(name) : null);
+            Lab.Run(carId, assist, log);
+            foreach (var (name, seconds) in Drive.Scenarios) moments[name] = drive.Record(name, seconds, log, media && (name is "shakedown" or "street") ? At(name) : null);
         }
         var fm = ForzaPhysics.For(spec);
         var fit = CarFit.For(carId);
@@ -26,6 +26,7 @@ public static class PlaytestRun
         {
             id = carId,
             name = spec.Name,
+            assist = assist.ToString().ToLowerInvariant(),
             category = spec.Category,
             catalog_drive = spec.Drive,
             forza_media = fm.Media,
@@ -85,12 +86,12 @@ public static class PlaytestRun
     }
 
     /// <summary>Replay part of a drive as a filmstrip: the chase view, and every outside angle.</summary>
-    public static int Strip(string outDir, string carId, string scenario, double from, double to, double fps)
+    public static int Strip(string outDir, string carId, string scenario, double from, double to, double fps, SteerAssist assist)
     {
         if (!Catalog.ById.ContainsKey(carId) || Drive.Scenarios.All(s => s.Name != scenario) || !(fps > 0) || !(from >= 0) || to < from) { Console.Error.WriteLine("Unknown car or scenario, or an impossible time range"); return 2; }
         int step = Math.Max(1, (int)Math.Round(60 / fps)), first = Math.Max(1, (int)Math.Round(from * 60)), count = Math.Min(48, (int)((to * 60 - first) / step) + 1);
         Directory.CreateDirectory(outDir);
-        using var drive = new Drive(carId);
+        using var drive = new Drive(carId, assist);
         using var chase = new Sheet(4, 480, 270);
         using var angles = new Sheet(Drive.Angles.Length, 320, 180);
         drive.Shoot(scenario, Enumerable.Range(0, count).Select(i => (first + i * step, "")), chase, angles);

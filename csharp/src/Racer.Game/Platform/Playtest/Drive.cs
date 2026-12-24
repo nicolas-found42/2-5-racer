@@ -19,7 +19,7 @@ public sealed class Drive : IDisposable
     public const int W = 896, H = 504, ViewW = 480, ViewH = 270;
     /// <summary>Display frames between video frames: 20 fps.</summary>
     private const int FilmStep = 3;
-    public static readonly (string Name, double Seconds)[] Scenarios = [("shakedown", 9), ("street", 50), ("novice", 50)];
+    public static readonly (string Name, double Seconds)[] Scenarios = [("shakedown", 9), ("street", 50), ("novice", 50), ("pad", 50)];
     /// <summary>Eye position in the car's own frame, in half car lengths forward and right, then height in car heights, and field of view.</summary>
     public static readonly (string Name, double Fwd, double Right, double Up, double Fov)[] Angles =
     [
@@ -40,7 +40,7 @@ public sealed class Drive : IDisposable
     private CarModel _model = null!;
     private int _tick, _leg;
 
-    public Drive(string carId)
+    public Drive(string carId, SteerAssist assist = SteerAssist.Light)
     {
         _car = carId;
         _course = Street.CoursePath(Street.Races[0]);
@@ -49,6 +49,7 @@ public sealed class Drive : IDisposable
         _views = [.. Angles.Select(_ => { var b = Pixels.Make(ViewW, ViewH); return (new WorldRenderer3D(), b, new SKCanvas(b)); })];
         _host = new Host(Paths.DataDir(), new Synth(), new Save(Path.Combine(_dir, "street.v1.json")));
         _app = _host.App;
+        _app.Save.D.Set.Assist = assist.ToString().ToLowerInvariant();
         _host.Resize(W, H, 1);
         _host.Boot();
         Wait(() => _app.State == GameState.Attract);
@@ -74,6 +75,7 @@ public sealed class Drive : IDisposable
         car.ResetPhysicsState();
         _app.R.World3D.Reset();
         _app.Keys.ReleaseAll();
+        (_app.Keys.PadOn, _app.Keys.PadSteer, _app.Keys.PadThr, _app.Keys.PadBrk) = (false, 0, 0, 0); _wantStick.Clear();
         _app.Acc = 0; _app.Last = 0; _tick = 0; _leg = 1;
         _wantSteer.Clear(); _steer = 0; _held = 0; _stuck = 0; _reverse = 0; _stuckAt = default;
         _model = CarModel.Get(_car, 0);
@@ -82,6 +84,7 @@ public sealed class Drive : IDisposable
 
     // ----- the driver -----
     private readonly Queue<int> _wantSteer = new();
+    private readonly Queue<double> _wantStick = new();
     private int _steer, _held, _stuck, _reverse;
     private Pt _stuckAt;
 
@@ -100,7 +103,8 @@ public sealed class Drive : IDisposable
         var car = _app.Run!.Car;
         double v = car.Speed / ForzaPhysics.UnitsPerMeter, yawRate = car.W;
         // Backing out after a crash: a second of reverse with the wheel straight.
-        if (_reverse > 0) { _reverse--; k.Up = k.Left = k.Right = false; k.Down = true; return; }
+        (k.PadSteer, k.PadThr, k.PadBrk) = (scenario == "pad" ? k.PadSteer : 0, 0, 0);
+        if (_reverse > 0) { _reverse--; k.PadSteer = 0; k.Up = k.Left = k.Right = false; k.Down = true; return; }
         _stuck = v < 1 && _tick > 180 ? _stuck + 1 : 0;
         if (_stuck > 60)
         {
@@ -114,6 +118,16 @@ public sealed class Drive : IDisposable
         double s = Progress(car, out _), look = (7 + 0.6 * v) * ForzaPhysics.UnitsPerMeter;
         var aim = At(s + look);
         double err = AngDiff(Street.Angle(car.X, car.Y, aim.X, aim.Y), car.Speed > 20 ? Math.Atan2(car.Vy, car.Vx) : car.A) - yawRate * 0.16;
+        if (scenario == "pad")
+        {
+            // A thumb reacts as fast as a finger, but moves the stick only as far as the bend asks and takes 0.2 s from the middle to the edge.
+            k.PadOn = true;
+            _wantStick.Enqueue(Math.Abs(err) < 0.02 ? 0 : Clamp(err * 2.5, -1, 1));
+            double stick = _wantStick.Count > 8 ? _wantStick.Dequeue() : 0, aimed = CornerSpeed(s, 5.4);
+            k.PadSteer += Clamp(stick - k.PadSteer, -1 / 12.0, 1 / 12.0);
+            k.PadThr = Clamp((aimed - v) * 0.4, 0, 1); k.PadBrk = Clamp((v - aimed - 1) * 0.3, 0, 1);
+            return;
+        }
         _wantSteer.Enqueue(Math.Abs(err) < 0.045 ? 0 : Math.Sign(err));
         // The usual driver reacts in 130 ms and holds a key for at least 50 ms. The novice needs 270 ms and 130 ms, and brakes late.
         bool novice = scenario == "novice";
@@ -335,7 +349,7 @@ public sealed class Drive : IDisposable
     private string Caption()
     {
         var c = _app.Run!.Car; var k = _app.Keys;
-        string keys = (k.Left ? "LEFT " : "") + (k.Up ? "GAS " : "") + (k.Down ? "BRAKE " : "") + (k.Right ? "RIGHT " : "");
+        string keys = (k.Left ? "LEFT " : "") + (k.Up ? "GAS " : "") + (k.Down ? "BRAKE " : "") + (k.Right ? "RIGHT " : "") + (k.PadOn ? string.Create(CultureInfo.InvariantCulture, $"stick {k.PadSteer:0.0} gas {k.PadThr:0.0} brake {k.PadBrk:0.0} ") : "");
         return string.Create(CultureInfo.InvariantCulture, $"{_tick / 60.0:0.00}s {c.Speed / ForzaPhysics.MphToUnitsPerSec:0}mph g{c.Gear} {keys}wheel {c.WheelSteer * 180 / Math.PI:0}° slide {c.DriftAngle * 180 / Math.PI:0}° ");
     }
 

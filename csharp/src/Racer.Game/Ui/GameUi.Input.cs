@@ -38,7 +38,7 @@ public sealed partial class GameUi
         }
         if (AutoAccel && brk == 0 && !hb) thr = 1;
         if (AutoAccel && hb) thr = Math.Max(thr, .6);
-        inp.Steer = steer; inp.Thr = thr; inp.Brk = brk; inp.Hb = hb; inp.Nitro = Run?.FreeRoam != true && nitro;
+        inp.Assist = Set.SteerAssist; inp.Steer = steer; inp.Thr = thr; inp.Brk = brk; inp.Hb = hb; inp.Nitro = Run?.FreeRoam != true && nitro;
     }
 
     // ----- keyboard -----
