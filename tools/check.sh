@@ -19,7 +19,7 @@ fi
 
 logs=artifacts/checks screens=artifacts/screens
 mode="${1:-all}"
-case "$mode" in all|lint|test|parts|looks|rest|screens) ;; *) sed -n '2,10p' "$0"; exit 2 ;; esac
+case "$mode" in godot) exec tools/check_godot.sh ;; all|lint|test|parts|looks|rest|screens) ;; *) sed -n '2,10p' "$0"; exit 2 ;; esac
 rm -rf "$logs"; mkdir -p "$logs"
 names=(); failed=()
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '| check | result | time |\n| --- | --- | ---: |\n' >>"$GITHUB_STEP_SUMMARY"
@@ -70,9 +70,8 @@ if [ "$mode" = all ] || [ "$mode" = lint ]; then
   start line-limit python3 tests/line_limit_check.py
   start python-tests py python -m unittest discover -s tests
   start python-lint py ruff check tools tests
-  start shell-lint py shellcheck tools/check.sh tools/package_macos.sh tools/try_macos.sh .githooks/pre-commit
+  start shell-lint py shellcheck tools/check.sh tools/package_macos.sh tools/try_macos.sh tools/godot.sh tools/run.sh tools/check_godot.sh tools/export_godot.sh .githooks/pre-commit
   start workflow-lint workflows
-  start shaders python3 tools/shaders.py --check
   start car-names python3 tools/sanitize_car_names.py --check
   start car-fit py tools/car_fit.py --check
 fi
@@ -103,6 +102,7 @@ esac
 
 if [ "$mode" = all ] || [ "$mode" = screens ]; then
   rm -rf "$screens"
+  if [ "$mode" = all ]; then start godot tools/check_godot.sh; fi
   start screens draw
   start city dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll --world "$screens/city" --size 960x540 --frames 12 # a random car, named in the log
 fi

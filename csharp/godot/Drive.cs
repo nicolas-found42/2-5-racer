@@ -49,6 +49,8 @@ public partial class Drive : Node3D
             GetWindow().MinSize = new(800, 520);
             Layout();
             _host.Boot();
+            if (args.Contains("--verify-save") && (!App.Save.Ok || App.Save.D.Credits != 3200 || App.Save.D.Street["1"].Place != 1))
+                throw new InvalidDataException("Could not restore the winning career");
             _controls = new Controls(App);
             _controls.Bind(GetWindow());
             App.Ui.Exit = Quit;

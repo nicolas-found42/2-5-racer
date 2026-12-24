@@ -29,11 +29,10 @@ application/icon="res://icon.png"
 application/version="$version"
 application/short_version="$version"
 PRESET
-dotnet build "$project" -v q
+dotnet build "$project/RacerGodot.csproj" -v q
 "$engine" --headless --audio-driver Dummy --path "$project" --import
 "$engine" --headless --audio-driver Dummy --path "$project" --export-release macOS "$work/2-5 Racer.app"
 test -s "$work/2-5 Racer.app/Contents/Resources/data/cars/cobra.bin"
-find "$work/2-5 Racer.app/Contents" -name RacerGodot.dll | grep -q .
-mkdir -p dist/godot
-rm -rf "dist/godot/2-5 Racer.app"
-mv "$work/2-5 Racer.app" dist/godot/
+test -s "$work/2-5 Racer.app/Contents/Resources/data_RacerGodot_macos_arm64/RacerGodot.dll"
+rm -rf "dist/2-5 Racer.app"
+mv "$work/2-5 Racer.app" dist/

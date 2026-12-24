@@ -14,7 +14,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
@@ -29,7 +28,6 @@
     <ProjectReference Include="../Racer.Core/Racer.Core.csproj" />
     <ProjectReference Include="../Racer.Audio/Racer.Audio.csproj" />
     <EmbeddedResource Include="Assets/fonts/*.ttf" LogicalName="fonts/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Shaders/metal/*.metal" LogicalName="shaders/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets/textures/bluenoise_256.png" LogicalName="textures/bluenoise_256.png" />
   </ItemGroup>
 

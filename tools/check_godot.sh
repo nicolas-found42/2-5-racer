@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Use the released engine for a deterministic drive, a career round trip and a real GPU frame.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export RACER_MUTE=1 SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy
+export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(command -v dotnet)")}"
+engine="$(tools/godot.sh)"
+dotnet build csharp/godot/RacerGodot.csproj -v q
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export RACER_SAVE_DIR="$work/save"
+smoke() {
+  "$engine" --headless --audio-driver Dummy --path csharp/godot --quit-after 1000 -- --smoke "$@" 2>&1 | tee "$work/log"
+  grep -q 'Drive OK:' "$work/log"
+  if grep -Eq 'ERROR:|Exception:' "$work/log"; then exit 1; fi
+}
+smoke --race
+grep -q 'Results OK:' "$work/log"
+save="$RACER_SAVE_DIR/street.v1.json"
+cp "$save" "$work/after-race"
+smoke --verify-save
+cmp "$save" "$work/after-race"
+test ! -f "$save.bak"
+out="$PWD/artifacts/godot"
+mkdir -p "$out"
+rm -f "$out/race.png"
+python3 tools/godot_capture.py "$engine" --resolution 800x520 -- --race --capture "$out/race.png" 2>&1 | tee "$work/render"
+test -s "$out/race.png"
+if grep -Eq 'ERROR:|Exception:' "$work/render"; then exit 1; fi

@@ -55,22 +55,7 @@ internal sealed class Controls(GameApp app)
             if (key.Pressed && key.PhysicalKeycode == Key.Backspace) app.Ui.Backspace();
             if (key.Pressed && key.Unicode >= 32 && !key.MetaPressed && !key.CtrlPressed)
                 app.Ui.TextInput(char.ConvertFromUtf32((int)key.Unicode));
-            var code = key.PhysicalKeycode switch
-            {
-                >= Key.A and <= Key.Z => "Key" + key.PhysicalKeycode,
-                Key.Up => "ArrowUp",
-                Key.Down => "ArrowDown",
-                Key.Left => "ArrowLeft",
-                Key.Right => "ArrowRight",
-                Key.Shift => key.Location == KeyLocation.Right ? "ShiftRight" : "ShiftLeft",
-                Key.KpEnter => "NumpadEnter",
-                Key.Enter => "Enter",
-                Key.Escape => "Escape",
-                Key.Tab => "Tab",
-                Key.Slash => "Slash",
-                Key.Space => "Space",
-                _ => null
-            };
+            var code = Keyboard.Map(key.PhysicalKeycode, key.Location);
             if (code != null)
             {
                 if (key.Pressed) app.Ui.KeyDown(code, key.Echo);
