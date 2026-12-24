@@ -4,19 +4,24 @@ The game is written in C# and packaged as an Apple Silicon macOS app.
 
 ## Run
 
-Needs the .NET 10 SDK on an Apple Silicon Mac.
+From the repository root on Apple Silicon (macOS 14+) with .NET 10 installed, run `tools/run.sh`. The script fetches and verifies the Godot 4.8 .NET editor in `artifacts/tools`, builds the C# project and starts the game. Use `tools/run.sh --mute` for silent play. The release zip includes its runtime.
 
-```sh
-dotnet run --project csharp/src/Racer.Game -c Release
-```
+## Edit the city
 
-The game looks for `data/cars` in the repository when run this way. Useful options:
+1. From the repository root run `tools/run.sh --edit-city`. Give Godot a few seconds to build the daylight preview. Open the **3D** view, select **Cursor** in the scene tree, then hover over the viewport and press **F** to focus on it. Scroll out to see the surrounding blocks.
+2. Use the move tool (**W**) and slide **Cursor** near an intersection or a building. Use the red and blue arrows for east/west and north/south.
+3. Select **City**. In the Inspector click **Edit nearest road node** or **Edit nearest building**. Godot selects a marker under **Edits**. Move that marker with the same arrows. The marker moves first, and the street or building moves when you rebuild.
+4. Select **City** again, click **Rebuild city preview**, and check the result. Keep road nodes inside the map and at least one metre from their neighbours. To undo a change, delete its marker and rebuild. For additional lighting add an **OmniLight3D** or **SpotLight3D** under **Lights**.
+5. Save the scene with **Cmd+S** on Mac. Press **F5** to drive the edited city with the game's night lighting. Export again to include the changes in a packaged app.
+
+Keep `godot/city.tscn` and its script IDs under version control. The large preview in `godot/.godot/city-preview.scn` is rebuilt when you open the scene. Edits use source indices and horizontal positions in metres. Ground height follows the terrain. Moving a junction updates the roads, route distances and tyre surfaces. Moving a building updates its collision box. Race gates, shop locations and existing street furniture stay in place, so check clearance before saving. Keep the **Edits** group at its original position.
+
+## Diagnostics
+
+Build `dotnet build csharp/Racer.sln -c Release`, then pass these options to `dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll`. These offline tools use the software reference renderer. For the live renderer use the Godot checks below.
 
 | Option | Effect |
 | --- | --- |
-| `--mute` or `RACER_MUTE=1` | never open an audio device |
-| `--render-dpr N` | force the world render density (in software, the adaptive default drops to 1 when frames run slow on a Retina display) |
-| `--frames N --capture file.png` | run N frames, save the last one and exit |
 | `--shots <dir> [--size WxH] [--dpr N]` | render every screen to PNG without opening a window. `--scene menus\|garage\|bench\|dealer\|race\|freeroam` limits it to one group so groups can run side by side, and `--pad` shows controller prompts |
 | `--world <dir> [--at downtown;hill;1360,1433,0] [--car ID] [--seed N] [--size WxH] [--frames N]` | pictures of the city from fixed places, or from a position in metres and a heading in degrees. It drives a car from a random source game and prints the seed that repeats it |
 | `--parts out.png --cars ford_gt,f150 --mod rims --option 5 --look paint=8,finish=1 --angle .25` | compare an option against a base look on the same vehicles |
@@ -24,7 +29,7 @@ The game looks for `data/cars` in the repository when run this way. Useful optio
 | `--playtest <dir> --car ID [--assist full\|light\|off] [--no-media] [--no-video]` | drive one car by script and write its telemetry, picture sheets and videos. [`tools/playtest.py`](#playtesting) runs this for you |
 | `--icon out.png` | write the 1024 px app icon |
 
-Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; default `~/Library/Application Support/2-5 Racer`), `RACER_MUTE`, `RACER_GPU=0` (draw the road with the software renderer), `RACER_GPU_DEBUG=1` (Metal validation).
+Set `RACER_DATA` to override the data folder, or `RACER_SAVE_DIR` to isolate saves. The default Mac path remains `~/Library/Application Support/2-5 Racer/street.v1.json`.
 
 ## Layout
 
@@ -32,27 +37,19 @@ Environment: `RACER_DATA` (car data folder), `RACER_SAVE_DIR` (save folder; defa
 | --- | --- |
 | `src/Racer.Core` | Forza 4 360 Hz vehicle physics (`ForzaPhysics.cs`, `Sim.cs`), San Diego road-graph world (`SanDiegoMap.cs`), street career, navigation, catalog, Craft search/spring utilities, and save data. No graphics or audio dependency. |
 | `src/Racer.Audio` | procedural synth + DSP (`PinkNoise`, `Saturator`, `LoudnessMeter`) that fills float buffers. See the [audio guide](src/Racer.Audio/README.md) |
-| `src/Racer.Game` | builds `Racer.dll` (`InvariantGlobalization=true`): SDL3 window, input, world renderer on the graphics card (`Render/Gpu/`) with a software fallback (`Render/World3D/`) + garage projector (`Render/`), immediate-mode menus/HUD/Free Roam telemetry (`Ui/`), and platform CLI runners (`Platform/`) |
-| `tests/` | xUnit projects for each of the above |
+| `src/Racer.Game` | Session, menus, car kits, city mesh generation, diagnostics and the software reference renderer |
+| `godot/RacerGodot.csproj` | Godot host, 3D graphics, camera, light selection, input and audio delivery |
+| `tests/` | xUnit suites for the game, simulation and audio |
 
-Rendering has two layers. The road is drawn by the [city renderer](#the-city) on a Mac's graphics card. Where there is none, as on CI, `Render/World3D/` draws it in software (`ChaseCam3D`, `WorldMesh3D`, multi-threaded Z-buffered `Raster3D`, `CarRaster3D` with 3D animated wheels, `LightCraftFilm` grading, and `Overlay3D` post-FX), scaled to window pixels; garage and Showroom previews use `CarProjector`. Menus and HUD are drawn in points into a transparent native-resolution bitmap. Static screens redraw only after input or a state change.
+Godot drives the existing 120 Hz loop. The simulation advances in fixed steps and keeps its own collision and handling rules. Skia draws menus and instruments on a transparent texture, refreshed when dirty. A film shader runs before that texture so the HUD keeps its colors.
 
 The interface has one set of colors, sizes and spacing in `Ui/Theme.cs`, one set of drawn icons and keycaps in `Ui/Glyph.cs`, and one set of controls in `Ui/Pane.cs`. A key, a controller button and the prompt that names them come from the same `Cue`, so a prompt on screen always does what it says. Add a control by adding its cue to the screen that draws it. The research behind the design is in [`research/ui-overhaul`](../research/ui-overhaul/00-summary-and-decision.md).
 
 ## The city
 
-`Racer.Core/CityPlan.cs` turns San Diego's road graph into a street plan in metres: smooth centre lines, one merged carriageway with rounded kerbs, sidewalks, water, parks and painted lines. `Render/Gpu/` builds the city from that plan once, the first time the road is shown, and every view shares it.
+`CityPlan` turns the road graph into streets, kerbs and markings. `CityMesh` and `CityLights` supply the chunks and lights for `godot/City.cs`. Godot draws these with Forward+, including shadows, fog and reflections. `CarSkin` bakes the chosen paint and parts. The vertex shader uses the five transforms from `CarPose` to move the body and each wheel. The ground is `CityPlan.RoadZ` in metres, with east along +X, up along +Y and south along +Z. Diagnostic software captures use `SanDiegoMap.RoadSurfaceZ` for their elevated intersections.
 
-| File | Role |
-| --- | --- |
-| `GpuDevice` | SDL's GPU API: textures, buffers, shaders and pipelines. It draws into textures and reads the result back, so it works without a window |
-| `CityMesh`, `BuildingMesh`, `CityLights`, `Layer`, `Materials` | the ground, streets and buildings, the street lamps and lit windows, and the materials they are made of |
-| `CarSkin`, `CarPose` | a car painted into textures by the garage's own `CarShade`, and where it stands this frame and the last |
-| `GpuCity`, `GpuView` | what every view shares, and one view's own pictures and history. A view draws surfaces, contact shade, wet reflections, light and haze, then steadies the picture over time and adds bloom and the film curve |
-
-Cars, shadows and effects stand on `CityPlan.RoadZ`, the height the road is drawn at. The software renderer raises its junctions, so there they use `SanDiegoMap.RoadSurfaceZ`. In the game window a slow graphics card gets fewer pixels; captures and tests always draw the full size.
-
-After changing a shader in `Shaders/`, run `tools/shaders.py` (needs `brew install shaderc spirv-cross`) and commit the Metal code it writes to `Shaders/metal`. `tools/world_textures.py` rebuilds `data/world/materials` from [Poly Haven](https://polyhaven.com) and records the source of each one.
+`tools/world_textures.py` rebuilds `data/world/materials` from [Poly Haven](https://polyhaven.com) and records the source of each one.
 
 ## Steering assist
 
@@ -101,13 +98,21 @@ The projector resolves panel picks on visible paint samples. Panel-local marks m
 ## Test
 
 ```sh
-tools/check.sh           # everything, about 15 seconds after the first build
+tools/check.sh           # everything, including Godot
 tools/check.sh lint      # formatting, line limit, data files, Python, scripts and workflow: seconds, no build
 tools/check.sh test      # build and run every test (`parts`, `looks` and `rest` each run a third)
+tools/check.sh godot     # driving, audio submission, race results, save reload and a real Godot frame
 tools/check.sh screens   # build and draw all 45 screens at four window shapes into artifacts/screens
 ```
 
-Nothing opens a window or plays sound. Logs go to `artifacts/checks`. You need the .NET 10 SDK and [uv](https://docs.astral.sh/uv), which fetches the versions in `tools/requirements.txt`. On Linux, Skia also needs `sudo apt-get install -y libfontconfig1 fonts-dejavu-core`.
+The checks run muted and without a visible window. For Godot on Linux install `xvfb xauth mesa-vulkan-drivers`. On macOS captures use the pinned editor’s embedded mode. A standard headless run uses a dummy renderer, so the picture check is separate. For the menu tour run the following from the repository root after `tools/check.sh godot`.
+
+```sh
+export DOTNET_ROOT="$(dirname "$(command -v dotnet)")"
+python3 tools/godot_capture.py "$(tools/godot.sh)" -- --tour "$PWD/artifacts/godot/menus"
+```
+
+Logs go to `artifacts/checks`. You need the .NET 10 SDK and [uv](https://docs.astral.sh/uv), which fetches the versions in `tools/requirements.txt`. On Linux, Skia also needs `sudo apt-get install -y libfontconfig1 fonts-dejavu-core`.
 
 Run one test with `dotnet test csharp/tests/Racer.Game.Tests --filter "FullyQualifiedName~Settings"`. Fix formatting with `dotnet format whitespace csharp --folder`. To run the quick checks before every commit, turn on the hook once with `git config core.hooksPath .githooks`.
 
@@ -121,7 +126,7 @@ CI runs the same script on every pull request and keeps the pictures for two wee
 tools/package_macos.sh            # version from csharp/Directory.Build.props
 ```
 
-This publishes a self-contained `osx-arm64` build, assembles `dist/2-5 Racer.app` with its icon and the car and city data in `Contents/Resources/data`, signs it ad hoc with [rcodesign](https://github.com/indygreg/apple-platform-rs) and writes `dist/2-5-Racer-<version>-macos-arm64.zip` with its SHA-256. It needs the .NET SDK and uv, and works the same on Linux and macOS, so CI never waits for a Mac.
+The first export downloads the verified .NET templates (about 1.2 GB). Godot packages the arm64 executable, .NET runtime, icon, licenses and loose car and city files before ad-hoc signing. The script creates `dist/2-5 Racer.app`, a zip and its SHA-256 checksum. The build runs on Linux or macOS.
 
 ```sh
 tools/try_macos.sh dist/2-5-Racer-1.0.0-macos-arm64.zip

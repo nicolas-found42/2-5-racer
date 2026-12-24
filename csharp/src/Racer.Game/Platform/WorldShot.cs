@@ -1,7 +1,6 @@
 using System.Globalization;
 using Racer.Core;
 using Racer.Game.Render;
-using Racer.Game.Render.Gpu;
 using Racer.Game.Render.World3D;
 using SkiaSharp;
 
@@ -35,7 +34,7 @@ public static class WorldShot
         int s = seed ?? Random.Shared.Next(1, 100000);
         var rng = new Random(s);
         var spec = carId == null ? RandomCar(rng) : Catalog.ById[carId];
-        Console.WriteLine($"car {spec.Id} ({spec.Name}), seed {s}, drawn by {(GpuCity.Shared == null ? "software" : "the graphics card")}");
+        Console.WriteLine($"car {spec.Id} ({spec.Name}), seed {s}, drawn by the software reference renderer");
         Directory.CreateDirectory(dir);
         using var renderer = new Renderer(new MeshStore(Paths.DataDir()));
         renderer.Meshes.Ensure(spec.Id).Wait();

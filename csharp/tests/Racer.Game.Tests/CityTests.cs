@@ -77,7 +77,7 @@ public class CityTests(ITestOutputHelper output)
             if (with[i] + with[i + 1] + with[i + 2] > 60) lit++;
             if (Math.Abs(with[i] - without[i]) + Math.Abs(with[i + 1] - without[i + 1]) + Math.Abs(with[i + 2] - without[i + 2]) > 40) changed++;
         }
-        output.WriteLine($"{(GpuCity.Shared == null ? "software" : "graphics card")}: {lit} lit, {changed} changed by {spec.Id} of {with.Length / 4}");
+        output.WriteLine($"software reference: {lit} lit, {changed} changed by {spec.Id} of {with.Length / 4}");
         Assert.InRange(lit, with.Length / 4 / 10, with.Length / 4);
         Assert.InRange(changed, 1500, with.Length / 4 / 2);
     }

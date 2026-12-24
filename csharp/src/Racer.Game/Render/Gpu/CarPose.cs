@@ -11,13 +11,7 @@ public struct CarRows { private Vector4 _row; }
 /// <summary>One car for one frame: what it looks like, where it is, and its lights.</summary>
 public struct CarPose
 {
-    internal GpuCity.CarParts Skin;
     public CarRows Rows;
-    /// <summary>The paint finish, for the shader's angle-dependent colours.</summary>
-    public int Finish;
-    /// <summary>Underglow colour, or -1.</summary>
-    public int Neon;
-    public float Brake;
     /// <summary>The car's own axes in the world, its middle at road level, and half its size, in metres.</summary>
     public Vector3 Base, Fwd, Right, Up, Half;
 

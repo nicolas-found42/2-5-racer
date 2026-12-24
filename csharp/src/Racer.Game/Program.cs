@@ -8,7 +8,7 @@ using Racer.Game.Platform;
 // racer --playtest <dir> --car ID --strip shakedown|street --from S --to S [--fps N]   replay part of that drive as pictures
 // racer --playtest - --car ID --pace             time 180 real frames of that drive
 // racer --world <dir> [--at downtown;x,y,heading] [--car ID] [--seed N] [--size WxH] [--frames N]   headless pictures of the city, with a random car
-// racer                                         the game
+// For the game, start tools/run.sh.
 var a = args.ToList();
 string? Opt(string name) { int i = a.IndexOf(name); return i >= 0 && i + 1 < a.Count ? a[i + 1] : null; }
 if (a.Contains("--icon")) return Icon.Write(Opt("--icon")!);
@@ -65,8 +65,5 @@ if (a.Contains("--shots"))
     var size = (Opt("--size") ?? "1440x900").Split('x');
     return Shots.Run(Opt("--shots")!, float.Parse(size[0]), float.Parse(size[1]), float.Parse(Opt("--dpr") ?? "2"), Opt("--scene"), a.Contains("--pad"));
 }
-// RACER_MUTE=1 or --mute never opens an audio device; --frames N and --capture file.png let a run with SDL's dummy drivers prove the loop
-bool muted = a.Contains("--mute") || Environment.GetEnvironmentVariable("RACER_MUTE") == "1";
-int frames = int.Parse(Opt("--frames") ?? "0");
-float? rd = Opt("--render-dpr") is { } r ? float.Parse(r) : null;
-return Window.Run(frames, Opt("--capture"), muted, rd);
+Console.Error.WriteLine("Use tools/run.sh to play, or supply a diagnostic option such as --shots or --world.");
+return 2;

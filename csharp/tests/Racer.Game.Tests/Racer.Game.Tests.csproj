@@ -15,6 +15,8 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <PackageReference Include="GodotSharp" Version="4.8.0" />
+    <Compile Include="../../godot/Keyboard.cs" Link="Keyboard.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Racer.Game/Racer.Game.csproj" />

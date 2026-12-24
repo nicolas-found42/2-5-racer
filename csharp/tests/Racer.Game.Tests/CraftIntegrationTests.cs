@@ -3,7 +3,7 @@ using Racer.Game.App;
 using Racer.Game.Platform;
 using Racer.Game.Render.World3D;
 using Racer.Game.Ui;
-using SDL;
+using RacerGodot;
 
 namespace Racer.Game.Tests;
 
@@ -165,12 +165,10 @@ public class CraftIntegrationTests
     }
 
     [Fact]
-    public void NativeWindowMapsFreeRoamHotkeysAndSettingsExposesEveryFilmPreset()
+    public void GodotMapsFreeRoamHotkeysAndSettingsExposesEveryFilmPreset()
     {
-        Assert.True(Window.TryMapScancode(SDL_Scancode.SDL_SCANCODE_T, out var tCode));
-        Assert.Equal("KeyT", tCode);
-        Assert.True(Window.TryMapScancode(SDL_Scancode.SDL_SCANCODE_F, out var fCode));
-        Assert.Equal("KeyF", fCode);
+        Assert.Equal("KeyT", Keyboard.Map(Godot.Key.T));
+        Assert.Equal("KeyF", Keyboard.Map(Godot.Key.F));
 
         using var g = new Scripted();
         g.Click("settings");
@@ -365,11 +363,12 @@ public class CraftIntegrationTests
     }
 
     [Fact]
-    public void AllGameUiKeyboardCodesAreMappedInWindowScancodes()
+    public void AllGameUiKeyboardCodesAreMappedInGodot()
     {
         string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
         string uiDir = Path.Combine(repoRoot, "csharp", "src", "Racer.Game", "Ui");
-        var mapped = Window.MappedCodes.ToHashSet(StringComparer.Ordinal);
+        var mapped = Enum.GetValues<Godot.Key>().SelectMany(k => Enum.GetValues<Godot.KeyLocation>().Select(l => Keyboard.Map(k, l)))
+            .ToHashSet(StringComparer.Ordinal);
         var rx = new System.Text.RegularExpressions.Regex("\"(Key[A-Z]|Arrow(?:Up|Down|Left|Right)|Escape|Enter|NumpadEnter|Space|Tab|Slash|ShiftLeft|ShiftRight)\"");
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         int found = 0;

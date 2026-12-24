@@ -5,3 +5,4 @@ dist/
 *.user
 research/
 artifacts/
+.godot/

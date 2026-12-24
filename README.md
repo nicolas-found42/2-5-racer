@@ -4,13 +4,13 @@ Drive a VW Golf GTI out into San Diego at dusk and midnight, race two rivals thr
 
 ## Mac app
 
-2-5 Racer runs on Apple Silicon Macs (macOS 13 or later). Download `2-5-Racer-<version>-macos-arm64.zip` from the [latest release](https://github.com/nicolas-found42/2-5-racer/releases/latest), unzip it and move **2-5 Racer** to Applications.
+2-5 Racer runs on Apple Silicon Macs (macOS 14 or later for the Godot build). Download `2-5-Racer-<version>-macos-arm64.zip` from the [latest release](https://github.com/nicolas-found42/2-5-racer/releases/latest), unzip it and move **2-5 Racer** to Applications.
 
 The app is signed ad hoc and not notarised, so macOS blocks the first launch. Open it once, then go to **System Settings, Privacy & Security** and choose **Open Anyway**. Or run `xattr -dr com.apple.quarantine "/Applications/2-5 Racer.app"` once. Check the download with `shasum -a 256 -c 2-5-Racer-<version>-macos-arm64.zip.sha256`.
 
 Play with a keyboard or standard gamepad. The vibration setting controls gamepad rumble. Press **F11** for fullscreen. Progress is saved to `~/Library/Application Support/2-5 Racer/street.v1.json`.
 
-To build from source, install the .NET 10 SDK and run `dotnet run --project csharp/src/Racer.Game -c Release`. The [development guide](csharp/README.md) covers testing, packaging, and the game data.
+To build from source, install the .NET 10 SDK and run `tools/run.sh`. This downloads the pinned Godot 4.8 .NET editor on first use. To move roads or buildings, open the [city editor](csharp/README.md#edit-the-city) with `tools/run.sh --edit-city`. The [development guide](csharp/README.md) covers testing, packaging, and the game data.
 
 ## Your first drive
 
