@@ -17,6 +17,10 @@ public partial class Drive : Node3D
     private City? _city;
     private Camera3D? _camera;
     private Vehicle? _player;
+    private readonly List<Vehicle> _rivals = [];
+    private RoadEffects? _effects;
+    private Film? _film;
+    private bool _race;
     private Hud? _hud;
     private Run? _current;
 
@@ -30,12 +34,15 @@ public partial class Drive : Node3D
         {
             var args = OS.GetCmdlineUserArgs().ToList();
             _smoke = args.Contains("--smoke");
+            _race = args.Contains("--race");
             if (args.IndexOf("--capture") is int i && i >= 0) _capture = args[i + 1];
             bool muted = Env.GetEnvironmentVariable("RACER_MUTE") == "1" || args.Contains("--mute");
             GD.Print($"display={DisplayServer.GetName()} audio={AudioServer.GetDriverName()} muted={muted}");
             string data = Env.GetEnvironmentVariable("RACER_DATA") ?? (OS.HasFeature("editor")
                 ? Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "..", "data"))
                 : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "..", "Resources", "data")));
+            if ((_smoke || _capture != null) && string.IsNullOrEmpty(Env.GetEnvironmentVariable("RACER_SAVE_DIR")))
+                throw new InvalidOperationException("Set RACER_SAVE_DIR to a scratch folder for scripted drives");
             _host = new Host(data, new Synth(), new Save(Save.DefaultPath()));
             GetWindow().MinSize = new(800, 520);
             Layout();
@@ -44,12 +51,15 @@ public partial class Drive : Node3D
             if (!_smoke)
             {
                 _city = new City(this, data);
+                _effects = new RoadEffects(this);
                 _camera = new Camera3D { Near = 0.2f, Far = 2500 };
                 AddChild(_camera);
+                _film = new Film(this);
                 _hud = new Hud(this);
             }
             if (!muted || (_smoke && AudioServer.GetDriverName() == "Dummy")) _audio = new EngineSound(this, App.Audio);
-            App.DriveFreeRoam("gt_simulation_tsoon", new Place { X = 1236 * 7.5, Y = 1587 * 7.5, A = Math.PI / 2 });
+            if (_race) App.Drive(Street.Races[0], null);
+            else App.DriveFreeRoam("gt_simulation_tsoon", new Place { X = 1236 * 7.5, Y = 1587 * 7.5, A = Math.PI / 2 });
 
         }
         catch (Exception ex) { Fail(ex); }
@@ -93,9 +103,24 @@ public partial class Drive : Node3D
         {
             _player?.Body.QueueFree();
             _player = new Vehicle(this, App.Meshes.Get(c.Spec.Id)!, CarModel.Get(c.Spec.Id, c.PaintIndex), 2048);
+            foreach (var rival in _rivals) rival.Body.QueueFree();
+            _rivals.Clear();
+            foreach (var r in run.Rivals)
+                _rivals.Add(new Vehicle(this, App.Meshes.Get(r.CarId)!, CarModel.Get(r.CarId, r.Paint), 1024));
             _current = run;
         }
         _player!.Place(c.X, c.Y, c.Z, c.A, c.Pitch - c.SlopePitch, c.Roll - c.SlopeRoll, c.WheelSpin, c.WheelSteer, c.Brk);
+        _player.Body.Visible = c.Sink < .2;
+        Span<double> spin = stackalloc double[4];
+        for (int i = 0; i < run.Rivals.Count; i++)
+        {
+            var r = run.Rivals[i];
+            var (pitch, roll) = App.World.SanDiego!.SlopeAt(r.X, r.Y, r.A);
+            spin.Fill(r.WheelSpin);
+            _rivals[i].Place(r.X, r.Y, 0, r.A, pitch, roll, spin, r.WheelSteer, 0);
+        }
+        _effects!.Update(run, App.R.P, App.State == GameState.Attract);
+        _film!.Update(App.R.World3D.Film, c);
         _city!.Illuminate(_player.Body.Position);
         var cam = App.R.World3D.Cam;
         _camera!.Fov = (float)cam.FovYDeg;
@@ -106,8 +131,31 @@ public partial class Drive : Node3D
     {
         _frames++;
         if (_frames == 1) _controls!.Handle(new InputEventKey { PhysicalKeycode = Key.W, Pressed = true });
-        if (_frames < (_smoke ? 180 : 12)) return;
-        if (run.Car.Speed <= 0 || !run.FreeRoam || App.Meshes.Get(run.Car.Spec.Id) == null) throw new InvalidDataException("Drive failed");
+        if (_race)
+        {
+            if (run.Rivals.Count != 2 || run.Event == null) throw new InvalidDataException("Race grid missing");
+            if (_smoke)
+            {
+                if (_frames < 230) return;
+                if (run.State != RunState.Run || run.Car.Speed <= 0 || run.Rivals[0].Travel <= 24)
+                    throw new InvalidDataException("Countdown did not start the race");
+                // Exercise real gate transitions and banking without depending on an AI driver winning.
+                for (int i = 0; i < run.Event.Gates!.Length; i++)
+                {
+                    run.Car.X = run.Target.X; run.Car.Y = run.Target.Y; run.Car.Lerp = false;
+                    App.StepGame(Sim.Dt);
+                }
+                if (App.State != GameState.Results || !App.Save.D.Street.ContainsKey(run.Event.Id))
+                    throw new InvalidDataException("Race result missing");
+                GD.Print($"Results OK: {run.Gate} gates, {run.Rivals.Count} rivals");
+            }
+            else if (_frames < 32) return;
+        }
+        else
+        {
+            if (_frames < (_smoke ? 180 : 12)) return;
+            if (run.Car.Speed <= 0 || !run.FreeRoam || App.Meshes.Get(run.Car.Spec.Id) == null) throw new InvalidDataException("Drive failed");
+        }
         if (_capture != null)
         {
             using var image = GetViewport().GetTexture().GetImage();
