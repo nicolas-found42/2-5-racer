@@ -10,6 +10,7 @@ internal sealed class City
     private readonly Node3D _root;
     private readonly List<GpuLight> _lamps;
     private readonly Dictionary<int, Light3D> _active = [];
+    private bool _shadows;
     private V3 _last = new(float.MaxValue);
 
     // Map coordinates are east, south, up. Godot has Y up and uses metres.
@@ -101,10 +102,11 @@ internal sealed class City
     }
 
     // Keep nearby lamps alive across frames. Only refresh the fringe after travelling ten metres.
-    public void Illuminate(Vector3 position)
+    public void Illuminate(Vector3 position, bool enableShadows)
     {
         var at = new V3(position.X, position.Z, position.Y);
-        if (V3.DistanceSquared(at, _last) < 100) return;
+        if (V3.DistanceSquared(at, _last) < 100 && _shadows == enableShadows) return;
+        _shadows = enableShadows;
         _last = at;
         var next = Enumerable.Range(0, _lamps.Count).Where(i => V3.DistanceSquared(_lamps[i].Pos, at) < 260 * 260)
             .OrderBy(i => V3.DistanceSquared(_lamps[i].Pos, at)).Take(480).ToArray();
@@ -131,7 +133,7 @@ internal sealed class City
                 if (l.Cone > 0) g.LookAt(g.Position + G(l.Dir), Vector3.Back);
                 _active.Add(i, g);
             }
-            g.ShadowEnabled = l.Cone > 0 && shadows++ < 10;
+            g.ShadowEnabled = enableShadows && l.Cone > 0 && shadows++ < 10;
         }
     }
 }

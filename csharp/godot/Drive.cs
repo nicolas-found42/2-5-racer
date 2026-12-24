@@ -21,6 +21,7 @@ public partial class Drive : Node3D
     private RoadEffects? _effects;
     private Film? _film;
     private bool _race;
+    private MenuTour? _tour;
     private Hud? _hud;
     private Run? _current;
 
@@ -35,7 +36,8 @@ public partial class Drive : Node3D
             var args = OS.GetCmdlineUserArgs().ToList();
             _smoke = args.Contains("--smoke");
             _race = args.Contains("--race");
-            if (args.IndexOf("--capture") is int i && i >= 0) _capture = args[i + 1];
+            int i = args.IndexOf("--capture");
+            if (i >= 0) _capture = args[i + 1];
             bool muted = Env.GetEnvironmentVariable("RACER_MUTE") == "1" || args.Contains("--mute");
             GD.Print($"display={DisplayServer.GetName()} audio={AudioServer.GetDriverName()} muted={muted}");
             string data = Env.GetEnvironmentVariable("RACER_DATA") ?? (OS.HasFeature("editor")
@@ -48,6 +50,14 @@ public partial class Drive : Node3D
             Layout();
             _host.Boot();
             _controls = new Controls(App);
+            _controls.Bind(GetWindow());
+            App.Ui.Exit = Quit;
+            int tour = args.IndexOf("--tour");
+            if (tour >= 0)
+            {
+                if (string.IsNullOrEmpty(Env.GetEnvironmentVariable("RACER_SAVE_DIR"))) throw new InvalidOperationException("Use a scratch save");
+                _tour = new MenuTour(App, _controls, args[tour + 1]);
+            }
             if (!_smoke)
             {
                 _city = new City(this, data);
@@ -59,7 +69,7 @@ public partial class Drive : Node3D
             }
             if (!muted || (_smoke && AudioServer.GetDriverName() == "Dummy")) _audio = new EngineSound(this, App.Audio);
             if (_race) App.Drive(Street.Races[0], null);
-            else App.DriveFreeRoam("gt_simulation_tsoon", new Place { X = 1236 * 7.5, Y = 1587 * 7.5, A = Math.PI / 2 });
+            else if (_smoke || _capture != null) App.DriveFreeRoam("gt_simulation_tsoon", new Place { X = 1236 * 7.5, Y = 1587 * 7.5, A = Math.PI / 2 });
 
         }
         catch (Exception ex) { Fail(ex); }
@@ -90,19 +100,25 @@ public partial class Drive : Node3D
             _audio?.Fill();
             if (_host.UiChanged) _hud?.Update(_host.UiBitmap);
             if (App.IsLoading || App.Run is not { } run) return;
-            if (_city != null) DrawWorld(run);
+            if (_city != null)
+            {
+                GetViewport().Disable3D = App.Ui.CoversWorld;
+                if (!App.Ui.CoversWorld) DrawWorld(run, dt);
+            }
+            if (_tour != null && _tour.Step(GetViewport())) Quit();
             if (_smoke || _capture != null) Verify(run);
         }
         catch (Exception ex) { Fail(ex); }
     }
 
-    private void DrawWorld(Run run)
+    private void DrawWorld(Run run, double dt)
     {
         var c = run.Car;
         if (_current != run)
         {
             _player?.Body.QueueFree();
-            _player = new Vehicle(this, App.Meshes.Get(c.Spec.Id)!, CarModel.Get(c.Spec.Id, c.PaintIndex), 2048);
+            var (mesh, model) = CarKit.Resolve(App.Meshes.Get(c.Spec.Id)!, CarModel.Get(c.Spec.Id, c.PaintIndex), App.R.PlayerLook?.Invoke(c.Spec.Id));
+            _player = new Vehicle(this, mesh, model, 2048);
             foreach (var rival in _rivals) rival.Body.QueueFree();
             _rivals.Clear();
             foreach (var r in run.Rivals)
@@ -121,8 +137,11 @@ public partial class Drive : Node3D
         }
         _effects!.Update(run, App.R.P, App.State == GameState.Attract);
         _film!.Update(App.R.World3D.Film, c);
-        _city!.Illuminate(_player.Body.Position);
+        _city!.Illuminate(_player.Body.Position, App.R.V.Quality > .5);
         var cam = App.R.World3D.Cam;
+        if (App.State == GameState.Attract) cam.Update(App.World, run, App.R.Cam, dt, true, false, (int)_host.W, (int)_host.H);
+        float limit = App.R.V.Quality > .5 ? 2304000 : 1300000;
+        GetViewport().Scaling3DScale = Math.Min(1, MathF.Sqrt(limit / (_host.W * _host.H)));
         _camera!.Fov = (float)cam.FovYDeg;
         _camera.LookAtFromPosition(City.Ground(cam.EyeX, cam.EyeY, cam.EyeZ), City.Ground(cam.LookX, cam.LookY, cam.LookZ));
     }
@@ -168,6 +187,11 @@ public partial class Drive : Node3D
         }
         if (_smoke && _audio?.Submitted > 0 != true) throw new InvalidDataException("Audio stream rejected every block");
         GD.Print($"Drive OK: {_frames} frames, {run.Car.Spec.Id}, speed {run.Car.Speed:F2}");
+        Quit();
+    }
+
+    private void Quit()
+    {
         _audio?.Dispose(); _audio = null;
         SetProcess(false);
         GetTree().CreateTimer(.12).Timeout += () => GetTree().Quit();

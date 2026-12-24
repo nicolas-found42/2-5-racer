@@ -33,6 +33,16 @@ internal sealed class Vehicle
         }
         _material.SetShaderParameter("color_tex", Texture(skin.Color, skin.Size));
         _material.SetShaderParameter("material_tex", Texture(skin.Material, skin.Size / 2));
+        _material.SetShaderParameter("finish", model.Shade?.Finish ?? 0);
+        if (model.Shade is { Neon: >= 0 } shade)
+        {
+            int rgb = shade.Neon;
+            Body.AddChild(new OmniLight3D
+            {
+                Position = Vector3.Up * .18f, OmniRange = 3.4f, LightEnergy = 12,
+                LightColor = Color.Color8((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)
+            });
+        }
         Body.Mesh = City.Make(p, normal, uv, col);
         Body.MaterialOverride = _material;
         Body.CustomAabb = new(new(-8, -3, -8), new(16, 10, 16));
