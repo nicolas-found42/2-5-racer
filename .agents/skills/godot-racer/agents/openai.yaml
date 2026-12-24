@@ -1,0 +1,4 @@
+interface:
+  display_name: "Godot Racer"
+  short_description: "Edit and verify 2-5 Racer scenes and driving behavior"
+  default_prompt: "Use $godot-racer to reproduce a driving issue in 2-5 Racer and verify the fix in Godot."
