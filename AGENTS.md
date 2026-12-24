@@ -12,3 +12,4 @@
 - **Invariant globalization:** `csharp/Directory.Build.props` sets `<InvariantGlobalization>true</InvariantGlobalization>` and `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` for both app and tests. `string.Normalize` is a no-op under invariant mode—use explicit folding (see `CraftSearch.cs`).
 - **Pre-commit hook:** Enable once per clone with `git config core.hooksPath .githooks`.
 - **Headless visual probes:** Use `Racer.dll` CLI flags (`--car3d`, `--parts`, `--shots`, `--view`) instead of scaffolding throwaway `.csproj` harnesses.
+- **Handling, clipping, wheel or sound changes:** run `tools/playtest.py run` before and after, then `compare`. Look at the pictures, save verdicts with `note`, and finish with `done`.
