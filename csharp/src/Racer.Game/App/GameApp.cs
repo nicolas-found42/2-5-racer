@@ -24,6 +24,7 @@ public sealed partial class GameApp : IEffects
     public GameState State = GameState.Boot;
     public double Time, Acc, Fps = 60, Last;
     public Input Inp;
+    public double SimulationMs { get; private set; }
     private (Place? Ev, Place? Location, bool Title, Task Ready)? _pending;
 
     public GameApp(Save save, MeshStore meshes, Synth audio)
@@ -177,7 +178,13 @@ public sealed partial class GameApp : IEffects
         if (_pending is { Ready.IsCompleted: true }) FinishDrive();
         Ui.Update(dt);
         if (World == null || Run == null || State == GameState.Loading) return;
-        if (State == GameState.Race) StepGame(dt);
+        SimulationMs = 0;
+        if (State == GameState.Race)
+        {
+            double start = Now();
+            StepGame(dt);
+            SimulationMs = (Now() - start) * 1000;
+        }
         if (State == GameState.Attract)
         {
             R.Cam.Ang = -.55 + .15 * Math.Sin(now * 1000 / 5200);

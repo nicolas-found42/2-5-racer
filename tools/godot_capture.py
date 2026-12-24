@@ -27,7 +27,7 @@ def main():
         else:
             cmd = ["xvfb-run", "-a", engine, "--display-driver", "x11", "--rendering-driver", "vulkan"]
         env = dict(os.environ, RACER_SAVE_DIR=saves, RACER_MUTE="1", SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
-        return subprocess.run([*cmd, "--audio-driver", "Dummy", "--path", "csharp/godot", *args], env=env, timeout=180).returncode
+        return subprocess.run([*cmd, "--audio-driver", "Dummy", "--path", "csharp/godot", *args], env=env, timeout=int(os.environ.get("RACER_CAPTURE_TIMEOUT", "180"))).returncode
 
 
 if __name__ == "__main__":

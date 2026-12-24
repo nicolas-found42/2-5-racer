@@ -137,3 +137,23 @@ This checks the signature of a packaged zip and runs the game from it, with no w
 CI packages the game on every pull request and every push to `main`. Pushing a tag such as `v1.0.0` attaches the zip to a GitHub release. After that, or when you start the workflow by hand, CI also runs `try_macos.sh` on a Mac. That job can wait a long time for a runner and nothing depends on it, so if it does not finish, run the script on your own Mac.
 
 The app is ad-hoc signed, not notarised. See the README for how to open it.
+
+## Automated Godot drives
+
+From the repository root, use a fresh output directory for each drive. All runs use scratch saves, muted audio and a private rendering context. Omit `--out` for a new directory in `artifacts/drives`.
+
+```sh
+python3 tools/godot_play.py race --race 1 --physics --out artifacts/lap
+python3 tools/godot_play.py --replay artifacts/lap --out artifacts/replay
+python3 tools/godot_play.py --compare artifacts/lap artifacts/replay
+python3 tools/godot_play.py drive --car ford_gt --at 1236 1587 90 --hour 12 --weather clear
+python3 tools/godot_play.py route --point 1236 1587 --point 1236 1660 --physics
+python3 tools/godot_play.py drift --views chase front side top --video --size 800x520
+python3 tools/godot_play.py crash --weather fog
+```
+
+Positions are east and south in metres, heading in degrees clockwise from east. Use a catalog ID for `--car`. The default Cobra aims at a nearby building in crash mode. Supply `--at` to reproduce a particular straight impact. Drift applies steering and handbrake at fixed times. Route follows the given polyline in order or the selected race line. Race drives the actual event with two rivals. Neither uses teleports. The run fails if the driver cannot meet the objective within `--frames` (60 per simulated second). Use reachable waypoints. Steering performance varies by car and layout.
+
+A run keeps its inputs in `script.json`, per-frame telemetry in `drive.csv` and results in `result.json`. Rendered runs save a PNG at the end of each camera interval. Views divide the frame budget equally. The last view in use is captured on early completion. Optional video uses ffmpeg and records every other frame. Use short clips for video because intermediate PNGs need disk space.
+
+Compare identical scripts on the same machine. Frame rate measures wall time between presented steps including capture work, after up to ten warmup frames. In physics mode it measures processing throughput only. Simulation time covers GameApp.StepGame including its effects. Memory is resident process memory sampled every 30 frames. Compare single-view runs without video for timing. Inspect the images separately for lighting and camera regressions.

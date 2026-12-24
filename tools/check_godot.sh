@@ -18,6 +18,10 @@ RACER_SAVE_DIR="$work/layout" "$engine" --headless --audio-driver Dummy --path c
   --quit-after 600 -- --check-layout 2>&1 | tee "$work/layout.log"
 grep -q 'City edits survived' "$work/layout.log"
 if grep -Eq 'ERROR:|Exception:' "$work/layout.log"; then exit 1; fi
+# Unlike the gate banking smoke below, this car must actually drive the entire course.
+python3 tools/godot_play.py race --physics --out "$work/lap"
+python3 tools/godot_play.py --replay "$work/lap" --out "$work/replay"
+cmp "$work/lap/drive.csv" "$work/replay/drive.csv"
 smoke --race
 grep -q 'Results OK:' "$work/log"
 save="$RACER_SAVE_DIR/street.v1.json"

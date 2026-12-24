@@ -28,6 +28,7 @@ public partial class Drive : Node3D
     private int _frames;
     private string? _capture;
     private bool _smoke;
+    private PlaySession? _play;
 
     public override void _Ready()
     {
@@ -56,7 +57,9 @@ public partial class Drive : Node3D
             }
 #endif
             SanDiegoMap.UseLayout(layout.ReadMap());
-            _host = new Host(data, new Synth(), new Save(Save.DefaultPath()));
+            int play = args.IndexOf("--play");
+            string save = play < 0 ? Save.DefaultPath() : Path.Combine(args[play + 1], "scratch", "street.v1.json");
+            _host = new Host(data, new Synth(), new Save(save));
             GetWindow().MinSize = new(800, 520);
             Layout();
             _host.Boot();
@@ -71,9 +74,11 @@ public partial class Drive : Node3D
                 if (string.IsNullOrEmpty(Env.GetEnvironmentVariable("RACER_SAVE_DIR"))) throw new InvalidOperationException("Use a scratch save");
                 _tour = new MenuTour(App, _controls, args[tour + 1]);
             }
-            if (!_smoke)
+            if (play >= 0) _play = new PlaySession(App, args[play + 1]);
+            if (!_smoke && _play?.Physics != true)
             {
                 _city = new City(this, data);
+                _play?.Setup(_city);
                 _effects = new RoadEffects(this);
                 _camera = new Camera3D { Near = 0.2f, Far = 2500 };
                 AddChild(_camera);
@@ -94,7 +99,7 @@ public partial class Drive : Node3D
         if (size.X > 0 && size.Y > 0 && (_host.W != size.X || _host.H != size.Y)) _host.Resize(size.X, size.Y, 1);
     }
 
-    public override void _Input(InputEvent input) => _controls?.Handle(input);
+    public override void _Input(InputEvent input) { if (_play == null) _controls?.Handle(input); }
 
     public override void _Notification(int what)
     {
@@ -107,9 +112,16 @@ public partial class Drive : Node3D
         try
         {
             Layout();
-            _controls!.Poll();
-            double dt = _smoke || _capture != null ? 1.0 / 60 : delta;
-            _host.Step(App.Last + dt, world: false);
+            if (_play != null)
+            {
+                if (App.Run != null && _play.Readback(GetViewport(), App.Run)) { Quit(); return; }
+                _play.Input(App);
+                App.Last = 0;
+            }
+            else _controls!.Poll();
+            double dt = _smoke || _capture != null || _play != null ? 1.0 / 60 : delta;
+            _host.Step(App.Last + dt, world: false, menus: _play?.Physics != true);
+            if (App.Run != null && !App.IsLoading) _play?.Sample(App.Run, App.SimulationMs);
             _audio?.Fill();
             if (_host.UiChanged) _hud?.Update(_host.UiBitmap);
             if (App.IsLoading || App.Run is not { } run) return;
@@ -157,6 +169,7 @@ public partial class Drive : Node3D
         GetViewport().Scaling3DScale = Math.Min(1, MathF.Sqrt(limit / (_host.W * _host.H)));
         _camera!.Fov = (float)cam.FovYDeg;
         _camera.LookAtFromPosition(City.Ground(cam.EyeX, cam.EyeY, cam.EyeZ), City.Ground(cam.LookX, cam.LookY, cam.LookZ));
+        _play?.View(_camera, _player.Body.Position, c);
     }
 
     private void Verify(Run run)
@@ -217,5 +230,5 @@ public partial class Drive : Node3D
         GetTree().Quit(1);
     }
 
-    public override void _ExitTree() { _audio?.Dispose(); _host?.Dispose(); }
+    public override void _ExitTree() { _audio?.Dispose(); _play?.Dispose(); _host?.Dispose(); }
 }
