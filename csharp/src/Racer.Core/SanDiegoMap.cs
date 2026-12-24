@@ -17,9 +17,10 @@ public readonly record struct SdPalm(float X, float Y, float Z, float Height);
 /// collision wall footprints + supplemental urban blocks, streetlamps, and .rac race circuits).
 /// Includes spatial-grid NearestNode lookup, node degrees for junction rendering, and zero-alloc A* route caching.
 /// </summary>
-public sealed class SanDiegoMap
+public sealed partial class SanDiegoMap
 {
-    public static SanDiegoMap Current { get; } = Load();
+    private static readonly SanDiegoMap Original = Load();
+    public static SanDiegoMap Current { get; private set; } = Original;
 
     public float MapW { get; private set; }
     public float MapH { get; private set; }
@@ -65,7 +66,7 @@ public sealed class SanDiegoMap
     [ThreadStatic] private static int[]? _stamp;
     [ThreadStatic] private static int _gen;
     [ThreadStatic] private static PriorityQueue<int, float>? _pq;
-    [ThreadStatic] private static (int U, int V, int Dst, List<Pt> ChainU, float CostU, List<Pt> ChainV, float CostV)? _routeCache;
+    [ThreadStatic] private static (SanDiegoMap Map, int U, int V, int Dst, List<Pt> ChainU, float CostU, List<Pt> ChainV, float CostV)? _routeCache;
 
     private static SanDiegoMap Load()
     {
@@ -276,7 +277,10 @@ public sealed class SanDiegoMap
     {
         int ix = Math.Clamp((int)(x / CellU), 0, GridW - 1);
         int iy = Math.Clamp((int)(y / CellU), 0, GridH - 1);
-        return (SanDiegoSurface)Surface[iy * GridW + ix];
+        var surface = (SanDiegoSurface)Surface[iy * GridW + ix];
+        if (_addedRoads?.Contains(x, y) == true) return SanDiegoSurface.Road;
+        if (surface == SanDiegoSurface.Road && _removedRoads?.Contains(x, y) == true) return SanDiegoSurface.CityBlock;
+        return surface;
     }
 
     /// <summary>O(1) spatial-grid nearest road node lookup with expanding ring fallback.</summary>
@@ -357,7 +361,7 @@ public sealed class SanDiegoMap
 
         List<Pt> chainU, chainV;
         float costU, costV;
-        if (_routeCache is { } hit && hit.U == u && hit.V == v && hit.Dst == dst)
+        if (_routeCache is { } hit && hit.Map == this && hit.U == u && hit.V == v && hit.Dst == dst)
         {
             chainU = hit.ChainU; costU = hit.CostU;
             chainV = hit.ChainV; costV = hit.CostV;
@@ -366,7 +370,7 @@ public sealed class SanDiegoMap
         {
             (chainU, costU) = ComputeNodeChain(u, dst);
             (chainV, costV) = v == u ? (chainU, costU) : ComputeNodeChain(v, dst);
-            _routeCache = (u, v, dst, chainU, costU, chainV, costV);
+            _routeCache = (this, u, v, dst, chainU, costU, chainV, costV);
         }
 
         double dU = Sim.Hypot(Nodes[u].X - ax, Nodes[u].Y - ay) + costU;

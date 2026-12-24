@@ -10,7 +10,7 @@ The app is signed ad hoc and not notarised, so macOS blocks the first launch. Op
 
 Play with a keyboard or standard gamepad. The vibration setting controls gamepad rumble. Press **F11** for fullscreen. Progress is saved to `~/Library/Application Support/2-5 Racer/street.v1.json`.
 
-To build from source, install the .NET 10 SDK and run `tools/run.sh`. This downloads the pinned Godot 4.8 .NET editor on first use. The [development guide](csharp/README.md) covers testing, packaging, and the game data.
+To build from source, install the .NET 10 SDK and run `tools/run.sh`. This downloads the pinned Godot 4.8 .NET editor on first use. To move roads or buildings, open the [city editor](csharp/README.md#edit-the-city) with `tools/run.sh --edit-city`. The [development guide](csharp/README.md) covers testing, packaging, and the game data.
 
 ## Your first drive
 

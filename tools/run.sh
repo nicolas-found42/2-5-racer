@@ -9,4 +9,8 @@ dotnet build csharp/godot/RacerGodot.csproj -v q
 flags=(--path csharp/godot)
 if [[ "${RACER_MUTE:-}" = 1 || " $* " = *" --mute "* ]]; then flags+=(--audio-driver Dummy); fi
 if [[ "${SDL_VIDEO_DRIVER:-}" = dummy ]]; then flags+=(--headless); fi
+if [[ "${1:-}" = --edit-city ]]; then
+  if [[ "${SDL_VIDEO_DRIVER:-}" = dummy ]]; then flags+=(--quit-after 70); fi
+  exec "$engine" "${flags[@]}" --editor res://city.tscn
+fi
 exec "$engine" "${flags[@]}" -- "$@"

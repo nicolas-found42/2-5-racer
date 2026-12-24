@@ -45,6 +45,17 @@ public partial class Drive : Node3D
                 : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "..", "Resources", "data")));
             if ((_smoke || _capture != null) && string.IsNullOrEmpty(Env.GetEnvironmentVariable("RACER_SAVE_DIR")))
                 throw new InvalidOperationException("Set RACER_SAVE_DIR to a scratch folder for scripted drives");
+            var layout = GetNode<CityLayout>("City");
+#if TOOLS
+            if (args.Contains("--check-layout"))
+            {
+                layout.CheckRoundTrip(Env.GetEnvironmentVariable("RACER_SAVE_DIR") ?? throw new ArgumentException("Use a scratch folder"));
+                SetProcess(false);
+                GetTree().Quit();
+                return;
+            }
+#endif
+            SanDiegoMap.UseLayout(layout.ReadMap());
             _host = new Host(data, new Synth(), new Save(Save.DefaultPath()));
             GetWindow().MinSize = new(800, 520);
             Layout();

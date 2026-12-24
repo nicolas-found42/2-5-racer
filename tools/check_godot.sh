@@ -14,6 +14,10 @@ smoke() {
   grep -q 'Drive OK:' "$work/log"
   if grep -Eq 'ERROR:|Exception:' "$work/log"; then exit 1; fi
 }
+RACER_SAVE_DIR="$work/layout" "$engine" --headless --audio-driver Dummy --path csharp/godot \
+  --quit-after 600 -- --check-layout 2>&1 | tee "$work/layout.log"
+grep -q 'City edits survived' "$work/layout.log"
+if grep -Eq 'ERROR:|Exception:' "$work/layout.log"; then exit 1; fi
 smoke --race
 grep -q 'Results OK:' "$work/log"
 save="$RACER_SAVE_DIR/street.v1.json"

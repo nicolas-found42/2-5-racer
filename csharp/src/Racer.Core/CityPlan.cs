@@ -35,7 +35,7 @@ public sealed class CityPlan
     private const double CornerRadius = 7.0;
     private const int Precision = 3;
 
-    public static CityPlan Current { get; } = new(SanDiegoMap.Current);
+    public static CityPlan Current => SanDiegoMap.Current.Plan;
 
     public readonly List<CityStreet> Streets = [];
     /// <summary>Everything cars drive on, out to the face of the kerb.</summary>

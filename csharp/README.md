@@ -6,6 +6,16 @@ The game is written in C# and packaged as an Apple Silicon macOS app.
 
 From the repository root on Apple Silicon (macOS 14+) with .NET 10 installed, run `tools/run.sh`. The script fetches and verifies the Godot 4.8 .NET editor in `artifacts/tools`, builds the C# project and starts the game. Use `tools/run.sh --mute` for silent play. The release zip includes its runtime.
 
+## Edit the city
+
+1. From the repository root run `tools/run.sh --edit-city`. Give Godot a few seconds to build the daylight preview. Open the **3D** view, select **Cursor** in the scene tree, then hover over the viewport and press **F** to focus on it. Scroll out to see the surrounding blocks.
+2. Use the move tool (**W**) and slide **Cursor** near an intersection or a building. Use the red and blue arrows for east/west and north/south.
+3. Select **City**. In the Inspector click **Edit nearest road node** or **Edit nearest building**. Godot selects a marker under **Edits**. Move that marker with the same arrows. The marker moves first, and the street or building moves when you rebuild.
+4. Select **City** again, click **Rebuild city preview**, and check the result. Keep road nodes inside the map and at least one metre from their neighbours. To undo a change, delete its marker and rebuild. For additional lighting add an **OmniLight3D** or **SpotLight3D** under **Lights**.
+5. Save the scene with **Cmd+S** on Mac. Press **F5** to drive the edited city with the game's night lighting. Export again to include the changes in a packaged app.
+
+Keep `godot/city.tscn` and its script IDs under version control. The large preview in `godot/.godot/city-preview.scn` is rebuilt when you open the scene. Edits use source indices and horizontal positions in metres. Ground height follows the terrain. Moving a junction updates the roads, route distances and tyre surfaces. Moving a building updates its collision box. Race gates, shop locations and existing street furniture stay in place, so check clearance before saving. Keep the **Edits** group at its original position.
+
 ## Diagnostics
 
 Build `dotnet build csharp/Racer.sln -c Release`, then pass these options to `dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll`. These offline tools use the software reference renderer. For the live renderer use the Godot checks below.
