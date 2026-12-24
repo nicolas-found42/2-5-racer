@@ -1,0 +1,213 @@
+{
+ "asphalt": {
+  "asset": "asphalt_05",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   1.9999996423721313,
+   1.9999996423721313
+  ],
+  "page": "https://polyhaven.com/a/asphalt_05"
+ },
+ "bark": {
+  "asset": "bark_platanus",
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   1.5000001192092896,
+   1.5000001192092896
+  ],
+  "page": "https://polyhaven.com/a/bark_platanus"
+ },
+ "brick": {
+  "asset": "red_brick_03",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   1.0,
+   1.0
+  ],
+  "page": "https://polyhaven.com/a/red_brick_03"
+ },
+ "concrete": {
+  "asset": "concrete_wall_008",
+  "authors": [
+   "Dario Barresi",
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.7100000381469727,
+   2.7100000381469727
+  ],
+  "page": "https://polyhaven.com/a/concrete_wall_008"
+ },
+ "corrugated": {
+  "asset": "corrugated_iron_02",
+  "authors": [
+   "Jenelle van Heerden",
+   "Sergej Majboroda"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.700000047683716,
+   2.700000047683716
+  ],
+  "page": "https://polyhaven.com/a/corrugated_iron_02"
+ },
+ "darkbrick": {
+  "asset": "worn_brick_wall",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.0,
+   2.0
+  ],
+  "page": "https://polyhaven.com/a/worn_brick_wall"
+ },
+ "grass": {
+  "asset": "grass_ground",
+  "authors": [
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.509999990463257,
+   2.509999990463257
+  ],
+  "page": "https://polyhaven.com/a/grass_ground"
+ },
+ "gravel": {
+  "asset": "tarred_gravel",
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.200000047683716,
+   2.200000047683716
+  ],
+  "page": "https://polyhaven.com/a/tarred_gravel"
+ },
+ "kerb": {
+  "asset": "brushed_concrete",
+  "authors": [
+   "Dario Barresi",
+   "Dimitrios Savva"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.5,
+   2.5
+  ],
+  "page": "https://polyhaven.com/a/brushed_concrete"
+ },
+ "lot": {
+  "asset": "worn_asphalt",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.0,
+   2.0
+  ],
+  "page": "https://polyhaven.com/a/worn_asphalt"
+ },
+ "metal": {
+  "asset": "blue_metal_plate",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.5,
+   2.5
+  ],
+  "page": "https://polyhaven.com/a/blue_metal_plate"
+ },
+ "palmbark": {
+  "asset": "palm_bark",
+  "authors": [
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   1.8600000143051147,
+   1.8600000143051147
+  ],
+  "page": "https://polyhaven.com/a/palm_bark"
+ },
+ "plaster": {
+  "asset": "rough_plaster_03",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   1.5,
+   1.5
+  ],
+  "page": "https://polyhaven.com/a/rough_plaster_03"
+ },
+ "sidewalk": {
+  "asset": "concrete_floor_worn_001",
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   3.0,
+   3.000000238418579
+  ],
+  "page": "https://polyhaven.com/a/concrete_floor_worn_001"
+ },
+ "stone": {
+  "asset": "white_sandstone_blocks_02",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.0,
+   2.0
+  ],
+  "page": "https://polyhaven.com/a/white_sandstone_blocks_02"
+ },
+ "stucco": {
+  "asset": "white_stucco",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   1.9980629682540894,
+   1.9980640411376953
+  ],
+  "page": "https://polyhaven.com/a/white_stucco"
+ },
+ "tile": {
+  "asset": "rectangular_facade_tiles",
+  "authors": [
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0-1.0",
+  "metres": [
+   2.0,
+   2.0
+  ],
+  "page": "https://polyhaven.com/a/rectangular_facade_tiles"
+ },
+ "water": {
+  "made by": "tools/world_textures.py"
+ }
+}

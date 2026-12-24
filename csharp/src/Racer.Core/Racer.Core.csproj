@@ -15,4 +15,8 @@
     <EmbeddedResource Include="Assets/sandiego.bin" LogicalName="sandiego.bin" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Clipper2" Version="2.0.0" />
+  </ItemGroup>
+
 </Project>

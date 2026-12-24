@@ -7,6 +7,7 @@ using Racer.Game.Platform;
 // racer --playtest <dir> --car ID [--assist full|light|off] [--no-media] [--no-video]   play one car and write its telemetry and pictures (use tools/playtest.py)
 // racer --playtest <dir> --car ID --strip shakedown|street --from S --to S [--fps N]   replay part of that drive as pictures
 // racer --playtest - --car ID --pace             time 180 real frames of that drive
+// racer --world <dir> [--at downtown;x,y,heading] [--car ID] [--seed N] [--size WxH] [--frames N]   headless pictures of the city, with a random car
 // racer                                         the game
 var a = args.ToList();
 string? Opt(string name) { int i = a.IndexOf(name); return i >= 0 && i + 1 < a.Count ? a[i + 1] : null; }
@@ -17,6 +18,11 @@ if (a.Contains("--car3d"))
     return Car3DShot.Run(Opt("--car3d")!, Opt("--car")!, Opt("--look"), double.Parse(Opt("--steer") ?? "0"),
         double.Parse(Opt("--spin") ?? "0"), double.Parse(Opt("--angle") ?? "0.62"),
         double.Parse(Opt("--dist") ?? "1.0"), int.Parse(size[0]), int.Parse(size[1]));
+}
+if (a.Contains("--world"))
+{
+    var size = (Opt("--size") ?? "1600x900").Split('x');
+    return WorldShot.Run(Opt("--world")!, Opt("--at"), Opt("--car"), Opt("--seed") is { } seed ? int.Parse(seed) : null, int.Parse(size[0]), int.Parse(size[1]), int.Parse(Opt("--frames") ?? "24"));
 }
 if (a.Contains("--playtest"))
 {
