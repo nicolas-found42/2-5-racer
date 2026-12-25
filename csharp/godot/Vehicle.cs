@@ -13,6 +13,9 @@ internal sealed class Vehicle
     private readonly ShaderMaterial _material = new() { Shader = GD.Load<Shader>("res://car.gdshader") };
     private readonly Vector4[] _rows = new Vector4[15];
     private readonly SpotLight3D[] _lights = [new(), new()];
+    private readonly MeshInstance3D[] _contact = new MeshInstance3D[4];
+    private readonly float[] _radius = new float[5];
+    private readonly Vector4[] _hubs = new Vector4[4];
     public readonly MeshInstance3D Body = new();
 
     public Vehicle(Node3D parent, CarMeshData mesh, CarModel model, int size)
@@ -27,10 +30,26 @@ internal sealed class Vehicle
         {
             var v = skin.Vertices[i];
             p[i] = new(v.Pos.X, v.Pos.Y, v.Pos.Z);
+            int corner = (int)(v.Normal >> 24);
+            if (corner != 0)
+                _radius[corner] = Math.Max(_radius[corner], (float)(_z[corner] - v.Pos.Z));
             normal[i] = new((sbyte)v.Normal / 127f, (sbyte)(v.Normal >> 8) / 127f, (sbyte)(v.Normal >> 16) / 127f);
             uv[i] = new(v.Uv.X, v.Uv.Y);
             col[i] = Color.Color8(255, 255, 255, (byte)(v.Normal >> 24));
         }
+        var shadowMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://contact.gdshader") };
+        for (int i = 0; i < 4; i++)
+        {
+            int c = i + 1;
+            _hubs[i] = new((float)x[c], (float)y[c], (float)z[c], _radius[c]);
+            _contact[i] = new MeshInstance3D
+            {
+                Mesh = new PlaneMesh { Size = new(.87f, .51f) }, MaterialOverride = shadowMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            Body.AddChild(_contact[i]);
+        }
+        _material.SetShaderParameter("hubs", _hubs);
         _material.SetShaderParameter("color_tex", Texture(skin.Color, skin.Size));
         _material.SetShaderParameter("material_tex", Texture(skin.Material, skin.Size / 2));
         _material.SetShaderParameter("finish", model.Shade?.Finish ?? 0);
@@ -65,12 +84,39 @@ internal sealed class Vehicle
         return ImageTexture.CreateFromImage(im);
     }
 
-    public void Place(double x, double y, double lift, double heading, double pitch, double roll, ReadOnlySpan<double> spin, double steer, double brake)
+    public void Ghost()
+    {
+        _material.SetShaderParameter("ghost", true);
+        Body.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        foreach (var shadow in _contact) shadow.Visible = false;
+        foreach (var lamp in _lights) lamp.Visible = false;
+    }
+
+    public void Place(double x, double y, double lift, double heading, double pitch, double roll, ReadOnlySpan<double> spin, double steer, double brake, double heave = 0, double speed = 0)
     {
         // Keep transforms local so the small wheel axes retain precision even at the edge of the map.
         var pose = new CarPose();
         pose.Place(_model, _x, _y, _z, 0, 0, 0, heading, pitch, roll, spin, steer);
-        Body.Position = City.Ground(x, y, lift) + Vector3.Up * (float)CityPlan.Current.RoadZ(x / 7.5, y / 7.5);
+        var plan = CityPlan.Current;
+        double ground = plan.RoadZ(x / 7.5, y / 7.5);
+        Body.Position = City.Ground(x, y, lift) + Vector3.Up * (float)(ground + heave);
+        for (int i = 0; i < 4; i++)
+        {
+            int row = (i + 1) * 3;
+            var h = _hubs[i];
+            if (h.W <= 0) { _contact[i].Visible = false; continue; }
+            var hub = new System.Numerics.Vector4(h.X, h.Y, h.Z, 1);
+            float dx = System.Numerics.Vector4.Dot(pose.Rows[row], hub);
+            float dy = System.Numerics.Vector4.Dot(pose.Rows[row + 1], hub);
+            float dz = System.Numerics.Vector4.Dot(pose.Rows[row + 2], hub);
+            double east = x / 7.5 + dx, south = y / 7.5 + dy;
+            float road = (float)(plan.RoadZ(east, south) + plan.KerbLift(east, south) - ground - heave);
+            float radius = (float)(h.W * _model.WorldScale / 7.5);
+            pose.Rows[row + 2].W += Math.Clamp(road + radius - dz, -.19f, .19f);
+            _contact[i].Position = new(dx, road + .014f - (float)(lift / 7.5), dy);
+            _contact[i].Rotation = new(0, -(float)(heading + (i >= 2 ? steer : 0)), 0);
+        }
+        _material.SetShaderParameter("blur", (float)Math.Clamp((speed - 8) / 20, 0, 1));
         for (int i = 0; i < _rows.Length; i++)
         {
             var r = pose.Rows[i];

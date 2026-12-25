@@ -7,6 +7,7 @@ namespace RacerGodot;
 /// <summary>Session-local tools. The host selects a temporary save before booting this mode.</summary>
 public partial class DriveLab : Control
 {
+    private string? _captureDir;
     private GameApp _app = null!;
     private Atmosphere _sky = null!;
     private Camera3D _camera = null!;
@@ -35,6 +36,7 @@ public partial class DriveLab : Control
     internal void Setup(GameApp app, CityLayout layout, Atmosphere sky, Camera3D camera, DriveTrace trace, string? captureDir)
     {
         _trace = trace;
+        _captureDir = captureDir;
         _exportRoot = captureDir ?? (OS.HasFeature("editor")
             ? Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "..", "artifacts", "telemetry"))
             : ProjectSettings.GlobalizePath("user://telemetry"));
@@ -97,6 +99,7 @@ public partial class DriveLab : Control
     public bool Handle(InputEvent input)
     {
         if (!Live) { ResumeDrive(); return false; }
+        if (LabTools(input)) return true;
         if (input is InputEventKey { Pressed: true, PhysicalKeycode: Key.F8 } mark)
         {
             if (!mark.Echo && !Reviewing) Mark();
@@ -229,8 +232,11 @@ public partial class DriveLab : Control
         if (!Live) return;
         var c = Run.Car;
         if ((_forces || _collision) && !InHistory) DebugGeometry.Draw(this, _camera, c, _player, _forces, _collision);
-        if (Notice) DrawNotice();
+        if (Notice && !Reviewing) DrawNotice();
+        if (Reviewing) ReplayLabel();
         if (!_open) return;
+        if (_editingCamera) { CameraPanel(); return; }
+        if (_tuning) { TunePanel(); return; }
         if (_tab == 2 && _page == 0) { Dashboard(); return; }
         Rect(0, 0, Width, _tab == 2 ? PanelHeight : 478, new Color("0d141df7"));
         Rect(0, 0, Width, 3, Gold);
@@ -257,8 +263,8 @@ public partial class DriveLab : Control
         if (_tab == 0)
         {
             Text(16, 288, _search ? $"Search   {_query}_" : "/   Find a car by name or ID", _search ? Gold : Mint, 14, Width - 32);
-            Text(16, 311, "Enter applies the selected action", Muted);
-            Text(16, 332, "F6  Review    F7  Save    F8  Mark", Mint, 13);
+            Text(16, 311, "Enter   Apply        F10   Chase camera", Muted);
+            Text(16, 332, "F5 Tune   F6 Review   F7 Save   F8 Mark", Mint, 12);
         }
         else Text(16, 325, _free ? "WASD · Q/E lift · Right drag to look" : "F4   Switch to free camera", Mint);
         Text(16, 357, c.Spec.Name, Paper, 16, Width - 32);

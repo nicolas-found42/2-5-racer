@@ -3,6 +3,14 @@ using static Racer.Core.Mathx;
 
 namespace Racer.Game.Render.World3D;
 
+public sealed record FollowProfile(double Height = 0, double Distance = 0, double Stiffness = 1,
+    double Rotation = 1, double Fov = 46, double Speed = 1)
+{
+    public FollowProfile Bounded() => new(Clamp(Height, -.5, 1.5), Clamp(Distance, -1.5, 3), Clamp(Stiffness, .5, 2),
+        Clamp(Rotation, 0, 1.6), Clamp(Fov, 36, 62), Clamp(Speed, 0, 1.5));
+}
+
+
 /// <summary>
 /// Authentic Midnight Club 3 perspective chase camera parameterized directly from mc3.iso
 /// (chase1/2/3 offsets, 40->60 deg speed FOV ramp, BlendTime 0.33s elastic yaw spring,
@@ -11,6 +19,7 @@ namespace Racer.Game.Render.World3D;
 /// </summary>
 public sealed class ChaseCam3D
 {
+    public FollowProfile Profile { get; set; } = new();
     public double EyeX, EyeY, EyeZ;
     public double LookX, LookY, LookZ;
     public double RightX, RightY, RightZ;
@@ -71,15 +80,15 @@ public sealed class ChaseCam3D
         double hOff = Clamp(heightM - 1.47, -0.45, 1.25);
 
         double rearGapM = (legacyCam.Tight ? 4.15 : legacyCam.Fixed ? 6.95 : 5.05) + tallExtra * (legacyCam.Tight ? 0.72 : 0.78);
-        double baseDistM = halfLenM + rearGapM;
-        double baseEyeHM = (legacyCam.Tight ? 1.65 : legacyCam.Fixed ? 2.70 : 2.02) + hOff * 0.50;
+        double baseDistM = halfLenM + rearGapM + Profile.Distance;
+        double baseEyeHM = (legacyCam.Tight ? 1.65 : legacyCam.Fixed ? 2.70 : 2.02) + hOff * 0.50 + Profile.Height;
         double baseLookHM = (legacyCam.Tight ? 1.02 : legacyCam.Fixed ? 1.42 : 1.18) + hOff * 0.40;
         double lookAheadM = (legacyCam.Tight ? 2.5 : legacyCam.Fixed ? 3.6 : 3.0) + Math.Max(0, halfLenM - 1.9) * 0.35;
 
         double speedMps = car.Speed / U;
         double velAng = car.Speed > 22 && car.Vf > -8 ? Math.Atan2(car.Vy, car.Vx) : car.A;
         // Blend between car heading and velocity vector so drifts swing the car visibly across the frame!
-        double driftBlend = car.Hb ? 0.58 : 0.34;
+        double driftBlend = (.34 + .24 * Math.Max(car.HbFiltered, car.SlideAmt)) * Profile.Rotation;
         double targetYaw = car.A + AngDiff(velAng, car.A) * driftBlend;
         if (car.Vf < -18) targetYaw = car.A; // reversing keeps camera behind tail smoothly
 
@@ -90,14 +99,14 @@ public sealed class ChaseCam3D
             _yawVel = 0;
             _latOffset = 0;
             _distCur = baseDistM * U;
-            _fovCur = 44.0;
+            _fovCur = Profile.Fov;
             _joltT = 0;
         }
         else
         {
             // Craft ease exact analytical critically-damped yaw spring (unconditionally stable across 30/60/120/144 Hz!)
             double omega = legacyCam.Tight ? 7.8 : legacyCam.Fixed ? 5.8 : 6.6;
-            CraftSpring.Critical(omega).StepAngle(ref Yaw, ref _yawVel, targetYaw, dt);
+            CraftSpring.Critical(omega * Profile.Stiffness).StepAngle(ref Yaw, ref _yawVel, targetYaw, dt);
 
             // Clamp total camera lag relative to actual car heading (keeps lively <=32 deg corner flank reveal without runaway lag)
             double maxCarLag = legacyCam.Tight ? 0.42 : 0.56;
@@ -111,18 +120,18 @@ public sealed class ChaseCam3D
 
         // MC3 speed-scaled FOV (44 -> 62 deg over 15 -> 65 m/s) + +7 deg Nitrous surge
         double speedT = Clamp((speedMps - 12.0) / 52.0, 0, 1);
-        double targetFov = 44.0 + 18.0 * speedT + car.NitroT * 7.5;
+        double targetFov = Math.Min(85, Profile.Fov + (16 * speedT + car.NitroT * 7.5) * Profile.Speed);
         _fovCur += (targetFov - _fovCur) * (snap ? 1 : Math.Min(1, dt * 8.5));
         FovYDeg = _fovCur;
 
         // MC3 dynamic follow distance: brake dive-in, accel pullback, nitrous kick
-        double surgeM = car.Thr * 0.48 * speedT - car.Brk * 0.55 + car.NitroT * 0.72;
+        double surgeM = Profile.Speed * (.35 * speedT + Clamp(car.Ax / 12, -.55, .45) + car.NitroT * .72);
         double targetDist = (baseDistM + surgeM) * U;
         double distRate = targetDist > _distCur ? 5.5 : 8.5; // MC3 AppInc vs AppDec asymmetry
-        _distCur += (targetDist - _distCur) * (snap ? 1 : Math.Min(1, dt * distRate));
+        _distCur += (targetDist - _distCur) * (snap ? 1 : Math.Min(1, dt * distRate * Profile.Stiffness));
 
         // Lateral apex swing (MC3 DriftDelay 0.30s): shift look target into the turn so the inside apex opens up!
-        double targetLat = Clamp(car.Steer * 0.55 + car.DriftAngle * 1.15, -1.0, 1.0) * (0.95 * U) * Clamp(speedMps / 16.0, 0, 1);
+        double targetLat = Clamp(car.Steer * .35 + car.W * .55 + car.DriftAngle * 1.15, -1.0, 1.0) * (0.95 * U) * Profile.Rotation * Clamp(speedMps / 16.0, 0, 1);
         _latOffset += (targetLat - _latOffset) * (snap ? 1 : Math.Min(1, dt * 3.4));
 
         // Driving rumble (MC3 default.camfx) & impact jolt
@@ -137,10 +146,16 @@ public sealed class ChaseCam3D
         double cy = Math.Cos(Yaw), sy = Math.Sin(Yaw);
         double rx = -sy, ry = cy; // camera-right in XY ground plane
 
-        double groundZ = car.GroundZ + car.Z;
+        double groundZ = car.GroundZ + car.Z + car.HeaveM * U * .35;
         LookX = car.X + cy * (lookAheadM * U) + rx * (_latOffset * 0.65);
         LookY = car.Y + sy * (lookAheadM * U) + ry * (_latOffset * 0.65);
         LookZ = groundZ + baseLookHM * U + car.SlopePitch * (1.8 * U);
+
+        if (world.SanDiego is { } hills)
+        {
+            double rise = hills.HeightAt(LookX + cy * 5 * U, LookY + sy * 5 * U) - groundZ;
+            LookZ += Clamp(rise * .24, -.3 * U, .5 * U);
+        }
 
         // Compute ideal eye position behind camera yaw (apply rumble in camera-right space, never world-X!)
         double idealX = car.X - cy * _distCur - rx * (_latOffset * 0.35 - jx);

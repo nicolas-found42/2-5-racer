@@ -30,6 +30,7 @@ internal sealed class City
         mat.SetShaderParameter("surface_map", Materials(data, "surface"));
         mat.SetShaderParameter("layer_scale", Layers.Metres);
         AddBlocks(root.GetNode<Node3D>("Blocks"), mesh, mat);
+        Landmarks.Place(_root, plan);
     }
 
     public static void AddBlocks(Node3D root, CityMesh mesh, Material mat)

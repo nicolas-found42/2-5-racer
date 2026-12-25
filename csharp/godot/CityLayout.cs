@@ -19,6 +19,8 @@ public partial class CityLayout : Node3D
     [Export(PropertyHint.Range, "0,150,1")] public float CameraRange { get; set; } = 45;
     [Export(PropertyHint.Range, "1,30,1")] public float TrafficMetresPerSecond { get; set; } = 10;
 
+    [Export(PropertyHint.Range, "0,16,1")] public int BoulevardCars { get; set; } = 10;
+
     public SanDiegoMap ReadMap()
     {
         if (Edits.GetChildCount() == 0 && GetNode("Locations").GetChildCount() == 0 && GetNode("Spawns").GetChildCount() == 0) return SanDiegoMap.Current;
@@ -158,6 +160,10 @@ public partial class CityLayout : Node3D
         static bool Same(double a, double b) => Math.Abs(a - b) < .01;
         var savedPath = copy.GetNode<Path3D>($"Traffic/{path.Name}");
         var (pose, _) = Traffic.Pose(savedPath, 10);
+        var blocked = Traffic.React(10, 4, 0);
+        var clear = Traffic.React(10, 50, 0);
+        if (blocked.Speed != 0 || blocked.Yield == 0 || clear.Speed != 10 || clear.Yield != 0)
+            throw new InvalidDataException("Traffic did not yield to driver and resume");
         var lights = CityMarkers.Lighting(copy, map.Plan);
         if (!Same(map.Races[0].Gates![0].X / map.Scale, gate.Position.X) ||
             !Same(map.Races[0].Y / map.Scale, start.Position.Z) ||

@@ -61,7 +61,7 @@ public sealed partial class GameUi
     {
         var car = _selected!;
         bool custom = Mods.Installed(D, car.Id, Mods.Get("paint")) > 0;
-        int next = custom ? 0 : Wrap(D.Paint.GetValueOrDefault(car.Id) + by, car.Paints.Count);
+        int next = custom ? 0 : Wrap(D.Paint.GetValueOrDefault(car.Id) + by, 5 + Street.SeriesWins(D));
         Street.InstallMod(D, car, Mods.Get("paint"), 0);
         D.Paint[car.Id] = next;
         _app.Save.Store();
@@ -98,7 +98,7 @@ public sealed partial class GameUi
         int paint = Math.Clamp(D.Paint.GetValueOrDefault(car.Id), 0, car.Paints.Count - 1);
         var row = RowAt(y, h: 48); y += 52;
         bool on = p.Focused("paint", "1");
-        p.Row(row, "Factory paint", "paint", "1", step: StepPaint);
+        p.Row(row, paint >= 5 ? "Series paint" : "Factory paint", "paint", "1", step: StepPaint);
         Stepper(row, custom ? "Custom" : car.Paints[paint].Name, on, "paint", custom ? null : Pixels.Color(car.Paints[paint].Body));
         p.Row(RowAt(y, h: 48), active ? "Drive" : "Drive this car", "switch", null, active ? "Your current car" : null); y += 52;
         p.Row(RowAt(y, h: 48), "Sell", "askSell", null, cars.Count > 1 ? Cash(Street.Resale(D, car)) : "Your only car", cars.Count > 1);

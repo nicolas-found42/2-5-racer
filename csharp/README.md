@@ -19,8 +19,20 @@ Run `tools/run.sh --dev` to launch a disposable driving session. It starts in Fr
 
 1. Press **F8** the moment something feels wrong, even with the panel hidden. Keep driving. The next physics step gets a **Marker**.
 2. Press **F6** to pause. Click **Prev / Next** or press **Page Up / Page Down** to jump between marks, shifts, ABS, slides, impacts, surface changes and other events. Drag a graph or tap **← →** to move one step. Hold Shift for quarter seconds. **Home / End** select the oldest and newest steps in the last 30 simulation seconds.
-3. Read both graphs at the white cursor. The top compares throttle and brake requests. Below it steering and lateral acceleration share a centre line, with full scale at full lock input and ±1.5 g respectively. **↑ ↓** or the page names switch between Live, Motion, Power, Tyres, Forces, Run and Frame at that same step. **Live** is the dashboard layout. **HOLD** means the game is paused. The street stays at the latest pose while measurements move through history. World debug lines disappear for older steps.
+3. Read both graphs at the white cursor. The top compares throttle and brake requests. Below it steering and lateral acceleration share a centre line, with full scale at full lock input and ±1.5 g respectively. **↑ ↓** or the page names switch between Live, Motion, Power, Tyres, Forces, Run and Frame at that same step. **Live** is the dashboard layout. **HOLD** means the game is paused. The car and rivals follow the cursor in 3D. **C** cycles chase, side, overhead and front views. **Space** plays at quarter speed. Traffic, effects and gate graphics are hidden during review. **F2** lets you enter a note and press Enter to save it with the selected step.
 4. Press **F7** to pause and save the selected step plus the whole available window. Click **Open folder** and share the folder with the developer. **F6** resumes from the latest state. Hiding or leaving telemetry also resumes.
+
+In Drive Lab Free Roam press **F5** for a temporary setup trial. Use arrows to change B, Enter to swap between stock A and experimental B, Backspace to end and restore stock. Every adjustment forks a mint ghost from your current physics state. The ghost takes identical inputs with the other setup. Compare separation and your speed minus ghost speed. Both reset on a new drive. The experiment is isolated from normal play and never edits a career build.
+
+Press **F10** in Drive Lab to preview the Street, Apex, Drift and Steady chase profiles. Use the arrows for height, distance, stiffness, rotation, vertical field of view and speed response. Backspace restores Street. Enter saves the current settings to `camera.json` next to your normal save. This explicit camera save is the one setting that leaves the sandbox. Closing the editor keeps an unsaved preview for the session.
+
+The Forces page shows wheel travel in millimetres. A positive value means compression. Each wheel in the log also records the kerb step in millimetres. The model uses four sprung masses and road samples. It does not simulate tyre deformation or a fully airborne chassis. Rival collisions use the car body circles. Contact model IDs −2 and −3 identify the two rivals.
+
+### Challenge series
+
+From a career drive open **M → Challenge series**. Win the two-gate sprint, finish the three-gate time trial in 1:17 or less and score 300 points in Marina Drift. A slide scores between 10° and 65° with forward speed above 6 m/s. The multiplier grows to 2× over three seconds and resets on loss of angle, low speed, impact or recovery. Each first victory opens a new paint in the garage for every car. Failed solo attempts save your best time or score and pay nothing. These records are separate from the original three races. The race HUD compares gates to the splits from your fastest complete run.
+
+Run `python3 tools/godot_play.py challenge --race 3 --physics --telemetry` for a scripted drift run. Use 1 for the sprint and 2 for the time trial. These use isolated saves and ordinary driving inputs. Check `place`, `points` and `splits` in the result. A completed run can miss its goal.
 
 ### Local recordings
 
@@ -67,7 +79,7 @@ Select **City** in the scene tree. The following Inspector controls make persist
 | Edit nearest streetlight | Move the **Cursor** near a lamp, press the button and drag the resulting marker. Rebuild to see the pole. If road edits remove the original lamp, delete its marker and select a new one. |
 | Add vehicle spawn | Move **Cursor** to a road, press the button, then rotate the new marker around Y. Red +X points forward. The first spawn replaces the garage as the default starting point. |
 | Add roadside camera | Place **Cursor** above the pavement, then add a camera. The nearest marker inside **Camera Range** tracks the car. Set range to zero to disable them. |
-| Add traffic path | Select the new Path3D under **Traffic** and drag its curve points along the road. One background Cobra runs each path at the chosen speed in metres per second. Open paths reverse at the ends. Close the curve for a loop. These cars have no collisions or traffic rules. |
+| Add traffic path | Select the new Path3D under **Traffic** and drag its curve points along the road. Without authored paths, Boulevard Cars controls traffic around the first circuit. Adding paths replaces that fleet with one driver per path. Open paths shuttle and closed paths loop. Ambient drivers slow down and yield to the player. They have no collision bodies. |
 | Lighting and weather | Choose an hour, exposure and clear, hazy or foggy air. These affect the rendered world and leave tyre grip unchanged. |
 
 Keep group transforms unchanged. Edit markers and path points directly. Delete a marker to restore its default, and save again. **Show races, gates and shops** recreates missing markers. Check route and streetlight placement after a road edit. An out-of-bounds marker must be moved back before the scene will load.
@@ -228,3 +240,9 @@ Open `godot/drive.tscn` for the whole game. Its controller owns the session, inp
 | `interface.tscn` | Film pass followed by the Skia texture for menus, garage, dealership, workbench and instruments. |
 
 Keep node names used by GetNode stable. Coordinate overlapping edits to the same scene. Never commit the editor cache. The same drive scene runs the automated race, menu tour and packaged game.
+
+### Steering benchmark
+
+Build with `dotnet build csharp/src/Racer.Game -c Release`, then run `dotnet csharp/src/Racer.Game/bin/Release/net10.0/Racer.dll --handling > before.jsonl`. Repeat after a change and match by car ID, assistance, nominal mph and steer. Optional `--cars id,id` overrides the Golf, Cobra, Impreza and Soarer. Each JSON line measures a fresh 120 Hz flat-road trial. The full left and right inputs mimic keys and the half input represents a stick. Speeds above 85% of the car's maximum are capped. Check the actual entry and exit speeds.
+
+After 3.5 seconds of turning the driver centres the steering. Swingback is peak opposite rotation as a percentage of the average absolute rotation in the last second of the bend. Settle time measures how long rotation stays above 10% of that reference. Inspect trials with more than 25% swingback, 35% overshoot or 0.8 seconds to settle. These flags identify cases to drive and inspect. Keep the wider playtest suite for stopping, slalom, grip, sound and city routes.

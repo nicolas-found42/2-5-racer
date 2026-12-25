@@ -35,7 +35,7 @@ def compare(before, after):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", nargs="?", default="drive", choices=["drive", "crash", "drift", "route", "race"])
+    p.add_argument("mode", nargs="?", default="drive", choices=["drive", "crash", "drift", "route", "race", "challenge"])
     p.add_argument("--car", default="cobra")
     p.add_argument("--race", type=int, choices=[1, 2, 3], default=1)
     p.add_argument("--at", type=float, nargs=3, metavar=("EAST", "SOUTH", "HEADING"))
@@ -63,13 +63,13 @@ def main():
             p.error("Choose rendered output or --physics")
         if a.point and (a.mode != "route" or len(a.point) < 2):
             p.error("Use route with at least two --point pairs in metres")
-        if a.at and a.mode in ("route", "race"):
+        if a.at and a.mode in ("route", "race", "challenge"):
             p.error("Routes and races have their own starts")
         if not 0 <= a.hour < 24 or (a.frames is not None and not max(2, len(a.views)) <= a.frames <= 72000):
             p.error("Expected hour in [0,24) and 2 to 72000 frames with at least one per view")
         if not all(math.isfinite(x) for xy in [a.at or [], *(a.point or [])] for x in xy):
             p.error("Coordinates must be finite")
-        frames = a.frames or (36000 if a.mode in ("race", "route") else 300)
+        frames = a.frames or (36000 if a.mode in ("race", "route", "challenge") else 300)
         script = dict(Mode=a.mode, Car=a.car, Race=a.race, Frames=frames, At=a.at, Route=a.point,
                       Physics=a.physics, Video=a.video, Views=a.views, Hour=a.hour, Weather=a.weather, Size=a.size)
     size = script["Size"]

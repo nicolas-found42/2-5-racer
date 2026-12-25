@@ -9,10 +9,12 @@ internal sealed class RoadEffects
 {
     private readonly MultiMesh _puffs;
     private readonly MultiMesh _markers;
+    private readonly CourseSigns _signs;
 
     public RoadEffects(Node3D parent)
     {
         _puffs = Batch(parent.GetNode<Node3D>("Particles"), Particles.Max + 2, "puff");
+        _signs = new CourseSigns(parent.GetNode<Node3D>("RaceMarkers"));
         _markers = Batch(parent.GetNode<Node3D>("RaceMarkers"), Street.Places.Length + 2, "gate");
     }
 
@@ -42,6 +44,7 @@ internal sealed class RoadEffects
 
     public void Update(Run run, Particles p, bool attract)
     {
+        _signs.Update(run, attract);
         int count = 0;
         var car = run.Car;
         if (!attract && !run.FreeRoam && run.State != RunState.Done)
@@ -62,6 +65,7 @@ internal sealed class RoadEffects
         {
             double distance = Sim.Hypot(x - car.X, y - car.Y);
             if (distance < 85 || distance > 4600) return;
+            if (run.Event != null && primary && distance < 950) return;
             float height = primary ? 35 : 23;
             tint.A = (float)Math.Clamp((distance - 85) / 95, 0, 1) * (primary ? .92f : .45f);
             Put(_markers, count++, At(x, y, 0) + Vector3.Up * (height / 2), primary ? 9 : 5, height, tint);

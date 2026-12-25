@@ -32,9 +32,9 @@ internal sealed class PlaySession : IDisposable
         if (s.Frames is < 2 or > 72000 || s.Views.Length == 0 || s.Race < 1 || s.Race > Street.Races.Length)
             throw new ArgumentException("Invalid play script");
         if (!Catalog.ById.ContainsKey(s.Car)) throw new ArgumentException($"Unknown car {s.Car}");
-        if (s.Mode == "race")
+        if (s.Mode is "race" or "challenge")
         {
-            var race = Street.Races[s.Race - 1];
+            var race = (s.Mode == "challenge" ? Street.Challenges : Street.Races)[s.Race - 1];
             _driver = new(Street.CoursePath(race));
             app.Save.D.Car = s.Car;
             app.Save.D.Owned[s.Car] = 1;
@@ -65,7 +65,17 @@ internal sealed class PlaySession : IDisposable
     {
         var k = app.Keys;
         k.PadOn = true;
-        if (_driver != null && app.Run != null) _driver.Steer(app.Run.Car, k);
+        if (_driver != null && app.Run != null)
+        {
+            _driver.Steer(app.Run.Car, k);
+            if (app.Run.Event?.Mode == EventMode.Drift)
+            {
+                // Initiate short slides on the first approach, then let the route driver catch them.
+                int beat = _frame % 195;
+                k.PadHb = _frame is >= 390 and < 1000 && beat < 36;
+                if (k.PadHb) k.PadSteer = 1;
+            }
+        }
         else
         {
             k.PadThr = 1;
@@ -117,7 +127,7 @@ internal sealed class PlaySession : IDisposable
         var mode = _script.Mode;
         bool passed = mode switch
         {
-            "race" => run.State == RunState.Done && run.Reward != null,
+            "race" or "challenge" => run.State == RunState.Done && run.Reward != null,
             "route" => _driver!.Finished,
             "crash" => run.Hits > 0,
             "drift" => _peakSlip > 12,
@@ -125,7 +135,7 @@ internal sealed class PlaySession : IDisposable
         };
         var result = new
         {
-            passed, frames = _frame, hits = run.Hits, gates = run.Gate, finished = run.State == RunState.Done,
+            passed, frames = _frame, hits = run.Hits, gates = run.Gate, points = (int)run.Points, splits = run.Splits, place = run.Reward?.Place, finished = run.State == RunState.Done,
             peakKmh = _peakSpeed, peakDriftDegrees = _peakSlip, simulationMs = _steps.Average(),
             fps = 1000 / Math.Max(.00001, _elapsed.Average()), frameMs = _elapsed.Average(), p95Ms = _elapsed.Order().ElementAt((int)((_elapsed.Count - 1) * .95)),
             peakMiB = _peakBytes / 1048576.0, driver = DisplayServer.GetName()

@@ -26,6 +26,7 @@ public sealed partial class GameApp : IEffects
     public Input Inp;
     /// <summary>Optional fixed-step observer. Runs before the display interpolates the car pose.</summary>
     public Action<Run, Input>? StepRecorded;
+    public Action<Run, Input>? BeforeStep;
     public double SimulationMs { get; private set; }
     private (Place? Ev, Place? Location, bool Title, Task Ready)? _pending;
 
@@ -150,6 +151,7 @@ public sealed partial class GameApp : IEffects
             Acc -= Sim.Dt;
             car0.PX = car0.X; car0.PY = car0.Y; car0.PA = car0.A; car0.HasPrev = true;
             Ui.ReadInput(ref Inp);
+            BeforeStep?.Invoke(run, Inp);
             Street.StepStreet(run, Inp, this);
             StepRecorded?.Invoke(run, Inp);
             if (run.FreeRoam) Ui.UpdateTelemetry(run);
@@ -171,7 +173,9 @@ public sealed partial class GameApp : IEffects
         R.StepParticles(dt); R.StepDebris(dt);
         R.UpdateCam(run, dt, false);
         double near = run.Event != null ? Clamp(1 - Sim.Hypot(car0.X - run.Target.X, car0.Y - run.Target.Y) / 200, 0, 1) : 0;
-        Audio.Update(new CarAudio(car0.Rpm, car0.ShiftT, car0.Thr, car0.Slip, car0.Speed, car0.Spec.Drive), GameMode.Race, near, dt);
+        var feedback = DriverFeedback.Read(car0);
+        Ui.Feel(car0, feedback, dt);
+        Audio.Update(feedback, GameMode.Race, near, dt);
     }
 
     /// <summary>One display frame: advance the game and draw the world, unless nobody would see it. `now` is in seconds.</summary>

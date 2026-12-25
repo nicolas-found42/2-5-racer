@@ -16,6 +16,7 @@ internal sealed class Controls(GameApp app)
             window.Mode = app.Ui.IsFullscreen() ? Window.ModeEnum.Windowed : Window.ModeEnum.Fullscreen;
             app.Ui.Refresh();
         };
+        app.Ui.RoadRumble = (fine, heavy) => { if (_device >= 0) Pad.StartJoyVibration(_device, fine, heavy, .06f); };
         app.Ui.Rumble = ms => { if (_device >= 0) Pad.StartJoyVibration(_device, .44f, .44f, ms / 1000f); };
     }
 
@@ -76,7 +77,9 @@ internal sealed class Controls(GameApp app)
         bool Held(JoyButton b) => Pad.IsJoyButtonPressed(id, b);
         double Axis(JoyAxis a) => Pad.GetJoyAxis(id, a);
         double x = Axis(JoyAxis.LeftX);
-        k.PadSteer = (Math.Abs(x) < .14 ? 0 : (x - Math.Sign(x) * .14) / .86)
+        double stick = Math.Abs(x) < .14 ? 0 : (x - Math.Sign(x) * .14) / .86;
+        // Preserve full lock while giving small corrections more stick travel.
+        k.PadSteer = stick * (.7 + .3 * stick * stick)
             + (Held(JoyButton.DpadRight) ? 1 : 0) - (Held(JoyButton.DpadLeft) ? 1 : 0);
         k.PadThr = Held(JoyButton.A) ? 1 : Math.Max(0, Axis(JoyAxis.TriggerRight));
         k.PadBrk = Held(JoyButton.X) ? 1 : Math.Max(0, Axis(JoyAxis.TriggerLeft));

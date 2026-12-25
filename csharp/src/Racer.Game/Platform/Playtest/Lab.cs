@@ -64,7 +64,7 @@ public static class Lab
                     double[]? sound = null;
                     if (ear != null && t < 20)
                     {
-                        synth.Update(new CarAudio(car.Rpm, car.ShiftT, car.Thr, car.Slip, car.Speed, car.Spec.Drive), GameMode.Race, 0, 1.0 / 60);
+                        synth.Update(Racer.Game.App.DriverFeedback.Read(car), GameMode.Race, 0, 1.0 / 60);
                         var (db, bright, note, click) = ear.Listen();
                         sound = new double[Telemetry.SceneColumns.Length];
                         Array.Fill(sound, double.NaN);

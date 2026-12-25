@@ -20,6 +20,12 @@ public partial class RaceView : Node3D
         _range = layout.CameraRange;
     }
 
+    internal void Replay(bool held)
+    {
+        GetNode<Node3D>("Particles").Visible = !held;
+        GetNode<Node3D>("RaceMarkers").Visible = !held;
+    }
+
     internal void Draw(Host host, Run run, double dt, Vector3 player)
     {
         var app = host.App;

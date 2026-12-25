@@ -72,6 +72,11 @@ public partial class Drive : Node3D
             GetWindow().MinSize = new(800, 520);
             Layout();
             _host.Boot();
+            if (play < 0 && !_smoke && _capture == null && !args.Contains("--tour"))
+            {
+                string dir = devTour >= 0 ? args[devTour + 1] : Path.GetDirectoryName(Save.DefaultPath())!;
+                DriveLab.LoadCamera(App, dir);
+            }
             if (args.Contains("--verify-save") && (!App.Save.Ok || App.Save.D.Credits != 3200 || App.Save.D.Street["1"].Place != 1))
                 throw new InvalidDataException("Could not restore the winning career");
             _controls = new Controls(App);
@@ -142,6 +147,7 @@ public partial class Drive : Node3D
             {
                 _instruments.Visible = false;
                 _lab.Visible = true;
+                _lab.RenderReplay(_fleet, _view, delta);
                 _lab.QueueRedraw();
                 if (_devTour != null && _devTour.Step(GetViewport())) Quit();
                 return;
@@ -187,6 +193,11 @@ public partial class Drive : Node3D
         _city!.Illuminate(player, App.R.V.Quality > .5);
         _film!.Update(App.R.World3D.Film, run.Car);
         _view.Draw(_host, run, dt, player);
+        if (_lab != null)
+        {
+            _view.Replay(false);
+            _fleet.Ghost(App, _lab.Ghost);
+        }
         _lab?.Tick(dt / _lab.Rate, player);
         _play?.View(_view.Camera, player, run.Car);
     }

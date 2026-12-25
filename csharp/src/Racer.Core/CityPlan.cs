@@ -67,6 +67,17 @@ public sealed class CityPlan
         road = Offset(Offset(road, CornerRadius), -CornerRadius);
         road.RemoveAll(p => Clipper.Area(p) is < 0 and > -90); // small leftover islands
         Carriageway = Clipper.SimplifyPaths(road, 0.02);
+        // Bucket polygon edges by northing. Point tests use the actual rounded kerbs, including junctions.
+        foreach (var ring in Carriageway)
+        {
+            var a = ring[^1];
+            foreach (var b in ring)
+            {
+                for (int y = Band(Math.Min(a.y, b.y)); y <= Band(Math.Max(a.y, b.y)); y++)
+                    (_edges.TryGetValue(y, out var row) ? row : _edges[y] = []).Add((a, b));
+                a = b;
+            }
+        }
         KerbOuter = Offset(Carriageway, KerbWidth);
         SidewalkOuter = Offset(Carriageway, SidewalkWidth);
         foreach (var s in Streets) Paint(s);
@@ -223,6 +234,17 @@ public sealed class CityPlan
 
     /// <summary>Height of the drawn road surface in metres. Sidewalks and lots stand a kerb higher.</summary>
     public double RoadZ(double x, double y) => (Map.HeightAt(x * UnitsPerMetre, y * UnitsPerMetre) + 0.80) / UnitsPerMetre;
+
+    private readonly Dictionary<int, List<(PointD, PointD)>> _edges = [];
+    private static int Band(double y) => (int)Math.Floor(y / 4);
+    public double KerbLift(double x, double y)
+    {
+        bool road = false;
+        if (_edges.TryGetValue(Band(y), out var edges))
+            foreach (var (a, b) in edges)
+                if ((a.y > y) != (b.y > y) && x < a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) road = !road;
+        return road ? 0 : KerbHeight;
+    }
 
     // ----- paint -----
     private const double Line = 0.10, StopLine = 0.30, CrossingDepth = 3.0, CrossingBar = 0.60;

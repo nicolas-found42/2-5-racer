@@ -22,6 +22,8 @@ internal readonly record struct LabFrame(
 internal struct DriveSample
 {
     public int Tick, Frame;
+    [JsonIgnore] public ReplayFrame Scene;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Comparison? Trial;
     [JsonIgnore] public Guid RunId;
     public double Seconds, RunSeconds, CountdownS;
     public string CarId, PhysicsModel, Race;
@@ -31,6 +33,9 @@ internal struct DriveSample
     public DriveEvent Events;
     public SanDiegoSurface Surface;
     public int Hits, Gates, GateCount;
+    public EventMode? Mode;
+    public double DriftPoints, ComboSeconds, HeaveMm, KerbHit;
+    public double? LastSplitS;
     public int? Position;
     public double? NextGateM;
     public double EastM, SouthM, HeadingDeg, SpeedKmh, ForwardMps, RightMps, ForwardG, RightG;
@@ -62,7 +67,9 @@ internal struct DriveSample
             CarId = c.Spec.Id, PhysicsModel = fm.Media, Race = run.Event?.Name ?? "", State = run.State, StockRoam = run.FreeRoam,
             Solved = c.WheelsInitialized, Hits = run.Hits, ImpactMps = s.Contact?.NormalMps ?? 0, Contact = s.Contact, Chassis = s.Chassis,
             Gates = run.Gate, GateCount = run.Event?.Gates?.Length ?? 0,
-            Position = !race ? null : run.State == RunState.Done ? 1 + run.Rivals.Count(r => r.Finished) : Street.Position(run),
+            Mode = run.Event?.Mode, DriftPoints = run.Points, ComboSeconds = run.Combo,
+            LastSplitS = run.Splits.Count > 0 ? run.Splits[^1] : null, HeaveMm = c.HeaveM * 1000, KerbHit = c.KerbHit,
+            Position = !race || run.Rivals.Count == 0 ? null : run.State == RunState.Done ? 1 + run.Rivals.Count(r => r.Finished) : Street.Position(run),
             NextGateM = race && run.State != RunState.Done ? Street.Distance(c, run.Target) / u : null,
             Surface = run.World.SanDiego!.SurfaceAt(c.X, c.Y),
             EastM = c.X / u, SouthM = c.Y / u, HeadingDeg = (c.A * deg % 360 + 360) % 360,
@@ -110,6 +117,7 @@ internal sealed class DriveTrace : IDisposable
     private readonly DriveLog? _writer;
     private LabRecorder? _recorder;
     private bool _mark;
+    public readonly TrialPair Trials = new();
     public bool LogFailed => _recorder?.Error != null;
     public void StartRecording(string root) => _recorder = new LabRecorder(root);
     public void Mark() => _mark = true;
@@ -123,6 +131,7 @@ internal sealed class DriveTrace : IDisposable
     {
         if (path != null) _writer = new DriveLog(path, false);
         app.StepRecorded = Record;
+        if (path == null) app.BeforeStep = Trials.Step;
     }
 
     public ref readonly DriveSample At(int tick)
@@ -146,6 +155,11 @@ internal sealed class DriveTrace : IDisposable
         ref var sample = ref _history[tick % Capacity];
         sample = DriveSample.Read(run, input, tick, _frame + 1);
         sample.RunId = _runId;
+        if (_recorder != null)
+        {
+            sample.Scene = ReplayFrame.Capture(run, Trials.Other);
+            sample.Trial = Trials.Compare(run.Car);
+        }
         sample.Events = Last == 0 ? DriveEvent.Start : sample.Changes(At(Last));
         if (run.Sensors!.Recovered)
         {

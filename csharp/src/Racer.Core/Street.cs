@@ -11,7 +11,8 @@ public sealed class Place
     public double X, Y, A;
     public Pt[]? Gates;
     public double Speed;
-    public int Prize;
+    public int Prize, Goal, RewardPaint;
+    public EventMode Mode;
     public bool IsRace => Gates != null;
 }
 
@@ -21,6 +22,8 @@ public sealed class Rival
 {
     public double X, Y, A, Travel, Speed, Pace;
     public double WheelSpin, WheelSteer;
+    public double Aggression, Offset, PassTime, PassSide, PushX, PushY;
+    public bool Braking;
     public int Segment, Gate;
     public bool Finished;
     /// <summary>The race clock when this rival crossed the line.</summary>
@@ -46,17 +49,18 @@ public sealed class Run
     public Car Car = null!;
     public RunState State = RunState.Free;
     public bool FreeRoam;
-    public double T, Count;
+    public double T, Count, Points, Combo;
     public int Hits, Gate;
     public Place Target = null!;
     public Place? Event;
     public List<Rival> Rivals = [];
     public Reward? Reward;
+    public readonly List<double> Splits = [];
     public DriveSensors? Sensors;
 }
 
 /// <summary>San Diego street layout, MC3 races, shops, road-following rivals, and progression rules.</summary>
-public static class Street
+public static partial class Street
 {
     public const int Block = 384, Size = 6 * Block;
     public static double MapW => SanDiegoMap.Current.MapW;
@@ -71,8 +75,13 @@ public static class Street
     public static Place[] Places { get; } = [.. SanDiegoMap.Current.Races, .. SanDiegoMap.Current.Shops];
 
     public static bool Won(SaveData data, Place race) => data.Street.TryGetValue(race.Id, out var r) && r.Place == 1;
-    public static bool Unlocked(SaveData data, Place place) =>
-        !place.IsRace || place == Races[0] || Won(data, Races[Array.IndexOf(Races, place) - 1]);
+    public static bool Unlocked(SaveData data, Place place)
+    {
+        if (!place.IsRace) return true;
+        var series = place.Mode == EventMode.Race ? Races : Challenges;
+        int i = Array.IndexOf(series, place);
+        return i == 0 || i > 0 && Won(data, series[i - 1]);
+    }
     public static Place NextRace(SaveData data) => Races.FirstOrDefault(r => !Won(data, r)) ?? Shops[0];
     public static int Price(CarSpec car) => car.Price;
     public static double Resale(CarSpec car) => Price(car) * 0.6;
@@ -161,6 +170,7 @@ public static class Street
     public static void ResetStreet(Run run)
     {
         if (run.State == RunState.Count || run.State == RunState.Done) return;
+        run.Combo = 0;
         var car = run.Car; var ev = run.Event; int gate = run.Gate;
         double px, py, pa;
         if (ev != null)
@@ -239,6 +249,7 @@ public static class Street
         run.Count = 3;
         run.Gate = 0;
         run.Target = GateTarget(ev, 0);
+        if (ev.Mode is EventMode.TimeTrial or EventMode.Drift) return run;
         string[] ids = ["cobra", "ford_gt"];
         for (int i = 0; i < 2; i++)
         {
@@ -256,6 +267,7 @@ public static class Street
                 A = Angle(p0.X, p0.Y, p1.X, p1.Y),
                 Travel = startTravel,
                 Path = path,
+                Aggression = i == 0 ? .85 : .35,
                 Segment = seg,
                 Pace = ev.Speed * (i != 0 ? 0.88 : 1),
                 CarId = ids[i],
@@ -275,32 +287,42 @@ public static class Street
 
     private static bool Inside(double x, double y, Pt gate) => Distance(x, y, gate.X, gate.Y) < 125;
 
-    private static void DriveRival(Rival r, Pt[] gates)
+    private static void DriveRival(Run run, Rival r, Pt[] gates)
     {
         if (r.Finished) return;
         var path = r.Path;
         if (path.Count < 2) { r.Finished = true; return; }
         double cornerFactor = 1.0;
+        double apex = 0;
         if (r.Segment < path.Count - 1)
         {
             var p0 = path[Math.Max(0, r.Segment - 1)];
             var p1 = path[r.Segment];
             var p2 = path[r.Segment + 1];
             double dAng = Math.Abs(AngDiff(Angle(p1.X, p1.Y, p2.X, p2.Y), Angle(p0.X, p0.Y, p1.X, p1.Y)));
-            if (dAng > 0.35 && path[r.Segment].Length - r.Travel < 180)
-                cornerFactor = Clamp(1.0 - dAng * 0.42, 0.45, 1.0);
+            double remaining = p1.Length - r.Travel;
+            if (dAng > .18 && remaining < 55 + r.Speed * 1.45)
+            {
+                cornerFactor = Clamp(1 - dAng * (.49 - .11 * r.Aggression), .42, 1);
+                double cross = (p1.X - p0.X) * (p2.Y - p1.Y) - (p1.Y - p0.Y) * (p2.X - p1.X);
+                apex = Math.Sign(cross) * Math.Min(9, 7 * dAng) * Clamp(1 - remaining / 115, 0, 1);
+            }
         }
-        double limit = r.Pace * cornerFactor;
-        r.Speed = Math.Min(r.Speed + 110 * Sim.Dt, limit);
+        double limit = ChooseLine(run, r, r.Pace * cornerFactor, apex);
+        r.Braking = r.Speed > limit + 3;
+        r.Speed += Clamp(limit - r.Speed, -125 * Sim.Dt, (67 + 48 * r.Aggression) * Sim.Dt);
         r.Travel += r.Speed * Sim.Dt;
         while (r.Segment < path.Count - 1 && path[r.Segment].Length < r.Travel) r.Segment++;
         var p = path[r.Segment - 1]; var q = path[r.Segment];
         double segLen = Math.Max(0.001, q.Length - p.Length);
         double t = Clamp((r.Travel - p.Length) / segLen, 0, 1);
         double prevA = r.A;
-        r.X = p.X + t * (q.X - p.X);
-        r.Y = p.Y + t * (q.Y - p.Y);
-        r.A = Angle(p.X, p.Y, q.X, q.Y);
+        double angle = Angle(p.X, p.Y, q.X, q.Y);
+        r.A += Clamp(AngDiff(angle, r.A), -3.6 * Sim.Dt, 3.6 * Sim.Dt);
+        r.PushX *= 1 - 2 * Sim.Dt;
+        r.PushY *= 1 - 2 * Sim.Dt;
+        r.X = p.X + t * (q.X - p.X) - Math.Sin(r.A) * r.Offset + r.PushX;
+        r.Y = p.Y + t * (q.Y - p.Y) + Math.Cos(r.A) * r.Offset + r.PushY;
         // Animate rival wheel spin (world speed / ~2.55u radius) & front wheel steering from road curvature
         r.WheelSpin = (r.WheelSpin + (r.Speed / 2.55) * Sim.Dt) % Math.Tau;
         double targetSteer = Clamp(AngDiff(r.A, prevA) * 28.0, -0.52, 0.52);
@@ -319,11 +341,22 @@ public static class Street
     {
         if (run.State != RunState.Done || run.Reward != null) return;
         var ev = run.Event!;
-        int place = 1 + run.Rivals.Count(r => r.Finished);
-        double pay = RoundHalfUp(ev.Prize * new[] { 0, 1, .6, .35 }[place]);
+        int place = ev.Mode switch
+        {
+            EventMode.TimeTrial => run.T <= ev.Goal ? 1 : 2,
+            EventMode.Drift => run.Points >= ev.Goal ? 1 : 2,
+            _ => 1 + run.Rivals.Count(r => r.Finished)
+        };
+        double pay = ev.Mode is EventMode.Drift or EventMode.TimeTrial && place != 1 ? 0
+            : RoundHalfUp(ev.Prize * new[] { 0, 1, .6, .35 }[place]);
         data.Street.TryGetValue(ev.Id, out var previous);
         data.Credits += pay;
-        data.Street[ev.Id] = new StreetRecord { Place = Math.Min(previous?.Place ?? 3, place), Time = Math.Min(previous?.Time ?? double.PositiveInfinity, run.T) };
+        data.Street[ev.Id] = new StreetRecord
+        {
+            Place = Math.Min(previous?.Place ?? 3, place), Time = Math.Min(previous?.Time ?? double.PositiveInfinity, run.T),
+            Score = Math.Max(previous?.Score ?? 0, (int)run.Points),
+            Splits = previous == null || run.T < previous.Time ? run.Splits.ToArray() : previous.Splits
+        };
         run.Reward = new Reward { Place = place, Pay = pay, FirstWin = place == 1 && previous?.Place != 1 };
     }
 
@@ -358,12 +391,15 @@ public static class Street
             car.Speed = Sim.Hypot(car.Vx, car.Vy);
         }
         if (ev == null) return;
+        if (ev.Mode == EventMode.Drift) ScoreDrift(run);
         foreach (var r in run.Rivals)
         {
-            DriveRival(r, ev.Gates!);
+            DriveRival(run, r, ev.Gates!);
             if (r.Finished && r.Time == 0) r.Time = run.T;
         }
+        ResolveTraffic(run, fx);
         if (!(Distance(car.X, car.Y, run.Target.X, run.Target.Y) < 125)) return;
+        run.Splits.Add(run.T);
         if (++run.Gate == ev.Gates!.Length)
         {
             run.State = RunState.Done;
