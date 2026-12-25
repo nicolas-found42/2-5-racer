@@ -32,6 +32,9 @@ public sealed class CarSpec
         new("Midnight", 0x242940, 0x222836),
         new("Sunset", 0xf39034, 0xf6c42d),
         new("Mint", 0x3fa66b, 0xf0ede4),
+        new("Gaslamp Gold", 0xffb923, 0x26203f),
+        new("Harbor Ice", 0x30ceed, 0x112a4a),
+        new("Marina Violet", 0x9950ec, 0xffda6c),
     ];
     private IReadOnlyList<Paint>? _paints;
 

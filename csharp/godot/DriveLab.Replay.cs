@@ -89,7 +89,7 @@ public partial class DriveLab
         if (CameraKey(k)) return true;
         if (key == Key.F5)
         {
-            if (!k.Echo) { ResumeDrive(); _open = true; _search = false; _tuning = !_tuning; }
+            if (!k.Echo) { ResumeDrive(); _open = true; _free = _search = false; _tuning = !_tuning; }
             return true;
         }
         if (!_tuning) return false;

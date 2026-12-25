@@ -42,7 +42,16 @@ public sealed partial class GameUi
     {
         _app.R.Plates.Clear();
         var p = _p; var run = Run!; var ev = run.Event; var car = run.Car;
-        if (ev != null) DrawPlace(run);
+        if (ev?.Mode is EventMode.TimeTrial or EventMode.Drift)
+        {
+            bool drift = ev.Mode == EventMode.Drift;
+            Plate(SKRect.Create(Rim, Rim, 208, 80));
+            string metric = drift ? $"{(int)run.Points} / {ev.Goal}" : FmtTime(ev.Goal);
+            string label = drift ? $"Drift points   ×{1 + run.Combo / 3:0.0}" : "Time to beat";
+            p.Figures(metric, Rim + 15, Rim + 42, Face.Disp800, 36, Col.Lane);
+            p.Label(label, Rim + 15, Rim + 66, Face.Body600, Unit.Body, Col.Paint);
+        }
+        else if (ev != null) DrawPlace(run);
         if (!run.FreeRoam) DrawGuide(run);
         else DrawTelemetry(run);
 

@@ -11,7 +11,8 @@ public sealed class Place
     public double X, Y, A;
     public Pt[]? Gates;
     public double Speed;
-    public int Prize;
+    public int Prize, Goal, RewardPaint;
+    public EventMode Mode;
     public bool IsRace => Gates != null;
 }
 
@@ -48,7 +49,7 @@ public sealed class Run
     public Car Car = null!;
     public RunState State = RunState.Free;
     public bool FreeRoam;
-    public double T, Count;
+    public double T, Count, Points, Combo;
     public int Hits, Gate;
     public Place Target = null!;
     public Place? Event;
@@ -74,8 +75,13 @@ public static partial class Street
     public static Place[] Places { get; } = [.. SanDiegoMap.Current.Races, .. SanDiegoMap.Current.Shops];
 
     public static bool Won(SaveData data, Place race) => data.Street.TryGetValue(race.Id, out var r) && r.Place == 1;
-    public static bool Unlocked(SaveData data, Place place) =>
-        !place.IsRace || place == Races[0] || Won(data, Races[Array.IndexOf(Races, place) - 1]);
+    public static bool Unlocked(SaveData data, Place place)
+    {
+        if (!place.IsRace) return true;
+        var series = place.Mode == EventMode.Race ? Races : Challenges;
+        int i = Array.IndexOf(series, place);
+        return i == 0 || i > 0 && Won(data, series[i - 1]);
+    }
     public static Place NextRace(SaveData data) => Races.FirstOrDefault(r => !Won(data, r)) ?? Shops[0];
     public static int Price(CarSpec car) => car.Price;
     public static double Resale(CarSpec car) => Price(car) * 0.6;
@@ -164,6 +170,7 @@ public static partial class Street
     public static void ResetStreet(Run run)
     {
         if (run.State == RunState.Count || run.State == RunState.Done) return;
+        run.Combo = 0;
         var car = run.Car; var ev = run.Event; int gate = run.Gate;
         double px, py, pa;
         if (ev != null)
@@ -242,6 +249,7 @@ public static partial class Street
         run.Count = 3;
         run.Gate = 0;
         run.Target = GateTarget(ev, 0);
+        if (ev.Mode is EventMode.TimeTrial or EventMode.Drift) return run;
         string[] ids = ["cobra", "ford_gt"];
         for (int i = 0; i < 2; i++)
         {
@@ -333,13 +341,20 @@ public static partial class Street
     {
         if (run.State != RunState.Done || run.Reward != null) return;
         var ev = run.Event!;
-        int place = 1 + run.Rivals.Count(r => r.Finished);
-        double pay = RoundHalfUp(ev.Prize * new[] { 0, 1, .6, .35 }[place]);
+        int place = ev.Mode switch
+        {
+            EventMode.TimeTrial => run.T <= ev.Goal ? 1 : 2,
+            EventMode.Drift => run.Points >= ev.Goal ? 1 : 2,
+            _ => 1 + run.Rivals.Count(r => r.Finished)
+        };
+        double pay = ev.Mode is EventMode.Drift or EventMode.TimeTrial && place != 1 ? 0
+            : RoundHalfUp(ev.Prize * new[] { 0, 1, .6, .35 }[place]);
         data.Street.TryGetValue(ev.Id, out var previous);
         data.Credits += pay;
         data.Street[ev.Id] = new StreetRecord
         {
             Place = Math.Min(previous?.Place ?? 3, place), Time = Math.Min(previous?.Time ?? double.PositiveInfinity, run.T),
+            Score = Math.Max(previous?.Score ?? 0, (int)run.Points),
             Splits = previous == null || run.T < previous.Time ? run.Splits.ToArray() : previous.Splits
         };
         run.Reward = new Reward { Place = place, Pay = pay, FirstWin = place == 1 && previous?.Place != 1 };
@@ -376,6 +391,7 @@ public static partial class Street
             car.Speed = Sim.Hypot(car.Vx, car.Vy);
         }
         if (ev == null) return;
+        if (ev.Mode == EventMode.Drift) ScoreDrift(run);
         foreach (var r in run.Rivals)
         {
             DriveRival(run, r, ev.Gates!);

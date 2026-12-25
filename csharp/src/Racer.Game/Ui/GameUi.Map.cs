@@ -183,6 +183,7 @@ public sealed partial class GameUi
             y += rowH;
         }
 
+        p.Row(RowAt(y + 8, h: 54), "Challenge series", "series", null, $"{Street.SeriesWins(D)} / 3", large: true);
         var area = new SKRect(Unit.Panel, 0, p.W, Bottom);
         p.Box(area, Col.Night);
         var shown = p.FocusKey is { } key && key.StartsWith("nav|") ? places[int.Parse(key[4..])] : run.Target;
@@ -208,6 +209,6 @@ public sealed partial class GameUi
         }
         You(ox + (float)run.Car.X * k, oy + (float)run.Car.Y * k, 16, run.Car.A);
         c.Restore();
-        Foot(Hint(Cue.Select, "Set destination", "focus"), Hint(Cue.Back, "Back to the road", "resume"));
+        Foot(Hint(Cue.Select, p.Focused("series", null) ? "Open series" : "Set destination", "focus"), Hint(Cue.Back, "Back to the road", "resume"));
     }
 }

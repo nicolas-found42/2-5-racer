@@ -5,6 +5,7 @@ namespace Racer.Core;
 
 public sealed class StreetRecord
 {
+    [JsonPropertyName("score")] public int Score { get; set; }
     [JsonPropertyName("splits")] public double[] Splits { get; set; } = [];
     [JsonPropertyName("place")] public int Place { get; set; }
     [JsonPropertyName("time")] public double Time { get; set; }

@@ -24,6 +24,16 @@ Run `tools/run.sh --dev` to launch a disposable driving session. It starts in Fr
 
 In Drive Lab Free Roam press **F5** for a temporary setup trial. Use arrows to change B, Enter to swap between stock A and experimental B, Backspace to end and restore stock. Every adjustment forks a mint ghost from your current physics state. The ghost takes identical inputs with the other setup. Compare separation and your speed minus ghost speed. Both reset on a new drive. The experiment is isolated from normal play and never edits a career build.
 
+Press **F10** in Drive Lab to preview the Street, Apex, Drift and Steady chase profiles. Use the arrows for height, distance, stiffness, rotation, vertical field of view and speed response. Backspace restores Street. Enter saves the current settings to `camera.json` next to your normal save. This explicit camera save is the one setting that leaves the sandbox. Closing the editor keeps an unsaved preview for the session.
+
+The Forces page shows wheel travel in millimetres. A positive value means compression. Each wheel in the log also records the kerb step in millimetres. The model uses four sprung masses and road samples. It does not simulate tyre deformation or a fully airborne chassis. Rival collisions use the car body circles. Contact model IDs −2 and −3 identify the two rivals.
+
+### Challenge series
+
+From a career drive open **M → Challenge series**. Win the two-gate sprint, finish the three-gate time trial in 1:17 or less and score 300 points in Marina Drift. A slide scores between 10° and 65° with forward speed above 6 m/s. The multiplier grows to 2× over three seconds and resets on loss of angle, low speed, impact or recovery. Each first victory opens a new paint in the garage for every car. Failed solo attempts save your best time or score and pay nothing. These records are separate from the original three races. The race HUD compares gates to the splits from your fastest complete run.
+
+Run `python3 tools/godot_play.py challenge --race 3 --physics --telemetry` for a scripted drift run. Use 1 for the sprint and 2 for the time trial. These use isolated saves and ordinary driving inputs. Check `place`, `points` and `splits` in the result. A completed run can miss its goal.
+
 ### Local recordings
 
 Drive Lab automatically records even with F3 hidden. Click **REC** to open the storage folder. In a checkout it is `artifacts/telemetry`, in an exported game it is Godot's `user://telemetry`. Under `sessions/<launch>/run-###` each drive has a separate compressed recording. Changing car, jumping or starting a race starts a new drive. The recorder flushes at events and every simulated second. It finishes the summary on race finish, switching runs or a normal exit. It stops with a warning on a write error, a full 2,048-step queue or roughly 512 MiB of recorded data per launch. It never deletes older sessions. F7 creates separate uncompressed folders outside this budget. Normal career play does not enable recording.
@@ -69,7 +79,7 @@ Select **City** in the scene tree. The following Inspector controls make persist
 | Edit nearest streetlight | Move the **Cursor** near a lamp, press the button and drag the resulting marker. Rebuild to see the pole. If road edits remove the original lamp, delete its marker and select a new one. |
 | Add vehicle spawn | Move **Cursor** to a road, press the button, then rotate the new marker around Y. Red +X points forward. The first spawn replaces the garage as the default starting point. |
 | Add roadside camera | Place **Cursor** above the pavement, then add a camera. The nearest marker inside **Camera Range** tracks the car. Set range to zero to disable them. |
-| Add traffic path | Select the new Path3D under **Traffic** and drag its curve points along the road. One background Cobra runs each path at the chosen speed in metres per second. Open paths reverse at the ends. Close the curve for a loop. These cars have no collisions or traffic rules. |
+| Add traffic path | Select the new Path3D under **Traffic** and drag its curve points along the road. Without authored paths, Boulevard Cars controls traffic around the first circuit. Adding paths replaces that fleet with one driver per path. Open paths shuttle and closed paths loop. Ambient drivers slow down and yield to the player. They have no collision bodies. |
 | Lighting and weather | Choose an hour, exposure and clear, hazy or foggy air. These affect the rendered world and leave tyre grip unchanged. |
 
 Keep group transforms unchanged. Edit markers and path points directly. Delete a marker to restore its default, and save again. **Show races, gates and shops** recreates missing markers. Check route and streetlight placement after a road edit. An out-of-bounds marker must be moved back before the scene will load.

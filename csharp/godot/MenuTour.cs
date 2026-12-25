@@ -64,7 +64,14 @@ internal sealed class MenuTour(GameApp app, Controls controls, string directory)
                 run.Car.Y = target.Y - 260 * Math.Sin(a);
                 app.R.World3D.Cam.Reset();
                 break;
-            case 125: Shot("gate"); return true;
+            case 125: Shot("gate"); app.Drive(null, null); break;
+            case 132: Click("hud-map"); break;
+            case 136: Shot("map"); Click("series"); break;
+            case 140: Shot("series"); Click("challenge"); break;
+            case 148:
+                if (app.Run?.Event != Street.Challenges[0]) throw new InvalidDataException("Challenge selection failed");
+                Shot("sprint");
+                return true;
         }
         return false;
     }

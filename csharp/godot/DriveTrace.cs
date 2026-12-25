@@ -33,6 +33,9 @@ internal struct DriveSample
     public DriveEvent Events;
     public SanDiegoSurface Surface;
     public int Hits, Gates, GateCount;
+    public EventMode? Mode;
+    public double DriftPoints, ComboSeconds, HeaveMm, KerbHit;
+    public double? LastSplitS;
     public int? Position;
     public double? NextGateM;
     public double EastM, SouthM, HeadingDeg, SpeedKmh, ForwardMps, RightMps, ForwardG, RightG;
@@ -64,7 +67,9 @@ internal struct DriveSample
             CarId = c.Spec.Id, PhysicsModel = fm.Media, Race = run.Event?.Name ?? "", State = run.State, StockRoam = run.FreeRoam,
             Solved = c.WheelsInitialized, Hits = run.Hits, ImpactMps = s.Contact?.NormalMps ?? 0, Contact = s.Contact, Chassis = s.Chassis,
             Gates = run.Gate, GateCount = run.Event?.Gates?.Length ?? 0,
-            Position = !race ? null : run.State == RunState.Done ? 1 + run.Rivals.Count(r => r.Finished) : Street.Position(run),
+            Mode = run.Event?.Mode, DriftPoints = run.Points, ComboSeconds = run.Combo,
+            LastSplitS = run.Splits.Count > 0 ? run.Splits[^1] : null, HeaveMm = c.HeaveM * 1000, KerbHit = c.KerbHit,
+            Position = !race || run.Rivals.Count == 0 ? null : run.State == RunState.Done ? 1 + run.Rivals.Count(r => r.Finished) : Street.Position(run),
             NextGateM = race && run.State != RunState.Done ? Street.Distance(c, run.Target) / u : null,
             Surface = run.World.SanDiego!.SurfaceAt(c.X, c.Y),
             EastM = c.X / u, SouthM = c.Y / u, HeadingDeg = (c.A * deg % 360 + 360) % 360,

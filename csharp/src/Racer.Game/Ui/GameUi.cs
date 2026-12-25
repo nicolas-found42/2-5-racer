@@ -243,6 +243,12 @@ public sealed partial class GameUi
             case "resume": Resume(); break;
             case "pause": Show("pause"); break;
             case "map": OpenMap(); break;
+            case "series": Show("series"); break;
+            case "series-back": Show("map"); break;
+            case "challenge":
+                var stage = Street.Challenges[int.Parse(v!)];
+                if (Street.Unlocked(d, stage)) _app.Drive(stage, null);
+                break;
             case "nav": Run!.Target = Street.Places[int.Parse(v!)]; Resume(); break;
             case "restart": _app.Drive(Run!.Event, null); break;
             case "quit": _app.Drive(null, At(Run!.Car)); break;

@@ -47,6 +47,7 @@ public sealed partial class GameUi
             case "help": DrawHelp(); break;
             case "pause": DrawPause(); break;
             case "map": DrawMap(); break;
+            case "series": DrawSeries(); break;
             case "results": DrawResults(); break;
             case "garage": DrawGarage(); break;
             case "dealer": DrawDealer(); break;
@@ -331,7 +332,9 @@ public sealed partial class GameUi
         p.Box(new SKRect(width, 0, p.W, p.H), Col.Night.A(.5));
         p.Box(new SKRect(0, 0, width, p.H), Col.Rail.A(.96));
         p.Label(ev.Name, Unit.Edge, 42, Face.Body600, Unit.Body, Col.Dim);
-        p.Label(Ordinal(reward.Place), Unit.Edge, 146, Face.Disp900, 124, Col.Paint);
+        bool solo = ev.Mode is EventMode.TimeTrial or EventMode.Drift;
+        string title = solo ? reward.Place == 1 ? "Cleared" : "Retry" : Ordinal(reward.Place);
+        p.Label(title, Unit.Edge, 146, Face.Disp900, solo ? 76 : 124, Col.Paint);
         bool best = run.T < _oldBest;
         p.Figures(FmtTime(run.T), width - Unit.Edge, 108, Face.Disp800, Unit.Title, Col.Paint, Align.Right);
         string note = !double.IsFinite(_oldBest) ? "First time set" : best ? $"New best, {_oldBest - run.T:0.00} s faster" : "Best " + FmtTime(_oldBest);
@@ -352,17 +355,27 @@ public sealed partial class GameUi
             string time = !done ? "Behind you" : rows[i].You ? FmtTime(rows[i].Time) : (rows[i].Time < run.T ? "−" : "+") + Math.Abs(rows[i].Time - run.T).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s";
             p.Mid(time, width - Unit.Edge, r.MidY, Face.Body600, Unit.Body, rows[i].You ? Col.Paint : Col.Dim, Align.Right);
         }
+        if (solo)
+        {
+            Fact("Target", Objective(ev), y + 8, width);
+            if (ev.Mode == EventMode.Drift) Fact("Score", $"{(int)run.Points} pts", y + 42, width);
+            y += 80;
+        }
         y += 18;
         Fact("Prize", "+" + Cash(reward.Pay), y, width, Col.Good); y += 34;
         Fact("Cash", Cash(D.Credits), y, width); y += 44;
         int at = Array.IndexOf(Street.Races, ev);
         string news = reward.FirstWin ? at + 1 < Street.Races.Length ? Street.Races[at + 1].Name + " is open" : "You won every race in San Diego"
             : reward.Place == 1 ? "" : "Finish 1st to win this race";
+        if (ev.Mode != EventMode.Race)
+            news = reward.FirstWin ? $"{run.Car.Spec.Paints[ev.RewardPaint].Name} paint unlocked in Garage"
+                : reward.Place == 1 ? "Challenge cleared" : Objective(ev);
         if (news.Length > 0) p.Mid(news, Unit.Edge, y + 12, Face.Body700, Unit.Lead, reward.FirstWin ? Col.Good : Col.Paint);
         y = Bottom - 24 - 2 * 54;
-        p.Row(RowAt(y, width, 50), "Continue", "quit", large: true);
+        if (ev.Mode == EventMode.Race) p.Row(RowAt(y, width, 50), "Continue", "quit", large: true);
+        else p.Row(RowAt(y, width, 50), "Challenge series", "series", large: true);
         p.Row(RowAt(y + 54, width, 50), "Race again", "restart", large: true);
-        p.DefaultFocus("quit");
+        p.DefaultFocus(ev.Mode == EventMode.Race ? "quit" : "series");
         Foot(Hint(Cue.Select, "Select", "focus"), Hint(Cue.Back, "Continue", "quit"));
     }
 
