@@ -42,6 +42,7 @@ public sealed partial class Car
     public bool Hb, NitroOn;
     public double Fi, Slip, Speed, Vf, Vl;
     public double Surf, Water, Edge;
+    public double PeakSlip, LockAmount, Roughness;
     public bool On = true, Air;
     public double Roll, Pitch, Squash, Rpm, ShiftT, Sink, HitT, Bump, D, Bite, SlideAmt;
     public double Nitro = 1.0, NitroT, DriftAngle, BrakeGlow, GroundZ, SlopePitch, SlopeRoll;
@@ -70,6 +71,7 @@ public sealed partial class Car
     {
         Vx = 0; Vy = 0; Speed = 0; Vf = 0; Vl = 0; W = 0; Z = 0; Vz = 0;
         Steer = 0; Thr = 0; Brk = 0; Hb = false; NitroOn = false; Air = false; Lerp = false;
+        PeakSlip = LockAmount = Roughness = 0;
         SteerAngle = 0; WheelSteer = 0; Ax = 0; Ay = 0;
         Gear = 1; ShiftCutT = 0; ClutchOutT = 0; UpshiftHoldT = 0; ShiftT = 0;
         ThrFiltered = 0; BrkFiltered = 0; HbFiltered = 0;
@@ -207,6 +209,8 @@ public static class Sim
             car.SlopePitch = Clamp((hF - car.GroundZ) / 16.0, -0.22, 0.22);
             car.SlopeRoll = Clamp((hR - car.GroundZ) / 10.0, -0.18, 0.18);
         }
+
+        car.Roughness = Clamp((surfRollDrag - .01) / .08, 0, 1);
 
         // Convert velocity into SI (m/s) in body frame (+X forward, +Y right)
         double vxW = car.Vx / U, vyW = car.Vy / U;
@@ -552,6 +556,7 @@ public static class Sim
                 wheelDriveTotal = netTq * fm.GameTorqueScale * gRatio;
             }
 
+            car.PeakSlip = car.LockAmount = 0;
             var sensors = step == subSteps - 1 ? run.Sensors : null;
             if (sensors != null)
             {
@@ -621,6 +626,10 @@ public static class Sim
                 double sLon = kappa / Math.Max(0.05, wPeakK[i]);
                 double sLat = (alphaDeg / Math.Max(2.0, wPeakA[i])) * latActive;
                 double sMag = Math.Sqrt(sLon * sLon + sLat * sLat);
+
+                car.PeakSlip = Math.Max(car.PeakSlip, sMag * Clamp(fz[i] / (mass * G * .18), 0, 1));
+                if ((rawHb || rawBrk > .05) && Math.Abs(vLong) > 3)
+                    car.LockAmount = Math.Max(car.LockAmount, Clamp(-kappa * Sign(vLong), 0, 1));
 
                 double fLong = 0, fLat = 0;
                 if (sMag > 1e-4)

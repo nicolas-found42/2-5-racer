@@ -30,6 +30,20 @@ public sealed partial class GameUi
     public Action? Exit;
     /// <summary>Set by the platform: shake the game controller.</summary>
     public Action<int>? Rumble;
+    public Action<float, float>? RoadRumble;
+    private double _pulse;
+    public void Feel(Car car, Racer.Audio.CarAudio sound, double dt)
+    {
+        _pulse -= dt;
+        if (_pulse > 0 || Set.Vib == 0 || !_app.Keys.PadOn || car.HitT > 0 || RoadRumble == null) return;
+        double abs = 0;
+        foreach (double timer in car.WheelAbsT) if (timer > 0) abs = .45;
+        float fine = (float)Math.Max(abs, Math.Max(sound.Limiter * .35, sound.Scrub * .32));
+        float heavy = (float)Math.Max(car.KerbHit * .55, Math.Max(sound.Lock * .48, sound.Roughness * Math.Min(.28, sound.Speed / 600)));
+        if (fine + heavy < .04) return;
+        RoadRumble(fine, heavy);
+        _pulse = abs > 0 ? .09 : .055;
+    }
     /// <summary>Set by the platform: whether a text field currently wants typed characters.</summary>
     public Action<bool>? TextInputWanted;
 

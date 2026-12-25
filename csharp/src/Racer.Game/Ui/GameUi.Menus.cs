@@ -375,7 +375,7 @@ public sealed partial class GameUi
         ("auto", "Auto accelerate", "The car drives itself forward. You steer and brake.", [("1", "On"), ("0", "Off")]),
         ("assist", "Steering assist", "Light helps you catch a slide. Full steers out of it for you, even against you. Off never helps.", [("off", "Off"), ("light", "Light"), ("full", "Full")]),
         ("mph", "Speed", "Units on the speedometer and in the shops.", [("0", "km/h"), ("1", "mph")]),
-        ("vib", "Vibration", "The controller shakes when you hit something.", [("1", "On"), ("0", "Off")]),
+        ("vib", "Vibration", "Feel impacts, kerbs, brake lock and tyre slip.", [("1", "On"), ("0", "Off")]),
         ("gfx", "Shadows", "Turn these off if the game runs slowly.", [("1", "On"), ("0", "Off")]),
         ("full", "Full screen", "F11 does the same.", [("1", "On"), ("0", "Off")]),
         ("theme", "Theme", "Craft UI palette tokens verified to WCAG AA contrast.", [("classic", "Classic"), ("artcraft", "ArtCraft"), ("soundcraft", "Sound"), ("tokyo-night", "Tokyo"), ("nord", "Nord")]),

@@ -16,6 +16,7 @@ internal sealed class Controls(GameApp app)
             window.Mode = app.Ui.IsFullscreen() ? Window.ModeEnum.Windowed : Window.ModeEnum.Fullscreen;
             app.Ui.Refresh();
         };
+        app.Ui.RoadRumble = (fine, heavy) => { if (_device >= 0) Pad.StartJoyVibration(_device, fine, heavy, .06f); };
         app.Ui.Rumble = ms => { if (_device >= 0) Pad.StartJoyVibration(_device, .44f, .44f, ms / 1000f); };
     }
 

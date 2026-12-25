@@ -222,7 +222,7 @@ public sealed class Drive : IDisposable
             var gaps = _probe.Measure(_app.World.SanDiego!, car, _model);
             double s = Progress(car, out double off), D = 180 / Math.PI;
             // Heard through a second synth fed exactly what the game feeds its own, so waiting time before the drive cannot leak in.
-            synth.Update(new CarAudio(car.Rpm, car.ShiftT, car.Thr, car.Slip, car.Speed, car.Spec.Drive), GameMode.Race, 0, 1.0 / 60);
+            synth.Update(Racer.Game.App.DriverFeedback.Read(car), GameMode.Race, 0, 1.0 / 60);
             if (_app.Run.Hits > hits) { hits = _app.Run.Hits; synth.Crash(0.5); }
             var (db, bright, note, click) = ear.Listen();
             // Six looks a second are plenty, and the row keeps the last one.
