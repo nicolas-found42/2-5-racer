@@ -39,7 +39,7 @@ public partial class Fleet : Node3D
     internal void Setup(CityLayout layout)
     {
         _trafficRoot = GetNode<Node3D>("Traffic");
-        _traffic = layout.GetNode("Traffic").GetChildren().Cast<Path3D>().Select(path => new Traffic(path, layout.TrafficMetresPerSecond)).ToArray();
+        _traffic = Traffic.Create(layout, _trafficRoot);
     }
 
     internal Vector3 Draw(GameApp app, Run run, double dt)
@@ -68,7 +68,7 @@ public partial class Fleet : Node3D
             spin.Fill(r.WheelSpin);
             _rivals[i].Place(r.X, r.Y, 0, r.A, pitch, roll, spin, r.WheelSteer, r.Braking ? 1 : 0, speed: r.Speed / 7.5);
         }
-        foreach (var t in _traffic) t.Update(_trafficRoot, app.Meshes, app.State == GameState.Race ? dt : 0);
+        foreach (var t in _traffic) t.Update(_trafficRoot, app.Meshes, app.State == GameState.Race ? dt : 0, c);
         return _player.Body.Position;
     }
 }

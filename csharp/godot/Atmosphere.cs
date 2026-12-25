@@ -32,6 +32,12 @@ public partial class Atmosphere : WorldEnvironment
         float day = Math.Clamp(MathF.Sin((hour - 6) * Mathf.Pi / 12) * 2, 0, 1);
         _sky.SkyTopColor = new Color(.1f, .13f, .34f).Lerp(new(.2f, .53f, .86f), day);
         _sky.SkyHorizonColor = new Color(.42f, .32f, .48f).Lerp(new(.82f, .87f, .95f), day);
+        float dusk = Math.Clamp(1 - Math.Abs(hour - 19) / 2.5f, 0, 1);
+        float dawn = Math.Clamp(1 - Math.Abs(hour - 6) / 2, 0, 1);
+        _sky.SkyHorizonColor = _sky.SkyHorizonColor.Lerp(new(.96f, .42f, .28f), dusk * .55f + dawn * .48f);
+        _sky.SkyTopColor = _sky.SkyTopColor.Lerp(new(.07f, .08f, .26f), dusk);
+        _sun.LightColor = Colors.White.Lerp(new(1, .74f, .52f), dusk + dawn);
+        Environment.VolumetricFogAlbedo = new Color(.65f, .72f, .93f).Lerp(new(.99f, .66f, .49f), dusk + dawn);
         _sun.Visible = day > 0;
         _sun.LightEnergy = day * 2;
         _sun.RotationDegrees = new(-10 - 55 * day, hour * 15, 0);
