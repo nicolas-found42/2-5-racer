@@ -51,10 +51,22 @@ public sealed partial class GameUi
         {
             D.Street.TryGetValue(ev.Id, out var best);
             string time = FmtTime(run.T), under = best != null ? "Best " + FmtTime(best.Time) : "No best time yet";
+            bool ahead = false;
+            if (run.Splits.Count > 0 && run.T - run.Splits[^1] < 3)
+            {
+                int i = run.Splits.Count - 1;
+                under = $"Gate {i + 1}    {FmtTime(run.Splits[i])}";
+                if (best?.Splits is { } splits && i < splits.Length)
+                {
+                    double delta = run.Splits[i] - splits[i];
+                    ahead = delta < 0;
+                    under = $"Gate {i + 1}    {delta:+0.00;-0.00;0.00} s";
+                }
+            }
             float w = Math.Max(Text.MeasureFigures(time, Face.Disp800, 42), Text.Measure(under, Face.Body600, Unit.Body)) + 32;
             Plate(new SKRect(p.W - Rim - w, Rim, p.W - Rim, Rim + 80));
             p.Figures(time, p.W - Rim - 16, Rim + 43, Face.Disp800, 42, Col.Paint, Align.Right);
-            p.Label(under, p.W - Rim - 16, Rim + 66, Face.Body600, Unit.Body, Col.Dim, Align.Right);
+            p.Label(under, p.W - Rim - 16, Rim + 66, Face.Body600, Unit.Body, ahead ? Col.Good : Col.Dim, Align.Right);
         }
         else if (run.FreeRoam)
         {
@@ -207,6 +219,20 @@ public sealed partial class GameUi
         bool go = run.Event != null && run.State == RunState.Run && run.T < .65;
         if (run.State != RunState.Count && !go) return;
         var p = _p;
+        if (run.Event == Street.Races[0])
+        {
+            float cx = p.W * .5f, y = Rim + 113;
+            const float span = 372;
+            var box = SKRect.Create(cx - span / 2, y, span, 76);
+            p.Box(box, Col.Plate);
+            p.Box(SKRect.Create(box.Left, y, 6, 76), go ? Col.Good : Col.Lane);
+            p.Mid(run.Event.Name.ToUpperInvariant(), box.Left + 22, y + 25, Face.Body700, 18, Col.Paint, Align.Left, 250);
+            int lamps = (int)Math.Ceiling(run.Count);
+            for (int i = 0; i < 3; i++)
+                p.Box(SKRect.Create(box.Left + 22 + i * 84, y + 46, 78, 10), go ? Col.Good : i < lamps ? Col.Bad : Col.Raised);
+            p.Mid(go ? "GO" : lamps.ToString(), box.Right - 46, y + 38, Face.Disp900, go ? 48 : 62, go ? Col.Good : Col.Paint, Align.Center);
+            return;
+        }
         const float side = 172;
         var r = SKRect.Create((p.W - side) / 2, p.H * .22f, side, side);
         int n = (int)Math.Ceiling(run.Count);

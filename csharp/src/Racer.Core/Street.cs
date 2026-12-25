@@ -54,6 +54,7 @@ public sealed class Run
     public Place? Event;
     public List<Rival> Rivals = [];
     public Reward? Reward;
+    public readonly List<double> Splits = [];
     public DriveSensors? Sensors;
 }
 
@@ -336,7 +337,11 @@ public static partial class Street
         double pay = RoundHalfUp(ev.Prize * new[] { 0, 1, .6, .35 }[place]);
         data.Street.TryGetValue(ev.Id, out var previous);
         data.Credits += pay;
-        data.Street[ev.Id] = new StreetRecord { Place = Math.Min(previous?.Place ?? 3, place), Time = Math.Min(previous?.Time ?? double.PositiveInfinity, run.T) };
+        data.Street[ev.Id] = new StreetRecord
+        {
+            Place = Math.Min(previous?.Place ?? 3, place), Time = Math.Min(previous?.Time ?? double.PositiveInfinity, run.T),
+            Splits = previous == null || run.T < previous.Time ? run.Splits.ToArray() : previous.Splits
+        };
         run.Reward = new Reward { Place = place, Pay = pay, FirstWin = place == 1 && previous?.Place != 1 };
     }
 
@@ -378,6 +383,7 @@ public static partial class Street
         }
         ResolveTraffic(run, fx);
         if (!(Distance(car.X, car.Y, run.Target.X, run.Target.Y) < 125)) return;
+        run.Splits.Add(run.T);
         if (++run.Gate == ev.Gates!.Length)
         {
             run.State = RunState.Done;

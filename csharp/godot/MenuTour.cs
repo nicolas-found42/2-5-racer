@@ -49,7 +49,22 @@ internal sealed class MenuTour(GameApp app, Controls controls, string directory)
             case 80: Shot("garage"); Click("custom"); break;
             case 86: Shot("custom"); Click("bench"); break;
             case 92: Shot("bench"); app.Ui.Enter(Street.Shops[1]); break;
-            case 100: Shot("dealer"); return true;
+            case 100: Shot("dealer"); app.Drive(Street.Races[0], null); break;
+            case 108:
+                Shot("start");
+                var run = app.Run!;
+                var leg = Street.RaceLegs(run.Event!)[0];
+                var target = leg[^1];
+                var approach = leg.Last(pt => Street.Distance(pt, target) > 225);
+                var a = Street.Angle(approach.X, approach.Y, target.X, target.Y);
+                run.State = RunState.Run;
+                run.T = 20;
+                run.Car.A = a;
+                run.Car.X = target.X - 260 * Math.Cos(a);
+                run.Car.Y = target.Y - 260 * Math.Sin(a);
+                app.R.World3D.Cam.Reset();
+                break;
+            case 125: Shot("gate"); return true;
         }
         return false;
     }

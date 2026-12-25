@@ -125,7 +125,7 @@ internal sealed class PlaySession : IDisposable
         };
         var result = new
         {
-            passed, frames = _frame, hits = run.Hits, gates = run.Gate, finished = run.State == RunState.Done,
+            passed, frames = _frame, hits = run.Hits, gates = run.Gate, splits = run.Splits, place = run.Reward?.Place, finished = run.State == RunState.Done,
             peakKmh = _peakSpeed, peakDriftDegrees = _peakSlip, simulationMs = _steps.Average(),
             fps = 1000 / Math.Max(.00001, _elapsed.Average()), frameMs = _elapsed.Average(), p95Ms = _elapsed.Order().ElementAt((int)((_elapsed.Count - 1) * .95)),
             peakMiB = _peakBytes / 1048576.0, driver = DisplayServer.GetName()
