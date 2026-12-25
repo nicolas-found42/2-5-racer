@@ -839,11 +839,13 @@ public static class Sim
 
     public static double Hypot(double a, double b) => Math.Sqrt(a * a + b * b);
 
-    public static (double Radius, double Reach) CollisionShape(Car car)
+    public static (double Radius, double Reach) CollisionShape(Car car) => CollisionShape(car.Spec);
+
+    public static (double Radius, double Reach) CollisionShape(CarSpec spec)
     {
         double ws = Catalog.WorldScale;
-        double cr = Clamp(car.Spec.Sy * ws * 0.44, 2.4, 9.8);
-        double halfL = Clamp(car.Spec.Sx * ws * 0.48, cr + 1.0, 26.0);
+        double cr = Clamp(spec.Sy * ws * 0.44, 2.4, 9.8);
+        double halfL = Clamp(spec.Sx * ws * 0.48, cr + 1.0, 26.0);
         double reach = Math.Max(0.0, halfL - cr);
         return (cr, reach);
     }

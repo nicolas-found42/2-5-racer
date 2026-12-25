@@ -25,7 +25,7 @@ internal readonly record struct ReplayFrame(RecordedCar Player, RecordedCar Firs
             var r = run.Rivals[i];
             var (pitch, roll) = run.World.SanDiego!.SlopeAt(r.X, r.Y, r.A);
             double w = r.WheelSpin;
-            return new(r.X, r.Y, 0, r.A, pitch, roll, w, w, w, w, r.WheelSteer, 0, true, Speed: r.Speed / 7.5);
+            return new(r.X, r.Y, 0, r.A, pitch, roll, w, w, w, w, r.WheelSteer, r.Braking ? 1 : 0, true, Speed: r.Speed / 7.5);
         }
         return new(RecordedCar.Read(run.Car), RivalAt(0), RivalAt(1), ghost == null ? null : RecordedCar.Read(ghost));
     }

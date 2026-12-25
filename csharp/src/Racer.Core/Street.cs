@@ -21,6 +21,8 @@ public sealed class Rival
 {
     public double X, Y, A, Travel, Speed, Pace;
     public double WheelSpin, WheelSteer;
+    public double Aggression, Offset, PassTime, PassSide, PushX, PushY;
+    public bool Braking;
     public int Segment, Gate;
     public bool Finished;
     /// <summary>The race clock when this rival crossed the line.</summary>
@@ -56,7 +58,7 @@ public sealed class Run
 }
 
 /// <summary>San Diego street layout, MC3 races, shops, road-following rivals, and progression rules.</summary>
-public static class Street
+public static partial class Street
 {
     public const int Block = 384, Size = 6 * Block;
     public static double MapW => SanDiegoMap.Current.MapW;
@@ -256,6 +258,7 @@ public static class Street
                 A = Angle(p0.X, p0.Y, p1.X, p1.Y),
                 Travel = startTravel,
                 Path = path,
+                Aggression = i == 0 ? .85 : .35,
                 Segment = seg,
                 Pace = ev.Speed * (i != 0 ? 0.88 : 1),
                 CarId = ids[i],
@@ -275,32 +278,42 @@ public static class Street
 
     private static bool Inside(double x, double y, Pt gate) => Distance(x, y, gate.X, gate.Y) < 125;
 
-    private static void DriveRival(Rival r, Pt[] gates)
+    private static void DriveRival(Run run, Rival r, Pt[] gates)
     {
         if (r.Finished) return;
         var path = r.Path;
         if (path.Count < 2) { r.Finished = true; return; }
         double cornerFactor = 1.0;
+        double apex = 0;
         if (r.Segment < path.Count - 1)
         {
             var p0 = path[Math.Max(0, r.Segment - 1)];
             var p1 = path[r.Segment];
             var p2 = path[r.Segment + 1];
             double dAng = Math.Abs(AngDiff(Angle(p1.X, p1.Y, p2.X, p2.Y), Angle(p0.X, p0.Y, p1.X, p1.Y)));
-            if (dAng > 0.35 && path[r.Segment].Length - r.Travel < 180)
-                cornerFactor = Clamp(1.0 - dAng * 0.42, 0.45, 1.0);
+            double remaining = p1.Length - r.Travel;
+            if (dAng > .18 && remaining < 55 + r.Speed * 1.45)
+            {
+                cornerFactor = Clamp(1 - dAng * (.49 - .11 * r.Aggression), .42, 1);
+                double cross = (p1.X - p0.X) * (p2.Y - p1.Y) - (p1.Y - p0.Y) * (p2.X - p1.X);
+                apex = Math.Sign(cross) * Math.Min(9, 7 * dAng) * Clamp(1 - remaining / 115, 0, 1);
+            }
         }
-        double limit = r.Pace * cornerFactor;
-        r.Speed = Math.Min(r.Speed + 110 * Sim.Dt, limit);
+        double limit = ChooseLine(run, r, r.Pace * cornerFactor, apex);
+        r.Braking = r.Speed > limit + 3;
+        r.Speed += Clamp(limit - r.Speed, -125 * Sim.Dt, (67 + 48 * r.Aggression) * Sim.Dt);
         r.Travel += r.Speed * Sim.Dt;
         while (r.Segment < path.Count - 1 && path[r.Segment].Length < r.Travel) r.Segment++;
         var p = path[r.Segment - 1]; var q = path[r.Segment];
         double segLen = Math.Max(0.001, q.Length - p.Length);
         double t = Clamp((r.Travel - p.Length) / segLen, 0, 1);
         double prevA = r.A;
-        r.X = p.X + t * (q.X - p.X);
-        r.Y = p.Y + t * (q.Y - p.Y);
-        r.A = Angle(p.X, p.Y, q.X, q.Y);
+        double angle = Angle(p.X, p.Y, q.X, q.Y);
+        r.A += Clamp(AngDiff(angle, r.A), -3.6 * Sim.Dt, 3.6 * Sim.Dt);
+        r.PushX *= 1 - 2 * Sim.Dt;
+        r.PushY *= 1 - 2 * Sim.Dt;
+        r.X = p.X + t * (q.X - p.X) - Math.Sin(r.A) * r.Offset + r.PushX;
+        r.Y = p.Y + t * (q.Y - p.Y) + Math.Cos(r.A) * r.Offset + r.PushY;
         // Animate rival wheel spin (world speed / ~2.55u radius) & front wheel steering from road curvature
         r.WheelSpin = (r.WheelSpin + (r.Speed / 2.55) * Sim.Dt) % Math.Tau;
         double targetSteer = Clamp(AngDiff(r.A, prevA) * 28.0, -0.52, 0.52);
@@ -360,9 +373,10 @@ public static class Street
         if (ev == null) return;
         foreach (var r in run.Rivals)
         {
-            DriveRival(r, ev.Gates!);
+            DriveRival(run, r, ev.Gates!);
             if (r.Finished && r.Time == 0) r.Time = run.T;
         }
+        ResolveTraffic(run, fx);
         if (!(Distance(car.X, car.Y, run.Target.X, run.Target.Y) < 125)) return;
         if (++run.Gate == ev.Gates!.Length)
         {

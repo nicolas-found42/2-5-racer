@@ -66,7 +66,7 @@ public partial class Fleet : Node3D
             var r = run.Rivals[i];
             var (pitch, roll) = app.World.SanDiego!.SlopeAt(r.X, r.Y, r.A);
             spin.Fill(r.WheelSpin);
-            _rivals[i].Place(r.X, r.Y, 0, r.A, pitch, roll, spin, r.WheelSteer, 0, speed: r.Speed / 7.5);
+            _rivals[i].Place(r.X, r.Y, 0, r.A, pitch, roll, spin, r.WheelSteer, r.Braking ? 1 : 0, speed: r.Speed / 7.5);
         }
         foreach (var t in _traffic) t.Update(_trafficRoot, app.Meshes, app.State == GameState.Race ? dt : 0);
         return _player.Body.Position;
