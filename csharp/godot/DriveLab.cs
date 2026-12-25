@@ -7,6 +7,7 @@ namespace RacerGodot;
 /// <summary>Session-local tools. The host selects a temporary save before booting this mode.</summary>
 public partial class DriveLab : Control
 {
+    private string? _captureDir;
     private GameApp _app = null!;
     private Atmosphere _sky = null!;
     private Camera3D _camera = null!;
@@ -35,6 +36,7 @@ public partial class DriveLab : Control
     internal void Setup(GameApp app, CityLayout layout, Atmosphere sky, Camera3D camera, DriveTrace trace, string? captureDir)
     {
         _trace = trace;
+        _captureDir = captureDir;
         _exportRoot = captureDir ?? (OS.HasFeature("editor")
             ? Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "..", "artifacts", "telemetry"))
             : ProjectSettings.GlobalizePath("user://telemetry"));
@@ -233,6 +235,7 @@ public partial class DriveLab : Control
         if (Notice && !Reviewing) DrawNotice();
         if (Reviewing) ReplayLabel();
         if (!_open) return;
+        if (_editingCamera) { CameraPanel(); return; }
         if (_tuning) { TunePanel(); return; }
         if (_tab == 2 && _page == 0) { Dashboard(); return; }
         Rect(0, 0, Width, _tab == 2 ? PanelHeight : 478, new Color("0d141df7"));
@@ -260,7 +263,7 @@ public partial class DriveLab : Control
         if (_tab == 0)
         {
             Text(16, 288, _search ? $"Search   {_query}_" : "/   Find a car by name or ID", _search ? Gold : Mint, 14, Width - 32);
-            Text(16, 311, "Enter applies the selected action", Muted);
+            Text(16, 311, "Enter   Apply        F10   Chase camera", Muted);
             Text(16, 332, "F5 Tune   F6 Review   F7 Save   F8 Mark", Mint, 12);
         }
         else Text(16, 325, _free ? "WASD · Q/E lift · Right drag to look" : "F4   Switch to free camera", Mint);

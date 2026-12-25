@@ -62,7 +62,7 @@ public partial class DriveLab
 
     private bool LabTools(InputEvent input)
     {
-        if (input is not InputEventKey { Pressed: true } k) return _tuning && input is InputEventMouseButton;
+        if (input is not InputEventKey { Pressed: true } k) return (_tuning || _editingCamera) && input is InputEventMouseButton;
         var key = k.PhysicalKeycode;
         if (_typing)
         {
@@ -86,6 +86,7 @@ public partial class DriveLab
             }
             return true;
         }
+        if (CameraKey(k)) return true;
         if (key == Key.F5)
         {
             if (!k.Echo) { ResumeDrive(); _open = true; _search = false; _tuning = !_tuning; }

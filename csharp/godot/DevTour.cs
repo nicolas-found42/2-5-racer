@@ -159,6 +159,16 @@ internal sealed class DevTour(GameApp app, DriveLab lab, DriveTrace trace, strin
                 if (run.Car.Setup != Dynamics.Standard || trace.At(trace.Last).Trial != null)
                     throw new InvalidDataException("Trial was not reset");
                 GD.Print("Lab OK: A/B fork, playback and reset");
+                Press(Key.F10); Press(Key.Right); Press(Key.Down); Press(Key.Right); Press(Key.Enter);
+                break;
+            case 218:
+                Shot("camera");
+                var cam = app.R.World3D.Cam;
+                var modified = cam.Profile;
+                cam.Profile = new();
+                DriveLab.LoadCamera(app, dir);
+                if (modified != cam.Profile || modified.Height == 0) throw new InvalidDataException("Profile failed to persist");
+                GD.Print("Lab OK: saved chase profile");
                 return true;
         }
         return false;

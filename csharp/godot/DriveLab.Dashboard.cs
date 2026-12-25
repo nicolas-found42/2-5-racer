@@ -26,7 +26,7 @@ public partial class DriveLab
     private void DrawNotice()
     {
         bool error = _trace.LogFailed;
-        int x = _tuning ? 332 : _open && (_tab != 2 || _page > 0) ? Width + 8 : (Wide - 260) / 2;
+        int x = _tuning || _editingCamera ? 332 : _open && (_tab != 2 || _page > 0) ? Width + 8 : (Wide - 260) / 2;
         Rect(x, 51, 260, 27, Panel);
         Text(x, 70, error ? "Recording stopped · check log" : "◆  Marker added", error ? Coral : Gold, 14, 260, HorizontalAlignment.Center);
     }

@@ -72,6 +72,11 @@ public partial class Drive : Node3D
             GetWindow().MinSize = new(800, 520);
             Layout();
             _host.Boot();
+            if (play < 0 && !_smoke && _capture == null && !args.Contains("--tour"))
+            {
+                string dir = devTour >= 0 ? args[devTour + 1] : Path.GetDirectoryName(Save.DefaultPath())!;
+                DriveLab.LoadCamera(App, dir);
+            }
             if (args.Contains("--verify-save") && (!App.Save.Ok || App.Save.D.Credits != 3200 || App.Save.D.Street["1"].Place != 1))
                 throw new InvalidDataException("Could not restore the winning career");
             _controls = new Controls(App);
