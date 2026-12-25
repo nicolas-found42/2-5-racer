@@ -99,7 +99,7 @@ public static class Sim
 
     // The light steering assist. Tuned with tools/playtest.py on front-, all- and rear-drive cars.
     /// <summary>Least share of the tyres' best slip angle a held key keeps, however fast the car is already turning.</summary>
-    private const double LightMinSlip = .18;
+    private const double LightMinSlip = .14;
     /// <summary>How hard the hands-off front wheels resist the car's turning, seconds. Stops it swinging back past straight.</summary>
     private const double LightReleaseDamp = .10;
     /// <summary>Share of the rear tyres' best slip angle where slide help starts.</summary>
@@ -391,7 +391,7 @@ public static class Sim
                 : Math.Max(fm.SteerTurnDegS, fg.SteerDynFindPeakRateDegS) * (1.35 - 0.65 * Clamp(fwdSpeed / 55.0, 0, 1));
             // Soften full digital turn-in at speed without delaying lift or countersteer.
             if (input.Assist == SteerAssist.Light && !isCounter && Math.Abs(rawSteer) == 1 && !rawHb)
-                rateDegS *= 1 - .22 * dynBlend;
+                rateDegS *= 1 - .08 * dynBlend;
             double maxDelta = rateDegS * (Math.PI / 180.0) * subDt;
             car.SteerAngle += Clamp(desiredSteer - car.SteerAngle, -maxDelta, maxDelta);
 
@@ -742,7 +742,7 @@ public static class Sim
             if (input.Assist == SteerAssist.Light && vx > 6 && !rawHb)
             {
                 // Dampen excess yaw on turn-in, then brake rotation as the rack returns to centre.
-                double balance = steerActive * 6 * yawRateExcess + (1 - steerActive) * 16 * w;
+                double balance = steerActive * 6 * Math.Abs(rawSteer) * yawRateExcess + (1 - steerActive) * 26 * w;
                 yawDampAccel -= balance * Clamp((vx - 6) / 14, 0, 1) * (1 - car.HbFiltered);
                 // Never sustain a large assist moment against an intentional turn as a slide ends.
                 if (correction * rawSteer < 0) correction *= Clamp(w * Math.Sign(rawSteer) * 1.4, .18, 1);

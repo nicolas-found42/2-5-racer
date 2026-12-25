@@ -30,8 +30,8 @@ internal readonly struct EngineTargets
             engFilt: 260 + rpm * 1500 + thr * 900 + cut * 650,
             engGain: (0.045 + thr * 0.075 + rpm * 0.03) * gainM * (1 - cut * .42),
             skidFreq: 950 + slip * 3 + 650 * locked - 300 * rough,
-            skidGain: Math.Max(slide, locked) * 0.2 * gainM * (1 - rough * .55),
-            rollGain: Clamp(speed / 280, 0, 1) * (0.07 + rough * .115) * gainM,
+            skidGain: Math.Max(slide, locked) * .29 * gainM * (1 - rough * .3),
+            rollGain: Clamp(speed / 280, 0, 1) * (0.07 + rough * .34) * gainM,
             ambGain: 0.012 * gainM,
             crowdGain: crowdNear * 0.11 * gainM);
     }

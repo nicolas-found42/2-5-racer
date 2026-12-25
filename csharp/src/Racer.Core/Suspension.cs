@@ -13,6 +13,7 @@ public sealed partial class Car
         double ca = Math.Cos(A), sa = Math.Sin(A);
         double u = CityPlan.UnitsPerMetre;
         KerbHit = Math.Max(0, KerbHit - dt * 6);
+        int raised = 0;
         for (int i = 0; i < 4; i++)
         {
             bool nose = i >= 2;
@@ -29,10 +30,15 @@ public sealed partial class Car
             double accel = (spring * (target - _compression[i]) - damping * _velocity[i]) / mass;
             _velocity[i] += accel * dt;
             _compression[i] = Math.Clamp(_compression[i] + dt * _velocity[i], -.28, .14);
-            if (kerb > 0) KerbHit = Math.Max(KerbHit, Math.Clamp(Math.Abs(_velocity[i]) * .65, 0, 1));
+            if (kerb > 0)
+            {
+                raised++;
+                KerbHit = Math.Max(KerbHit, Math.Clamp(Math.Abs(_velocity[i]) * .65, 0, 1));
+            }
             if (run.Sensors is { } s)
                 s.Wheels[i] = s.Wheels[i] with { TravelMm = (_compression[i] + kerb) * 1000, RoadStepMm = kerb * 1000 };
         }
+        Roughness = Math.Max(Roughness, raised * .2);
         double rear = (_compression[0] + _compression[1]) * .5, noseAvg = (_compression[2] + _compression[3]) * .5;
         double left = (_compression[0] + _compression[2]) * .5, right = (_compression[1] + _compression[3]) * .5;
         HeaveM = Setup.RideOffsetM - (rear + noseAvg) * .5;
